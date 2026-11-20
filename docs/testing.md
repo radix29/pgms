@@ -1,0 +1,63 @@
+# Test PostgreSQL clusters: connectivity
+
+Four lab clusters on two hosts. No passwords are stored in this repo.
+
+| Target | Host | IP | Port | Version |
+|---|---|---|---|---|
+| `pg18` | ubusql1 | 192.168.178.97 | 5418 | PostgreSQL 18 |
+| `pg17` | ubusql1 | 192.168.178.97 | 5417 | PostgreSQL 17 |
+| `pg16` | ubusql2 | 192.168.178.98 | 5416 | PostgreSQL 16 |
+| `pg15` | ubusql2 | 192.168.178.98 | 5415 | PostgreSQL 15 |
+
+Port = 5400 + major version. Role `radu` (superuser), database `radu`. The `postgres` role also exists. `pg_hba.conf` allows 192.168.178.0/24 with scram-sha-256.
+
+## Method 1: TCP with service names (local tools)
+
+Credentials live outside the repo, both files mode 600:
+
+- `~/.pg_service.conf`: services `pg18`, `pg17`, `pg16`, `pg15` (host, port, user `radu`, dbname `radu`).
+- `~/.pgpass`: the `radu` password for each host:port.
+
+```bash
+psql service=pg18 -c 'select version()'
+pgcli service=pg17
+PGSERVICE=pg16 pg_activity
+pg_dump service=pg15 -s > schema.sql
+pgbench service=pg18 -i
+```
+
+Tools that take URLs (no password in the URL; libpq reads `~/.pgpass`):
+
+```bash
+goose -dir migrations postgres "postgres://radu@ubusql1:5418/radu?sslmode=disable" up
+migrate -path migrations -database "postgres://radu@ubusql2:5416/radu?sslmode=disable" up
+```
+`sslmode=disable` assumes the lab clusters have no TLS configured. Change it if that is wrong.
+
+## Method 2: SSH + peer auth (no password at all)
+
+SSH key `~/.ssh/id_ed25519_pglab` is installed on both hosts (`Host ubusql1 ubusql2` in `~/.ssh/config`). `bin/pgx` runs `psql` on the host over SSH as `radu` via the local socket:
+
+```bash
+bin/pgx pg18 -c 'select version()'
+echo 'select 1' | bin/pgx pg15 -At
+bin/pgx pg17 -d otherdb -f - < script.sql
+```
+Default database is `radu`. Use this when TCP or the password files are unavailable.
+
+## Health check
+
+```bash
+for s in pg18 pg17 pg16 pg15; do PGSERVICE=$s pg_isready; done
+```
+
+## Installed tooling
+
+- Client (apt): `psql`, `pg_dump`, `pg_restore`, `pgbench`, `pg_isready` (v18), `pgcli`, `pspg`, `pgbadger`.
+- pipx: `sqlfluff`, `pg_activity`.
+- Go (`~/go/bin`): `goose`, `migrate` (golang-migrate, postgres driver), `sqlc`.
+
+## Notes
+
+- This is a lab. The password is the lab convention; do not reuse it elsewhere.
+- Use throwaway schemas or databases for experiments and drop them afterwards.

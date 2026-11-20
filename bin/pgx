@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Usage: pgx <pg15|pg16|pg17|pg18> [psql args...]   e.g. pgx pg18 -c 'select 1'
+# Runs psql on the DB host over SSH (key auth + local peer auth). No passwords.
+# SQL on stdin works too: echo 'select 1' | pgx pg18
+set -euo pipefail
+v=${1:?usage: pgx pg15|pg16|pg17|pg18 [psql args]}; shift
+case $v in
+  pg18) h=ubusql1 p=5418;; pg17) h=ubusql1 p=5417;;
+  pg16) h=ubusql2 p=5416;; pg15) h=ubusql2 p=5415;;
+  *) echo "unknown target $v" >&2; exit 2;;
+esac
+db=radu
+exec ssh -o BatchMode=yes "$h" "$(printf '%q ' psql -p "$p" -d "$db" "$@")"

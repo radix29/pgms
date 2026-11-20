@@ -1,0 +1,80 @@
+# Verifying a change in pgMS
+
+Read when writing or running tests, and before calling anything done.
+Commands: `CLAUDE.md` § Build & verify. The lab clusters and how to reach
+them: [`testing.md`](testing.md) (the source of truth — not repeated here).
+
+This file is goSSMS's `docs/testing.md` adapted; that document
+(`~/go/gossms/docs/testing.md`) has the long-form reasons behind each rule.
+
+## The rule
+
+`go test ./...` passing is not "the change works" — in goSSMS nearly every
+real bug was caught by driving the built binary. For TUI or database changes,
+run it:
+
+- **TUI** — headless tmux: `tmux new-session -d -s t -x 100 -y 30 ./pgms`,
+  `tmux send-keys -t t ...`, `tmux capture-pane -t t -p` (`-p -e` for SGR
+  codes, to tell focused from selected). Send `Escape` in its **own**
+  `send-keys` (batched, tcell reads `\x1b<key>` as Alt+key). Check focus by
+  capture after each key; judge alignment by display width, not by how the
+  captured text looks.
+- **Database** — a real PostgreSQL cluster from `testing.md`, not a mock.
+  Create a throwaway database or schema (`pgms_test_<random>`), exercise the
+  real write, drop it — never mutate pre-existing objects, never touch the
+  `radu`/`postgres` databases' own objects.
+- **Version spread** — a change to catalog SQL runs on **pg15** (the oldest,
+  the floor) and **pg18** (the newest) at least; all four before a tag.
+- **Subtle fix** — A/B against a kept pre-fix binary: old reproduces, new
+  doesn't.
+
+Tests assert an outcome, not "nothing panicked". Mutate the covered code and
+confirm the new test fails.
+
+## Credentials in tests
+
+Live tests and harnesses connect by **service name** (`service=pg18`) or via
+`bin/pgx`. No password, and no DSN containing one, appears in a test, a flag
+in a committed script, or a log. `testing.md` § Method 1 and § Method 2.
+
+## Static checks
+
+Part of "done", not of a tag: `staticcheck ./...` and `deadcode -test ./...`
+in pgMS; `staticcheck ./...` only in pgmo and tuikit (their `deadcode` output
+is exported surface, kept deliberately).
+
+## Race detector
+
+Anything crossing goroutines (`safego`, `postAndWake`, `latest`, a channel,
+the activity collectors, the query executor's notice delivery) runs
+`go test -race -count=1` on the packages it changed. The whole suite runs
+under `-race` before a tag. `-race` needs cgo; the shipped binaries stay
+`CGO_ENABLED=0`.
+
+## Fuzzing
+
+After a lexer, splitter or formatter change:
+`go test ./internal/sqltext -run XXX -fuzz FuzzLexer -fuzztime 60s -fuzzminimizetime 0`,
+and `FuzzLexersAgree` (pgMS's `sqltext` and pgmo's `pgsql.Spans` must find
+the same comments, literals, dollar quotes and quoted identifiers). A crasher
+is a bug; its `testdata/fuzz/` file stays as the regression seed.
+
+## pgmo's live suite
+
+Run what the change touches: `go test -tags livedb . -run '^(TestLiveA|TestLiveB)$' -livedb 'service=pg15'`,
+then the same on `service=pg18`. `-short` skips tests over 15 s. The full run
+is for a tag. Separate clusters can run concurrently.
+
+## Config sandbox
+
+A test package that can save config sandboxes `os.UserConfigDir` in
+`TestMain` (`XDG_CONFIG_HOME`, `HOME`, `AppData` → a temp dir) — goSSMS once
+flipped the developer's real theme on every test run.
+
+## Lab prerequisites per phase
+
+Some phases need cluster changes the lab does not have yet
+(`PLAN.md` § Lab gaps): `pg_stat_statements` preloaded (P6, P11), `pg_cron`
+(P14), `wal_level=logical` (P14). Until the author makes them, those phases
+are verified against `pgmotest` fakes only, and say so in
+`open-threads.md`.

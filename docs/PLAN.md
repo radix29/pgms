@@ -1,0 +1,714 @@
+# Plan: pgmo and pgms
+
+The one plan for both PostgreSQL projects:
+
+- **pgmo** (`~/go/pgmo`, `github.com/radix29/pgmo`): the management-object
+  library, PostgreSQL's counterpart of **gosmo**.
+- **pgms** (`~/go/pgms`, `github.com/radix29/pgms`): the terminal management
+  tool, PostgreSQL's counterpart of **goSSMS**. Display name **pgMS**.
+
+Both look, feel and behave like their SQL Server siblings, adapted to
+PostgreSQL's object model, catalogs and features. Structure, UX, keybindings,
+conventions and test approach carry over; nothing SQL Server-specific does.
+
+`pgmo/docs/PLAN.md` points here. This file is the only plan; update it in place.
+
+**How to use it.** Phases → steps → substeps, each a checkbox. Every phase
+names its owner (**[pgmo]**, **[pgms]** or **[both]**), what it depends on, and
+an exit criterion. Tick a box when its work is merged *and verified* (pgms
+`docs/verification.md`). Reorder or split freely; keep the IDs stable so
+commits and `docs/open-threads.md` can cite them (`P4.3`).
+
+---
+
+## Contents
+
+1. [Settled decisions](#settled-decisions)
+2. [Upstream baseline](#upstream-baseline)
+3. [Feature-parity analysis](#feature-parity-analysis)
+4. [Phase overview and dependencies](#phase-overview-and-dependencies)
+5. [Phases](#phases) — P0 to P16
+6. [tuikit changes (awaiting approval)](#tuikit-changes-awaiting-approval)
+7. [Lab gaps](#lab-gaps)
+8. [Open questions](#open-questions)
+9. [Upstream sync log](#upstream-sync-log)
+
+---
+
+## Settled decisions
+
+Decided with the author on 2026-11-20. Changing one is a plan change: record it
+here and in pgms `docs/decisions.md`.
+
+| # | Decision | Choice | Why |
+|---|---|---|---|
+| D1 | Driver | **pgx v5, native** (`pgxpool` + `pgconn`), not `database/sql` | COPY, notices interleaved with results, per-statement cancel, `LISTEN/NOTIFY`, OIDs and typed decoding. pgmo exposes its own narrow connection interface instead of `*sql.DB`, which is also what `pgmotest` fakes. |
+| D2 | Minimum server | **PostgreSQL 15** | The oldest lab cluster: every version gate is live-testable. PG 14 reaches EOL on 2026-11-12. |
+| D3 | Module layout | Separate modules, **active `replace => ../pgmo` and `replace => ../tuikit`** in pgms `go.mod` during development, commented out to tag | gossms's workflow and skill, unchanged. No `go.work` (both repos ignore it). |
+| D4 | v1 scope beyond the core | **EXPLAIN plan viewer**, **backup/restore through `pg_dump`/`pg_restore`**, **read-only replication view and pg_cron jobs** | The command-line mode is post-v1 (P16). |
+| D5 | Naming | Binary `pgms`; display name `pgMS`; config `~/.config/pgms/config.json` (`%APPDATA%\pgms`); `application_name` `pgMS`, `pgMS - Query`, `pgMS - Activity Monitor`; library package `pgmo`, its stdlib-only text layer `pgmo/pgsql`, its test kit `pgmotest` | Mirrors goSSMS / gosmo / `tsql` / `gosmotest`. |
+| D6 | Sibling reuse | **tuikit** (UI), **gotuipic** (picture viewer for `bytea` cells), **homebrew-tap + apt repo** for distribution | No Discord docs for now. |
+| D7 | libpq files | pgms honours **`~/.pgpass` and `~/.pg_service.conf`** (service name in the Connect dialog; password falls back to `.pgpass` when none is saved) **plus** its own AES-256-GCM store, as goSSMS | Matches the lab setup (`docs/testing.md`) and every PostgreSQL user's habits. |
+| D8 | Docs set | Mirror gossms (root + `docs/`), and gosmo for pgmo | `docs/testing.md` is kept as the lab connectivity doc; goSSMS's "how to verify" content goes to `docs/verification.md`. |
+| D9 | Licences | pgmo **MIT** (as gosmo), pgms **GPL-3.0-or-later** (as gossms) | Already the `LICENSE` files in each repo. |
+| D10 | Lab clusters (Q1) | **Reconfigure all four**: preload `pg_stat_statements` and `pg_cron`, install `postgresql-NN-cron`, `wal_level = logical`, `cron.database_name = 'radu'`, `cron.use_background_workers = on` | Every phase live-testable. Done 2026-11-20. |
+| D11 | Shared non-TUI helpers (Q2) | **New module `github.com/radix29/gokit`** (`~/go/gokit`), created at P7 by extracting `fileutil`, `textenc`, `textutil`, `export` and `format`'s JSON/XML formatters from gossms at that commit | pgms imports it; gossms switches over later in its own change, with the author's approval. |
+| D12 | `pg_dump` runner (Q3) | pgms `internal/dump` | pgmo stays a pure SQL library. |
+| D13 | Object Explorer (Q4) | One server node; each database expands on its own lazily opened pool (capped, LRU) | SSMS parity. |
+| D14 | Quoting in generated text (Q5) | Quote only when needed (`quote_ident` rule) | What `pg_dump` and PostgreSQL users write. |
+| D15 | Keybindings (Q6) | Identical to goSSMS; PostgreSQL-only actions on free keys only | goSSMS's F1 help is the reference. |
+| D16 | Logo (Q7) | Text placeholder until v0.1.0 | Icon needed only for packaging (P15.2.4). |
+
+---
+
+## Upstream baseline
+
+pgmo and pgms are modelled on these commits. Module paths and locations were
+read from the siblings' `go.mod` files: gossms requires
+`github.com/radix29/gosmo` and `github.com/radix29/tuikit` with active
+`replace … => ../gosmo` and `replace … => ../tuikit`; there is no `go.work`
+anywhere under `~/go`. **"gotuikit" is `github.com/radix29/tuikit` at
+`~/go/tuikit`** — there is no repo named `gotuikit`.
+
+| Repo | Module | Path | Baseline commit | Commit date | Nearest tag |
+|---|---|---|---|---|---|
+| gosmo | `github.com/radix29/gosmo` | `~/go/gosmo` | `23435669672e118c75f485d207077fa87e1337c0` | 2026-11-19 10:21:58 +01:00 | `v0.3.0-10-g2343566` (v0.4.0 unreleased) |
+| gossms | `github.com/radix29/gossms` | `~/go/gossms` | `ffa8e8b6afc7302fc8e82ca8596cf911392cfe96` | 2026-11-20 21:59:43 +01:00 | `v0.2.1-57-gffa8e8b` |
+| tuikit | `github.com/radix29/tuikit` | `~/go/tuikit` | `54225788557f4bb439c0f8a5e72f4888e605d0f7` | 2026-11-20 21:59:37 +01:00 | `v0.0.3-35-g5422578` |
+| gotuipic | `github.com/radix29/gotuipic` | `~/go/gotuipic` | `3408a60c547d48cf439943f4b78b048d2830ffe2` | 2026-11-10 20:32:04 +01:00 | (gossms requires v0.0.2) |
+
+Working-tree state at baseline (not part of the baseline, but watch for it):
+gossms had an untracked `docs/tuikit-reuse-plan-round-13.md`; tuikit had
+uncommitted edits to `layout/splitter.go` and its test (the
+`NewStackSplitter` preset, round-13 item 1 — see [T1](#tuikit-changes-awaiting-approval)).
+By the end of P0 (same day) work on round-13 items 1–2 was under way in both
+working trees, outside this task: tuikit had new `charts/pin.go` and edits to
+`charts/readout.go`, and gossms had edits adopting them in its Activity
+Monitor and panel files. T1/T2 may land upstream before pgMS needs them; the
+first upstream check will show it.
+
+Toolchain at baseline: Go 1.27 (siblings' `go` directive 1.27.4; local
+`go1.27.3`), tcell v3.6.0, displaywidth v0.11.0.
+
+### Checking upstream for changes to port
+
+Run periodically, and before each pgmo/pgms release:
+
+```bash
+cd ~/go
+git -C gosmo  fetch -q && git -C gosmo  log --oneline --no-merges 23435669672e..origin/main
+git -C gossms fetch -q && git -C gossms log --oneline --no-merges ffa8e8b6afc7..origin/main
+git -C tuikit fetch -q && git -C tuikit log --oneline --no-merges 54225788557f..origin/main
+git -C gotuipic fetch -q && git -C gotuipic log --oneline --no-merges 3408a60c547d..origin/main
+# detail for one commit, excluding tests and SQL Server-only files:
+git -C gosmo show --stat <sha>
+```
+
+1. For each commit, decide: **port** (a fix or feature whose idea applies to
+   PostgreSQL — a UI bug, a convention, a test technique), **n/a** (SQL
+   Server-only), or **already** (pgmo/pgms has it).
+2. Port with a commit message citing the upstream sha (`port gossms ffa8e8b: …`).
+3. tuikit and gotuipic are *dependencies*, not references: a new tag there is a
+   `go.mod` bump (P15), not a port — but read their commits for behaviour
+   changes pgms must follow.
+4. Record the review in [Upstream sync log](#upstream-sync-log), then move the
+   baseline row (here **and** in both `CLAUDE.md` files) to the reviewed commit.
+
+---
+
+## Feature-parity analysis
+
+Disposition of every gosmo/goSSMS feature family:
+
+- **reuse** — carries over as is (UI mechanics, conventions, infrastructure).
+- **adapt** — same feature, PostgreSQL catalogs and syntax.
+- **replace** — the SQL Server feature has no counterpart; a PostgreSQL
+  equivalent takes its place.
+- **drop** — no meaningful equivalent; recorded in pgms `docs/decisions.md`.
+
+"Phase" is where the work lands. "v1" = in the first release.
+
+### Connection and server
+
+| gosmo / goSSMS | PostgreSQL | Disposition | Phase |
+|---|---|---|---|
+| `Connect`, `ConnectionOptions`, pool | `pgxpool`, `ConnectionOptions` (host, port, dbname, user, sslmode, …) | adapt | P2 |
+| `NewServer(ctx, *sql.DB)` | `NewServer(ctx, Pool)` over pgmo's own pool interface | adapt | P2 |
+| SQL login auth | password / SCRAM-SHA-256 / md5 (driver-negotiated) | adapt | P2 |
+| Windows / Kerberos | GSSAPI (pgx needs a registered provider) | drop v1 | — |
+| 13 Entra ID flows, `EntraCache` | Entra / AWS IAM token as password (managed PostgreSQL) | replace, post-v1 | P16 |
+| Encrypt / TrustServerCertificate / Strict | `sslmode` (disable…verify-full), `sslrootcert`, client certs | adapt | P2 |
+| Named instance, SQL Browser | — | drop | — |
+| Custom properties, Connection String tab | libpq keyword/value and URI (`postgres://`) | adapt | P2, P7 |
+| — | `~/.pgpass`, `~/.pg_service.conf`, `PG*` env vars | new | P2, P7 |
+| Application name per role | `application_name` per role (`pgMS - Query`) | reuse | P2 |
+| Retry of reads (`withRetry`), write never retried | same rule; pgx errors classified by SQLSTATE | adapt | P2 |
+| `ServerInfo`, version, edition | `server_version_num`, `version()`, `pg_settings`, `pg_is_in_recovery()`, managed-service detection | adapt | P3 |
+| Azure MI / Fabric DW branches | managed PostgreSQL (RDS, Azure Flexible, Cloud SQL): detect, no superuser | replace, post-v1 | P16 |
+| `sp_configure` (`Configurations`, `ApplyConfiguration`) | `pg_settings`, `ALTER SYSTEM`, `pg_reload_conf()`, pending-restart flag | adapt | P4, P8 |
+| Trace flags | — | drop | — |
+| Error log, Log File Viewer | server log via `pg_ls_logdir()` + `pg_read_file()` (superuser / `pg_monitor`) | adapt | P6, P11 |
+| Server filesystem, volumes | `pg_ls_dir` family (superuser only) | drop v1 | — |
+| Server triggers (DDL) | **event triggers** | replace | P4 |
+| Linked servers | `postgres_fdw` / `dblink` servers | replace (see FDW) | P4 |
+| Endpoints, mirroring | — | drop | — |
+| Database Mail | — | drop | — |
+| Resource Governor | per-role / per-database `SET` defaults (`ALTER ROLE … SET`) | replace (as role/database settings) | P4 |
+| Server-side `InTransaction` | same, and PostgreSQL DDL is transactional | reuse | P2 |
+
+### Security
+
+| gosmo / goSSMS | PostgreSQL | Disposition | Phase |
+|---|---|---|---|
+| Logins, server roles | **roles** (cluster-wide; `LOGIN` attribute, `pg_*` predefined roles) | replace | P4 |
+| Users, database roles, application roles | roles + `CONNECT`/privileges per database; no per-database users | replace (merged into roles) | P4 |
+| Schemas | schemas (owner, `search_path`) | adapt | P4 |
+| Permissions, `ApplyPermission`, effective permissions | `GRANT`/`REVOKE` on every object kind, `aclexplode`, `has_*_privilege`, `ALTER DEFAULT PRIVILEGES` | adapt | P4, P5 |
+| Column permissions | column privileges | adapt | P4 |
+| — | **row-level security policies** | new | P4 |
+| Capability probe + permission gate (`gate`) | role attributes (`rolsuper`, `rolcreatedb`, `rolcreaterole`), `pg_has_role`, `has_*_privilege`, predefined roles (`pg_monitor`, `pg_read_all_stats`, `pg_signal_backend`) | adapt | P2, P8 |
+| Credentials (server/database scoped) | FDW **user mappings** | replace | P4 |
+| Certificates, asymmetric/symmetric keys, master key | — (pgcrypto is functions, not objects) | drop | — |
+| Always Encrypted, TDE | — | drop | — |
+| Audits, audit specifications | `pgaudit` (not available in the lab) | drop v1 | — |
+| Security scripting (`ScriptDatabaseSecurity`) | roles + grants + default privileges script | adapt | P5 |
+
+### Database and storage
+
+| gosmo / goSSMS | PostgreSQL | Disposition | Phase |
+|---|---|---|---|
+| Databases list, state, create/drop/rename | `pg_database` (`datallowconn`, `datistemplate`, `datconnlimit`), `CREATE/DROP/ALTER DATABASE` (`WITH (FORCE)` on drop) | adapt | P4 |
+| Database options (`ALTER DATABASE SET`) | database-level `SET` defaults, owner, connection limit, template flag, tablespace | adapt | P4 |
+| Scoped configurations | `ALTER DATABASE … SET`, `ALTER ROLE … IN DATABASE … SET` (`pg_db_role_setting`) | replace | P4 |
+| Files, filegroups | **tablespaces** | replace | P4 |
+| Space reports, `sp_spaceused`, table sizes | `pg_database_size`, `pg_total_relation_size`, `pg_indexes_size`, TOAST | adapt | P4, P6 |
+| Log space, VLFs | WAL: `pg_current_wal_lsn`, `pg_ls_waldir`, `pg_stat_wal` | replace | P6 |
+| Shrink | `VACUUM FULL` (per table) | replace | P6 |
+| `CHECKDB` | `amcheck` (`bt_index_check`, `verify_heapam`) when installed | replace | P6 |
+| Detach/attach, snapshots | — | drop | — |
+| Change tracking | — (logical decoding is the analogue; out of scope) | drop | — |
+| Extended properties | `COMMENT ON` | replace | P4, P5 |
+| Collations | collation objects (libc / ICU), database `datlocprovider` | adapt | P4 |
+| Compatibility level | — | drop | — |
+| Recovery model | — (`wal_level` is cluster-wide) | drop | — |
+| — | **extensions** (`pg_extension`, `pg_available_extensions`, create/update/drop) | new | P4 |
+
+### Objects
+
+| gosmo / goSSMS | PostgreSQL | Disposition | Phase |
+|---|---|---|---|
+| Tables, columns, defaults, identity, computed | tables, columns, defaults, `GENERATED … AS IDENTITY`, generated columns (stored; virtual in 18) | adapt | P4 |
+| System tables | `pg_catalog` / `information_schema` (hidden by default, as SSMS's System folders) | adapt | P8 |
+| Temporal, memory-optimized, FileTable, graph, ledger tables | — | drop | — |
+| External tables | **foreign tables** | replace | P4 |
+| — | **unlogged tables**, inheritance | new | P4 |
+| Partitions, partition functions/schemes | declarative partitioning (`PARTITION BY`, `ATTACH/DETACH PARTITION`) | replace | P4 |
+| Indexes (clustered, nonclustered, columnstore, XML, spatial, filtered) | B-tree, hash, GiST, SP-GiST, GIN, BRIN; partial, expression, `INCLUDE`; `CLUSTER` | adapt | P4 |
+| Keys, check/unique/FK constraints | same, plus exclusion constraints, `DEFERRABLE`, `NOT VALID` | adapt | P4 |
+| Statistics, `UPDATE STATISTICS` | `pg_stats`, extended statistics (`CREATE STATISTICS`), `ANALYZE` | adapt | P4, P6 |
+| Index fragmentation | `pgstattuple` / `pgstatindex` (extension), bloat estimate | replace | P6 |
+| Views | views, **materialized views** (`REFRESH`) | adapt | P4 |
+| Stored procedures | procedures (`CREATE PROCEDURE`, 11+) | adapt | P4 |
+| Functions (scalar, TVF) | functions (any language, `RETURNS TABLE`/`SETOF`), **identity is the signature** (overloads) | adapt | P4 |
+| — | aggregates, window functions, operators, casts | new (read + script) | P4 |
+| DML triggers | triggers + trigger functions | adapt | P4 |
+| Database DDL triggers | **event triggers** (database-wide) | replace | P4 |
+| Sequences | sequences | reuse | P4 |
+| Synonyms | — | drop | — |
+| User-defined data types, table types | **domains, enums, composite, range/multirange types** | replace | P4 |
+| Rules, defaults (legacy objects) | `pg_rewrite` rules (read-only, shown on their table) | replace (read-only) | P4 |
+| XML schema collections | — | drop | — |
+| CLR assemblies | **procedural languages** (`pg_language`), extensions | replace | P4 |
+| Plan guides | — | drop | — |
+| External data sources, file formats, libraries | **foreign data wrappers, foreign servers, user mappings** | replace | P4 |
+| Service Broker | `LISTEN`/`NOTIFY` (no catalog objects) | drop v1 | — |
+| Full-text catalogs, stoplists, indexes | **text search configurations, dictionaries, parsers, templates** (read + script) | replace | P4 |
+| Dependencies / dependents | `pg_depend`, `pg_shdepend` | adapt | P4 |
+| Search (objects, definitions) | `pg_get_functiondef`, `pg_get_viewdef`, catalog search | adapt | P4 |
+
+### Scripting
+
+| gosmo / goSSMS | PostgreSQL | Disposition | Phase |
+|---|---|---|---|
+| `Scripter` (CREATE / ALTER / DROP per object) | pgmo's own DDL generator over the catalog and `pg_get_*def` functions; parity checked against `pg_dump --schema-only` | adapt | P5 |
+| `ScriptDatabaseObjects` (dependency order) | dependency order from `pg_depend` | adapt | P5 |
+| `WithScript` (collect instead of execute) | same | reuse | P5 |
+| Script As (CREATE, DROP, DROP and CREATE, SELECT/INSERT/UPDATE/DELETE, EXECUTE) | same verbs; `CREATE OR REPLACE` where PostgreSQL has it | adapt | P10 |
+| Generate Scripts… | same, plus "via `pg_dump`" as an alternative engine | adapt | P10, P13 |
+
+### Backup, jobs, high availability
+
+| gosmo / goSSMS | PostgreSQL | Disposition | Phase |
+|---|---|---|---|
+| `BACKUP`/`RESTORE` (server-side), history, `PlanRestore` | **`pg_dump` / `pg_restore` / `pg_dumpall` client tools**, run by pgms (no server-side history) | replace | P13 |
+| Logical backup devices, backup to URL | — | drop | — |
+| SQL Server Agent jobs, steps, schedules | **pg_cron** jobs (`cron.job`, `cron.job_run_details`) when installed | replace | P14 |
+| Agent alerts, operators, categories | — | drop | — |
+| Always On AGs, replicas, listeners | **physical replication** status: `pg_stat_replication`, `pg_replication_slots`, `pg_stat_wal_receiver` (read-only) | replace | P14 |
+| Replication (publications, subscriptions, monitor) | **logical replication**: publications, subscriptions, `pg_stat_subscription` (read-only v1) | replace | P14 |
+
+### Monitoring and performance
+
+| gosmo / goSSMS | PostgreSQL | Disposition | Phase |
+|---|---|---|---|
+| Activity Monitor (processes, waits, I/O, expensive queries) | `pg_stat_activity` (`wait_event_type`), `pg_locks`, `pg_blocking_pids()`, `pg_stat_database`, `pg_stat_io` (16+), `pg_stat_bgwriter` / `pg_stat_checkpointer` (17 split) | adapt | P6, P11 |
+| Kill session | `pg_cancel_backend` / `pg_terminate_backend` | adapt | P6, P11 |
+| sp_WhoIsActive, sp_block | blocking tree from `pg_blocking_pids()` | replace | P11 |
+| TempDB tab | temp files (`pg_stat_database.temp_bytes`) | replace | P11 |
+| Query Store, `TopQueries` | **`pg_stat_statements`** (needs `shared_preload_libraries`) | replace | P6, P11 |
+| Extended Events, XEvent viewer | — (server log + `auto_explain` cover some) | drop | — |
+| Deadlock graphs | deadlock reports in the server log | drop v1 | — |
+| Live Query Statistics | — ; `pg_stat_progress_*` (vacuum, analyze, create index, cluster, copy, basebackup) | replace | P6, P11 |
+| Execution plans (estimated / actual), Compare Showplan, missing indexes | **`EXPLAIN (FORMAT JSON)`** / `EXPLAIN (ANALYZE, BUFFERS, …)` | replace | P6, P12 |
+| Maintenance (rebuild/reorganize, update stats) | `VACUUM`, `ANALYZE`, `REINDEX [CONCURRENTLY]`, `CLUSTER`, `REFRESH MATERIALIZED VIEW` | replace | P6, P10 |
+| Bulk copy (`BulkInsert`) | `COPY … FROM STDIN` (pgx `CopyFrom`) | replace | P6 |
+
+### goSSMS application features
+
+| goSSMS | pgMS | Disposition | Phase |
+|---|---|---|---|
+| App shell: menus, toolbars, panels, tabs, dialog stack, F1 help, themes (Dark, Light, mc, mc-retro), options | same | reuse | P7 |
+| Config, saved connections, AES-GCM password store, emergency save, recovered tabs | same, plus libpq files (D7) | reuse / adapt | P7 |
+| Connect dialog (history, profiles, two tabs) | same; PostgreSQL fields (host, port, database, user, sslmode, service) | adapt | P7 |
+| Object Explorer, Group by Schema, folder filter, drag name into editor | same; `"quoted"` identifiers; one tree per database (PostgreSQL cannot cross databases on one connection) | adapt | P8 |
+| Object Explorer Details pane, charts | same | adapt | P8 |
+| Properties dialogs (propsheet pages) | per PostgreSQL object | adapt | P8 |
+| Query editor, highlighter, Ctrl+Enter statement, smart indent | PostgreSQL lexer: dollar quotes, `E''`, `U&''`, nested `/* */`, `::` casts | adapt | P9 |
+| `GO` batch splitting | no `GO`: split on `;` outside quotes/dollar-quotes; psql `\` meta-commands not supported in v1 | replace | P9 |
+| IntelliSense | `search_path`-aware completion | adapt | P9 |
+| Results to grid / text / file, max fetch rows, export CSV/TSV/JSON/XML | same; arrays, JSON/JSONB, ranges, intervals, `NUMERIC` exact | adapt | P9 |
+| Messages tab (PRINT, errors, rows affected) | `NOTICE`/`WARNING`/`INFO` (`RAISE`), errors with SQLSTATE, detail, hint, position, command tags | adapt | P9 |
+| Picture viewer (gotuipic) | on `bytea` cells | reuse | P9 |
+| Format Document | PostgreSQL keyword set | adapt | P9 |
+| Activity Monitor dashboards | adapt | P11 |
+| Query Store panel | `pg_stat_statements` panel | replace | P11 |
+| Plan viewer (graphical, tree, XML tabs) | EXPLAIN viewer (graphical, tree, JSON/text tabs) | replace | P12 |
+| Backup / Restore dialogs | `pg_dump` / `pg_restore` dialogs | replace | P13 |
+| Agent node, job properties, history | pg_cron node (when the extension exists) | replace | P14 |
+| AG dashboard | replication dashboard (read-only) | replace | P14 |
+| XEvent viewer, Database Mail, Service Broker, Resource Governor, Full-Text, audit, keys UIs | — | drop | — |
+| Fabric DW / Azure MI layouts | — | drop | — |
+| Command line (`gossms <group> <command>`), profiles, safety classifier, audit log, agent guide | same contract (`pgms <group> <command>`) | adapt, **post-v1** | P16 |
+| Windows test runner (`scripts/wintest.sh`) | same | reuse | P15 |
+| Release workflow, cosign, Homebrew, APT | same | reuse | P15 |
+
+---
+
+## Phase overview and dependencies
+
+| Phase | Owner | Title | Depends on | v1 |
+|---|---|---|---|---|
+| P0 | both | Foundations: decisions, docs, skeleton (this task) | — | ✔ |
+| P1 | pgmo | Module scaffold, `pgsql` text layer, errors, version gating | P0 | ✔ |
+| P2 | pgmo | Driver and connection layer | P1 | ✔ |
+| P3 | pgmo | Catalog and metadata layer | P2 | ✔ |
+| P4 | pgmo | Object model (reads, then writes) | P3 | ✔ |
+| P5 | pgmo | Scripting (DDL generation, `WithScript`) | P4 | ✔ |
+| P6 | pgmo | Monitoring, EXPLAIN, maintenance, COPY | P3 | ✔ |
+| P7 | pgms | Application shell, config, Connect dialog | P2, tuikit | ✔ |
+| P8 | pgms | Object Explorer, Details, Properties | P4, P7 | ✔ |
+| P9 | pgms | Query editor, execution, results | P2, P7 | ✔ |
+| P10 | pgms | Script As, Generate Scripts, maintenance actions | P5, P8 | ✔ |
+| P11 | pgms | Activity Monitor, `pg_stat_statements`, log viewer | P6, P7 | ✔ |
+| P12 | pgms | EXPLAIN plan viewer | P6, P9 | ✔ |
+| P13 | pgms | Backup and restore through `pg_dump`/`pg_restore` | P7, P8 | ✔ |
+| P14 | both | Replication (read-only) and pg_cron jobs | P4, P8 | ✔ |
+| P15 | both | Testing infrastructure (continuous), packaging and release | — / all | ✔ |
+| P16 | both | Post-v1: command line, managed-cloud auth, deferred families | v1 | — |
+| T | tuikit | Proposed tuikit changes — **only after approval** | — | — |
+
+```mermaid
+flowchart LR
+  P0 --> P1 --> P2 --> P3 --> P4 --> P5
+  P3 --> P6
+  P2 --> P7
+  P7 --> P8
+  P4 --> P8
+  P2 --> P9
+  P7 --> P9
+  P5 --> P10
+  P8 --> P10
+  P6 --> P11
+  P7 --> P11
+  P6 --> P12
+  P9 --> P12
+  P8 --> P13
+  P4 --> P14
+  P8 --> P14
+  P10 & P11 & P12 & P13 & P14 --> REL[P15 release v0.1.0]
+  REL --> P16
+```
+
+**Ordering rule (pgmo before pgms).** A pgms phase starts only when the pgmo
+API it uses exists *and* has a live test against at least pg15 and pg18. pgms
+may start P7 (shell) and P9 (editor and lexer) as soon as P2 lands, so UI work
+overlaps pgmo's P3–P6. Each pgms need discovered on the way becomes a pgmo
+change (a library feature, not a shim — gosmo's rule), never a workaround in
+pgms.
+
+**tuikit** changes (section T) gate nothing: pgms is built so that each one is
+a later simplification. pgms copies the gossms pattern until the change is
+approved and tagged.
+
+---
+
+## Phases
+
+### P0 [both] Foundations
+
+- [x] P0.1 Read gosmo, gossms, tuikit; record the baseline commits.
+- [x] P0.2 Settle the open decisions (D1–D9).
+- [x] P0.3 Directory skeletons mirroring gossms (pgms) and gosmo (pgmo), `.gitkeep` only.
+- [x] P0.4 Docs: this plan; `CLAUDE.md`, `ARCHITECTURE.md`, `README.md`,
+  `CONTRIBUTING.md`, `CHANGELOG.md`, `RELEASE.md` in both; pgms `docs/`
+  rule files; pgmo `OPEN-THREADS.md` and `docs/PLAN.md` pointer; the
+  `dev-with-local-pgmo` skill.
+- [x] P0.5 Answer the [open questions](#open-questions) (2026-11-20: D10–D16).
+- [x] P0.5.1 Lab reconfiguration (D10) — done 2026-11-20; see [Lab gaps](#lab-gaps).
+- [x] P0.6 Approve, reject or defer each [tuikit change](#tuikit-changes-awaiting-approval): T1–T4 approved; T5/T6 deferred to P11/P12.
+- [ ] P0.7 Author commits the skeleton and docs in both repos.
+
+**Exit:** both repos committed with docs and skeleton; open questions answered.
+
+### P1 [pgmo] Module scaffold, text layer, errors, version gating
+
+- [ ] P1.1 Module
+  - [ ] P1.1.1 `go.mod`: `module github.com/radix29/pgmo`, `go 1.27.4`, require `github.com/jackc/pgx/v5`.
+  - [ ] P1.1.2 `doc.go`, `version/` (pgmo's own version metadata, as `gosmo/version`).
+  - [ ] P1.1.3 staticcheck clean; `go vet -tags livedb ./...` wired.
+- [ ] P1.2 `pgsql/` — the stdlib-only text layer (gosmo's `tsql/`)
+  - [ ] P1.2.1 `QuoteIdent` (double quotes, doubled `"`; only when needed — D14), `QualifiedName`, `QuoteLiteral` (standard-conforming strings; `E''` only when needed), `UnquoteIdent`.
+  - [ ] P1.2.2 `Spans` scanner: comments (`--`, nested `/* */`), `'…'`, `E'…'`, `U&'…'`, `B''`/`X''`, `"ident"`, `U&"ident"`, dollar quotes (`$$…$$`, `$tag$…$tag$`), positional `$1`.
+  - [ ] P1.2.3 `CommentSafe` / `BlockCommentSafe` (nested block comments in PostgreSQL!).
+  - [ ] P1.2.4 `TestImportsOnlyStdlib`; fuzz targets `FuzzSpans`, `FuzzNames`.
+  - [ ] P1.2.5 Cross-check quoting against PostgreSQL's own `quote_ident`/`quote_literal` (live test on all four clusters).
+- [ ] P1.3 Errors
+  - [ ] P1.3.1 Sentinels mirroring gosmo: `ErrNotFound`, `ErrUnsupported`, `ErrInvalidRequest`, `ErrAmbiguous`, `ErrSchemaRequired`, `ErrHandleNotLoaded`, `ErrUnsupportedVersion`, `ErrDefinitionHidden` (where a definition is unreadable).
+  - [ ] P1.3.2 `AsPgError` over `*pgconn.PgError`: SQLSTATE class helpers (`IsRetryable`: `08*`, `40001`, `40P01`, `57P01`; permission `42501`; undefined object `42P01`/`42704`/`42883`; duplicate `42P07`/`42710`).
+  - [ ] P1.3.3 `invalidf`/`unsupportedf`/`notFoundf`, the `pgmo: ` prefix rule, `invalid_request_test.go`.
+- [ ] P1.4 Version gating
+  - [ ] P1.4.1 `version_gate.go`: `atLeast`/`before` on `server_version_num`; `colSince`; floor constant `MinimumServerVersion = 150000`; never gate at or below 15.
+  - [ ] P1.4.2 Known gates to hold from day one: `pg_stat_io` (16), `pg_stat_checkpointer` split from `pg_stat_bgwriter` (17), `pg_stat_progress_copy` (14, below floor: ungated), `pg_database.datlocprovider` (15) / ICU builtin provider (17), `MERGE … RETURNING` (17), virtual generated columns and `pg_stat_io` byte columns (18), `pg_stat_statements` column renames (`*_exec_time`, 13; `jit_*`, 15+), `pg_stat_activity` / `pg_stat_replication` column drift.
+  - [ ] P1.4.3 `TestVersionGatesGoThroughAtLeast`; `testdata/version_gates/*.sql`.
+
+**Exit:** `go test ./...`, fuzzers 60 s clean, quoting live-tested on pg15–pg18; staticcheck clean.
+
+### P2 [pgmo] Driver and connection layer
+
+- [ ] P2.1 `ConnectionOptions`
+  - [ ] P2.1.1 Fields: `Host` (comma list for multi-host), `Port`, `Database`, `User`, `Password`, `Service`, `SSLMode`, `SSLRootCert`, `SSLCert`/`SSLKey`, `ApplicationName`, `ConnectTimeout`, `TargetSessionAttrs`, `Params` (extra runtime parameters), `ConnString` (raw keyword/value or URI).
+  - [ ] P2.1.2 Resolution order identical to libpq: explicit field → `ConnString` → service file (`PGSERVICEFILE`, `~/.pg_service.conf`) → env (`PG*`) → `.pgpass` (`PGPASSFILE`). Use pgx's `ParseConfig` (it already reads service files and `.pgpass`); pgmo validates fields *before* dialling and names its own field in the error (gosmo's rule).
+  - [ ] P2.1.3 A DSN test asserts what pgx parses (`pgconn.ParseConfig` result), not only what pgmo writes (gosmo's lesson).
+- [ ] P2.2 `Connect`, `NewServer`, the pool
+  - [ ] P2.2.1 `Connect(ctx, opts) (*Server, error)` over `pgxpool`; `NewServer(ctx, pool)` wraps an existing pool; `Server.Pool()` returns it (gosmo's `DB()`).
+  - [ ] P2.2.2 pgmo's narrow interface (`Querier`: `Query`, `QueryRow`, `Exec`, `CopyFrom`, `Begin`) that `pgmotest` fakes.
+  - [ ] P2.2.3 **Per-database pools.** PostgreSQL cannot switch database on a connection (no `USE`): `Server` holds one pool per database, opened lazily, closed by `Server.Close`, capped and LRU-evicted. Replaces gosmo's `USE [db]` / `perDatabaseExec` machinery. Settle limits in `ARCHITECTURE.md`.
+  - [ ] P2.2.4 `search_path` pinned to `pg_catalog` on pgmo's catalog reads (schema-qualify everything; never trust a user's `search_path`).
+  - [ ] P2.2.5 Retry: reads retry on connection-class SQLSTATEs (`withRetry`), writes never (`execScan` for `RETURNING`); `write_through_read_test.go`.
+  - [ ] P2.2.6 Notices: an `OnNotice` hook per session, delivered in order with results (needed by pgms P9).
+  - [ ] P2.2.7 Cancel: context cancel → `pgconn` cancel request; test it against `pg_sleep`.
+- [ ] P2.3 Transactions and script capture
+  - [ ] P2.3.1 `InTransaction(ctx, fn)`; nested call refused.
+  - [ ] P2.3.2 `WithScript(ctx)` / `Scripting(ctx)`: writes collected, parameters bound to literals (`bindScriptArgs` over `pgsql.QuoteLiteral`).
+  - [ ] P2.3.3 Secrets: `execSecret` for `PASSWORD`, `secret_redaction_test.go`; `ALTER ROLE … PASSWORD` sent pre-hashed (SCRAM verifier computed client-side, as psql's `\password`) so the cleartext never reaches the server log.
+- [ ] P2.4 Capabilities of the connected role
+  - [ ] P2.4.1 `Capabilities(ctx)`: `rolsuper`, `rolcreaterole`, `rolcreatedb`, `rolreplication`, `rolbypassrls`, membership in `pg_monitor`/`pg_read_all_settings`/`pg_read_all_stats`/`pg_signal_backend`/`pg_read_server_files`/`pg_checkpoint`/`pg_maintain` (17).
+  - [ ] P2.4.2 Database-level: `has_database_privilege(…,'CREATE'/'CONNECT'/'TEMP')`.
+
+**Exit:** connect to all four clusters by service name, by `.pgpass`, by URI and by fields, under `sslmode` `require` and `verify-full` (see [Lab gaps](#lab-gaps)); cancel and notice tests green live; fake-backed suite green.
+
+### P3 [pgmo] Catalog and metadata layer
+
+- [ ] P3.1 `ServerInfo`: version (`server_version_num`, `version()`), `in_recovery`, data directory (superuser only, else empty and documented), `max_connections`, start time (`pg_postmaster_start_time()`), managed-service hints.
+- [ ] P3.2 Source of truth: **`pg_catalog`** for everything pgmo reads; `information_schema` only where it is the documented portable view and no detail is lost (never for identity: it hides objects the role cannot use and truncates `sql_identifier`).
+- [ ] P3.3 Identity: every object carries its `oid` plus schema-qualified name; functions/procedures/aggregates carry their **identity arguments** (`pg_get_function_identity_arguments`) — a name alone is not unique.
+- [ ] P3.4 Row-iteration rules (gosmo's): `scanRows`, `readByName`, `foundRow`; the same message wraps query, scan and `rows.Err()`; never query inside a row loop (fetch children in one query, group in Go).
+- [ ] P3.5 Name matching: `matchName` exact first; PostgreSQL folds unquoted names to lower case, so the case-insensitive fallback **must not** apply (two names differing only by case are two objects). Decide and pin in `CLAUDE.md`.
+- [ ] P3.6 Filters: `ListOptions` (schema, name pattern, include system) pushed into the query, as gosmo's filtering.
+- [ ] P3.7 System objects: `pg_catalog`, `information_schema`, `pg_toast*`, `pg_temp_*` flagged `IsSystem`; extension-owned objects flagged (`pg_depend.deptype = 'e'`).
+- [ ] P3.8 `TestLiveVersionSweep` equivalent: every read called against pg15 (oldest) after any query change.
+
+**Exit:** `Databases`, `Schemas`, `Relations` (tables/views/matviews/foreign/partitioned), `Functions` read live on pg15–pg18; sweep clean on pg15.
+
+### P4 [pgmo] Object model
+
+Reads first (P4.1–P4.12), writes after (P4.13). Every family: `XByName`
+(catalog read) + `XRef` (lookup-free handle) + `CreateX(ctx, CreateXRequest)`
++ handle methods for writes + `XChanges` for partial alters (gosmo's
+conventions, unchanged).
+
+- [ ] P4.1 Databases: list, by name, size, owner, encoding, locale/provider, connection limit, template, allow-conn, tablespace, settings (`pg_db_role_setting`), comment.
+- [ ] P4.2 Roles: attributes, membership (with `ADMIN`/`INHERIT`/`SET` options, 16+), settings, comment, password expiry; predefined roles flagged.
+- [ ] P4.3 Schemas: owner, privileges, default privileges (`pg_default_acl`).
+- [ ] P4.4 Tables: columns (type via `format_type`, default, identity, generated, collation, storage, statistics target, not-null), constraints (PK, unique, FK, check, exclusion; deferrable; validated), indexes (`pg_get_indexdef`, method, partial predicate, `INCLUDE`, validity), triggers, policies (RLS), partitions (bounds, parent, default), inheritance, storage params (`reloptions`), persistence (unlogged/temp), comment, privileges, row estimate (`reltuples`), sizes.
+- [ ] P4.5 Views and materialized views: definition (`pg_get_viewdef`), columns, `WITH CHECK OPTION`, security barrier/invoker, matview populated flag.
+- [ ] P4.6 Functions, procedures, aggregates: language, arguments, return type, volatility, strictness, `SECURITY DEFINER`, `search_path` setting, parallel safety, cost/rows, body (`pg_get_functiondef`); C functions show `AS 'obj','sym'`.
+- [ ] P4.7 Sequences (`pg_sequences`), owned-by column.
+- [ ] P4.8 Types: domains (constraints), enums (labels in order), composite, range/multirange, base types (read-only).
+- [ ] P4.9 Triggers and event triggers.
+- [ ] P4.10 Extensions: installed (version, schema, relocatable), available (`pg_available_extensions`, `pg_available_extension_versions`), objects owned.
+- [ ] P4.11 Tablespaces (location, size, options), collations, text search configurations/dictionaries/parsers/templates, procedural languages, casts, operators (read + script only).
+- [ ] P4.12 FDW: wrappers, foreign servers, user mappings (options without secrets for non-owners), foreign tables.
+- [ ] P4.13 Writes (each with an offline exact-statement test in `script_*_write_test.go` and a live create→exercise→drop test)
+  - [ ] P4.13.1 Database create/drop (`WITH (FORCE)` opt-in)/rename/owner/settings.
+  - [ ] P4.13.2 Role create/alter/drop, grant/revoke membership, passwords (P2.3.3).
+  - [ ] P4.13.3 Schema, table (create from request, add/drop/alter column, rename), index (incl. `CONCURRENTLY`, which cannot run in a transaction — refuse under `InTransaction`), constraint, view/matview, function/procedure (`CREATE OR REPLACE`), sequence, type, trigger, extension (create/update/drop), tablespace, comment.
+  - [ ] P4.13.4 Privileges: `ApplyPermission` equivalent over every securable kind, default privileges, RLS enable/force and policies.
+- [ ] P4.14 Dependencies: `Dependencies`/`Dependents` over `pg_depend`/`pg_shdepend`; search over names and definitions.
+
+**Exit:** every family readable live on pg15–pg18; every write has an offline exact-statement test (mutation-checked) and a live test; `pgmotest` fixtures exist for each read.
+
+### P5 [pgmo] Scripting
+
+- [ ] P5.1 `Scripter`: CREATE / DROP / DROP+CREATE / ALTER per family; `ScriptOptions` (include comments, privileges, owner, `IF EXISTS`/`IF NOT EXISTS`, schema-qualify).
+- [ ] P5.2 Prefer server-rendered definitions (`pg_get_viewdef`, `pg_get_functiondef`, `pg_get_indexdef`, `pg_get_constraintdef`, `pg_get_triggerdef`, `pg_get_ruledef`, `pg_get_statisticsobjdef`, `pg_get_partkeydef`, `pg_get_expr`); build only what PostgreSQL has no function for (tables, types, roles, grants).
+- [ ] P5.3 `ScriptDatabaseObjects`: dependency-ordered whole-database script; foreign keys after tables; cycles broken as `pg_dump` does.
+- [ ] P5.4 **Fidelity oracle**: for a fixture database, compare pgmo's script against `pg_dump --schema-only` after normalising both (restore each into a scratch database and diff `pg_dump` of the results). Record known gaps in `OPEN-THREADS.md`.
+- [ ] P5.5 Comment safety (`CommentSafe`/`BlockCommentSafe`) for every name written into a comment; `comment_safe_test.go`.
+- [ ] P5.6 `WithScript` everywhere a pgms dialog offers "Script Changes".
+
+**Exit:** round-trip test (script → apply to an empty database → script again → identical) on the fixture database, on pg15 and pg18.
+
+### P6 [pgmo] Monitoring, EXPLAIN, maintenance, COPY
+
+- [ ] P6.1 Activity: sessions (`pg_stat_activity`), locks (`pg_locks` joined to relations), blocking tree (`pg_blocking_pids`), cancel/terminate.
+- [ ] P6.2 Statistics views: `pg_stat_database`, `pg_stat_user_tables`/`_indexes`, `pg_statio_*`, `pg_stat_io` (16+), `pg_stat_bgwriter` / `pg_stat_checkpointer` (17+), `pg_stat_wal`, `pg_stat_archiver`, `pg_stat_progress_*`; counters differenced by the caller (pgms `internal/activity`).
+- [ ] P6.3 `pg_stat_statements`: detect (installed in *this* database and preloaded), top queries by total/mean time, calls, rows, shared/temp blocks, reset (`pg_stat_statements_reset`).
+- [ ] P6.4 Server log: `pg_ls_logdir()`, `pg_read_file` with offset/length, `pg_current_logfile()`; parse `stderr`/`csvlog`/`jsonlog` formats.
+- [ ] P6.5 EXPLAIN: `Explain(ctx, sql, ExplainOptions{Analyze, Buffers, Verbose, Settings, WAL, Timing, Summary, GenericPlan (16+), Memory (17+), Serialize (17+)})` returning the parsed JSON plan; ANALYZE of a writing statement runs inside a rolled-back transaction unless the caller opts out.
+- [ ] P6.6 Maintenance: `VACUUM` (FULL, FREEZE, ANALYZE, `INDEX_CLEANUP`, `PARALLEL`), `ANALYZE`, `REINDEX` (`CONCURRENTLY`), `CLUSTER`, `REFRESH MATERIALIZED VIEW [CONCURRENTLY]`; progress through `pg_stat_progress_*`; `amcheck`/`pgstattuple` reads when installed.
+- [ ] P6.7 Bulk: `CopyFrom` (rows / `io.Reader` CSV), `CopyTo` (export), with value converters.
+- [ ] P6.8 Settings: `pg_settings` with source/pending-restart, `ALTER SYSTEM SET/RESET`, `pg_reload_conf()`.
+
+**Exit:** each read live on pg15–pg18 (with `pg_stat_statements` preloaded on at least one cluster — [Lab gaps](#lab-gaps)); EXPLAIN JSON parsed for the plan corpus in `testdata`.
+
+### P7 [pgms] Application shell, configuration, Connect dialog
+
+- [ ] P7.1 Module: `github.com/radix29/pgms`, `go 1.27.4`, require pgmo, tuikit, gotuipic, tcell v3; active `replace => ../pgmo`, `=> ../tuikit`.
+- [ ] P7.2 Shared helpers (D11)
+  - [ ] P7.2.1 Create `~/go/gokit` (`github.com/radix29/gokit`, MIT, stdlib only): extract `fileutil`, `textenc`, `textutil`, `export`, and `format`'s JSON/XML formatters from gossms at the then-current commit (cite the sha), with their tests.
+  - [ ] P7.2.2 pgms requires gokit with an active `replace => ../gokit`, like pgmo and tuikit.
+  - [ ] P7.2.3 Propose gossms's switch to gokit (author's approval; a gossms change, not done from pgms).
+- [ ] P7.2.4 Copy-and-adapt app-specific code from gossms (cite the sha): `internal/version`, `internal/config` (incl. AES-GCM `pgms.key`), `emergency_save`, `safego`/`postAndWake`/`latest` usage.
+- [ ] P7.3 `cmd/pgms/main.go`: `selectMode` (no argument → TUI; `--version`; anything else → "command line not available yet" until P16).
+- [ ] P7.4 App frame: menu bar, toolbars, panel manager, status bar, dialog stack, F1 help (keyboard reference — the same bindings as goSSMS wherever the action exists), Tools > Options, themes.
+- [ ] P7.5 Connect dialog: History (30 entries + named profiles), Connection Properties tab (Host, Port, Database, User, Password, Remember Password, SSL mode, root certificate, Service), Connection String tab (URI / keyword-value), Custom Properties (`key=value`, runtime parameters), libpq file fallback (D7).
+- [ ] P7.6 `internal/db`: `config.Connection` → `pgmo.ConnectionOptions`, per-role `application_name`, capability probe (P2.4) cached on the connection, keyed single-flight (`flight.go`).
+
+**Exit:** pgms starts, connects to all four lab clusters (service name and typed fields), shows an empty explorer root per connection; tmux-driven checks in `docs/verification.md` pass.
+
+### P8 [pgms] Object Explorer, Details, Properties
+
+- [ ] P8.1 Tree layout (D13: one server node, lazy per-database pools): Server → Databases → *db* → Schemas → *schema* → Tables / Views / Materialized Views / Foreign Tables / Functions / Procedures / Aggregates / Sequences / Types / Domains; *db* → Extensions, Event Triggers, Publications, Subscriptions, Foreign Data Wrappers; Server → Roles (Login Roles / Group Roles), Tablespaces, Replication, pg_cron (when installed), Settings.
+- [ ] P8.2 Table children: Columns, Constraints, Indexes, Triggers, Policies, Partitions, Rules, Statistics.
+- [ ] P8.3 Group by Schema toggle (Alt+G) kept — off means flat `schema.name` lists like goSSMS's default.
+- [ ] P8.4 Folder filter, drag-name-into-editor (`"quoted"` only when needed — D14), Details pane with drill-down and charts.
+- [ ] P8.5 Properties sheets: Database, Role, Schema, Table (General, Columns, Constraints, Storage, Privileges, Comment), Index, View, Function, Sequence, Extension, Tablespace, Server settings (`pg_settings` grid with source/context/pending restart).
+- [ ] P8.6 Permission gate (`internal/tui/gate`): rights are PostgreSQL privileges and role attributes; fail-open on unprobed connections (goSSMS's rule); `docs/db-rules.md`.
+- [ ] P8.7 New/Rename/Delete dialogs for every family with writes in P4.13; Delete offers `CASCADE` explicitly, never by default.
+
+**Exit:** every P4 family browsable and its Properties readable; writes exercised live through the built binary in tmux; gate tests green.
+
+### P9 [pgms] Query editor, execution, results
+
+- [ ] P9.1 `internal/sqltext`: PostgreSQL lexer (shares token rules with `pgmo/pgsql.Spans`; a `FuzzLexersAgree` target keeps them equal), statement splitter on `;` (dollar-quote and nested-comment aware), `StatementAt` for Ctrl+Enter.
+- [ ] P9.2 `internal/tui/sqledit`: highlighter (PostgreSQL keywords, types, dollar-quoted bodies), smart indent, word rules — through tuikit's editor hooks only.
+- [ ] P9.3 `internal/tui/sqlparse`: completion scope (CTEs, aliases, `search_path`), `internal/tui/completion_*` provider over pgmo reads.
+- [ ] P9.4 `internal/query` executor: one session per query tab; each statement sent separately (extended protocol) so every result set, command tag (`INSERT 0 5`), notice and error lands in order; transaction state shown in the status bar (`idle`, `in transaction`, `in failed transaction` — `ROLLBACK` hint); cancel (goSSMS's Cancel binding and toolbar button) through pgconn cancel.
+- [ ] P9.5 Results: grid / text / file, max fetch rows (cursor-free: stop reading and cancel), cell rendering per type OID (`numeric` exact, `timestamptz` in session zone, `interval`, arrays, `json`/`jsonb` (pretty in Show Value), ranges, `bytea` hex with picture viewer, `uuid`, `inet`, geometric), NULL convention as goSSMS.
+- [ ] P9.6 Messages tab: notices with severity, errors with SQLSTATE, `DETAIL`, `HINT`, `CONTEXT`; the error `position` moves the editor cursor to the offending character.
+- [ ] P9.7 Export (CSV/TSV/JSON/XML), Format Document (PostgreSQL style), File > Open/Save, recovered tabs.
+- [ ] P9.8 Session settings toolbar: database picker (reconnects the tab — no `USE`), `search_path`, `statement_timeout`, autocommit toggle.
+
+**Exit:** a corpus of PostgreSQL scripts (dollar-quoted functions, `DO` blocks, `COPY … FROM STDIN` refused with a message, notices, errors with position) runs identically in pgms and `psql`; lexer fuzzers clean.
+
+### P10 [pgms] Script As, Generate Scripts, maintenance actions
+
+- [ ] P10.1 `internal/scripting`: per family, the verbs offered and their generator over `pgmo.Scripter` (headless, shared later with the CLI).
+- [ ] P10.2 Script As ▸ New Query Window / File / Clipboard.
+- [ ] P10.3 Generate Scripts… wizard (objects picker, options), with a "use `pg_dump --schema-only`" engine option when the client tool is found.
+- [ ] P10.4 Maintenance menu: VACUUM / ANALYZE / REINDEX / CLUSTER / REFRESH with progress (`pg_stat_progress_*`) through `dialogs.Progress`.
+
+**Exit:** every family's Script As output applies cleanly to an empty database on pg15 and pg18.
+
+### P11 [pgms] Activity Monitor, `pg_stat_statements`, log viewer
+
+- [ ] P11.1 `internal/activity`: collectors over P6 reads, differencing, 30-minute store, wait-event categories (`wait_event_type`).
+- [ ] P11.2 Dashboards (`internal/tui/dashboard`): Overview (sessions by state, TPS, cache hit, tuples, temp bytes), I/O (`pg_stat_io` on 16+; `pg_statio_*` on 15), Waits, Checkpoints/WAL.
+- [ ] P11.3 Processes tab: `pg_stat_activity` grid, blocking tree, cancel / terminate (gated on `pg_signal_backend` or superuser).
+- [ ] P11.4 Locks tab; Progress tab (`pg_stat_progress_*`).
+- [ ] P11.5 Top queries panel (`pg_stat_statements`), "Show plan" → EXPLAIN of the normalised text (generic plan on 16+).
+- [ ] P11.6 Log viewer: server log files, filter, follow mode.
+
+**Exit:** the panel runs 30 minutes against a `pgbench` load on pg18 with stable memory; `-race` clean on `internal/activity`.
+
+### P12 [pgms] EXPLAIN plan viewer
+
+- [ ] P12.1 `internal/explain` (gossms's `showplan`): parse `EXPLAIN (FORMAT JSON)` into an operator tree; derived figures (exclusive time, row-estimate error, loops × rows, buffers).
+- [ ] P12.2 `internal/tui/planview`: graphical tab, tree tab, raw JSON tab, text tab (`FORMAT TEXT` re-rendered); highlights (worst estimate, most time, sequential scans on large relations, sorts spilling to disk).
+- [ ] P12.3 Query menu and toolbar: Estimated plan, Include Actual Plan — placed as goSSMS places them (its F1 help is the reference; Ctrl+L there is Delete Line, not a plan key); actual on a writing statement prompts and runs in a rolled-back transaction.
+- [ ] P12.4 Compare two plans; save/open `.json` plans; `cmd/plandemo` harness.
+
+**Exit:** the plan corpus (`testdata`) renders; plans from pg15 and pg18 (whose JSON keys differ) both parse.
+
+### P13 [pgms] Backup and restore through `pg_dump` / `pg_restore`
+
+- [ ] P13.1 `internal/dump`: locate `pg_dump`/`pg_restore`/`pg_dumpall` (PATH, config override; D12); **refuse a client older than the server** (`pg_dump` cannot dump a newer server); version check before every run.
+- [ ] P13.2 Credentials handed through a temporary `PGPASSFILE` (0600, deleted after) or the service file — never on the command line or in the environment of a logged process.
+- [ ] P13.3 Backup dialog: format (custom, directory, tar, plain), jobs (directory format), schema/data only, include/exclude schemas and tables, compression; progress from `--verbose` stderr.
+- [ ] P13.4 Restore dialog: list (`pg_restore --list`), target database (create / clean / if-exists), jobs, single-transaction, no-owner/no-privileges.
+- [ ] P13.5 Globals: `pg_dumpall --globals-only` for roles and tablespaces.
+- [ ] P13.6 No server-side history exists; pgms keeps a local history of the dumps it ran (beside `config.json`).
+
+**Exit:** dump → restore round trip of a fixture database on every lab cluster, client v18 against server 15–18.
+
+### P14 [both] Replication (read-only) and pg_cron jobs
+
+- [ ] P14.1 [pgmo] Physical replication: `pg_stat_replication`, `pg_replication_slots`, `pg_stat_wal_receiver`, `pg_is_in_recovery`, lag.
+- [ ] P14.2 [pgmo] Logical replication: publications (tables, row filters and column lists — 15+), subscriptions, `pg_stat_subscription`, `pg_stat_subscription_stats`.
+- [ ] P14.3 [pgms] Replication node and dashboard (read-only), drill into slots and lag.
+- [ ] P14.4 [pgmo] pg_cron: detect (`cron` schema, `cron.database_name`), jobs (`cron.job`), runs (`cron.job_run_details`), schedule/unschedule/alter (`cron.schedule`, `cron.alter_job`).
+- [ ] P14.5 [pgms] Jobs node (only where pg_cron is installed — it lives in one database per cluster), job properties, run history grid.
+
+**Exit:** depends on lab changes in [Lab gaps](#lab-gaps); without them, P14 ships tested against `pgmotest` fakes only and the gap is recorded in `docs/open-threads.md`.
+
+### P15 [both] Testing infrastructure, packaging and release
+
+Testing is continuous from P1, not a final phase.
+
+- [ ] P15.1 Testing strategy (sources: pgms `docs/testing.md` for the servers, `docs/verification.md` for the rules)
+  - [ ] P15.1.1 pgmo fake-backed suite (`pgmotest`: a scripted fake of pgmo's `Querier`; rows by query match); no server needed for `go test ./...`.
+  - [ ] P15.1.2 pgmo live suite behind `-tags livedb`, flag `-livedb 'service=pg18'` (a libpq service name — no password in any file or argument); `skipSlowInShort`; `t.Cleanup` drops.
+  - [ ] P15.1.3 Each live test creates its own throwaway database or schema (`pgmo_test_<random>`) and drops it; never touches `radu`'s existing objects.
+  - [ ] P15.1.4 Version matrix: run the touched tests on pg15 and pg18 for every change, all four before a tag; the sweep (P3.8) on pg15.
+  - [ ] P15.1.5 pgms: tmux-driven binary checks (goSSMS's harness), `-race` on goroutine-crossing packages, fuzzers for lexer/formatter, sandboxed config dir in `TestMain`.
+  - [ ] P15.1.6 Windows: `scripts/wintest.sh` against `win10cli` (as gossms) once P7 exists.
+  - [ ] P15.1.7 staticcheck clean in both; `deadcode -test` clean in pgms only.
+- [ ] P15.2 Packaging
+  - [ ] P15.2.1 `.github/workflows/release.yml` from gossms's: tests (incl. `-race`), cross-builds (linux/darwin/windows × amd64/arm64, `CGO_ENABLED=0`), Windows resources (go-winres), checksums + cosign keyless.
+  - [ ] P15.2.2 Homebrew: `Formula/pgms.rb` in `radix29/homebrew-tap`, bumped by the workflow.
+  - [ ] P15.2.3 APT: `pgms` package in `radix29/apt` (`radix29.github.io/apt`), signed with the existing repository key.
+  - [ ] P15.2.4 Linux desktop entry `packaging/linux/pgms.desktop` and hicolor icons (`docs/ico/`) — text placeholder until a logo exists (D16).
+- [ ] P15.3 Release
+  - [ ] P15.3.1 pgmo `v0.1.0` first (tagged and pushed), then tuikit if it changed, then pgms `v0.1.0` with `replace` commented out.
+  - [ ] P15.3.2 `RELEASE.md` / `CHANGELOG.md` written at release only.
+  - [ ] P15.3.3 [Upstream check](#checking-upstream-for-changes-to-port) done and logged before the tag.
+
+**Exit (v1):** pgms v0.1.0 installable through Homebrew, APT and the release page, built on tagged pgmo and tuikit.
+
+### P16 [both] Post-v1
+
+- [ ] P16.1 Command line (`pgms <group> <command>`) on goSSMS's contract (`docs/cli.md`): profiles, safety classifier over `internal/sqltext`, output formats, exit codes, audit log, agent guide/schema.
+- [ ] P16.2 Managed PostgreSQL: Entra (Azure Flexible Server) and AWS IAM tokens as passwords; non-superuser layouts.
+- [ ] P16.3 Deferred families: GSSAPI auth, `LISTEN/NOTIFY` viewer, deadlock reports from the log, `pgaudit`, writes for logical replication.
+
+---
+
+## tuikit changes (awaiting approval)
+
+tuikit (`github.com/radix29/tuikit`, `~/go/tuikit`) is shared. **Nothing here
+is applied without the author's approval**; this task changed nothing in
+tuikit. The finding that frames the list: tuikit is already language- and
+database-neutral (no T-SQL in it; the editor takes a host language through
+`SetHighlighter`/`LineStateAt`/`SetIndentRule`/`SetWordStart`/
+`SetCompletionTrigger`/`SetLineComment`), so pgms needs **no breaking change**.
+What pgms adds is a *second consumer*, which changes the "one consumer = leave
+it" verdicts gossms's reuse rounds reached.
+
+gosmo does not import tuikit, so **no proposal affects gosmo**.
+
+| ID | Change | Why | Breaking? | Impact on gossms | Impact on gosmo |
+|---|---|---|---|---|---|
+| T1 | `layout.NewStackSplitter(label)` + `layout.ResizeHint` (gossms round-13 item 1) | pgms's Query, Plan and viewer panels need the same stacked-pane preset as gossms's nine call sites | Non-breaking (additive) | None until adopted; gossms may replace `newHorizontalSplitter` (already drafted, **uncommitted in `~/go/tuikit`'s working tree at baseline**) | None |
+| T2 | `charts.Pin`: the pinned-readout lifecycle (pin a sample, re-resolve per draw, drop when pruned) (round-13 item 2) | pgms's Activity Monitor and top-queries charts would otherwise be a second copy of `activity_monitor_tooltip.go` | Non-breaking (additive) | Optional migration of `activity_monitor_tooltip.go`; behaviour unchanged | None |
+| T3 | `core.SortKey`: typed sort keys for formatted cells (round-13 item 3) | pgms grids sort sizes, durations and LSNs shown as formatted text | Non-breaking (additive) | Optional adoption in its Details/Activity grids | None |
+| T4 | Fix the comment at `controls/editor/editor_input.go:230` ("a word starting with a letter or '['") — the code's default rule is letter or `_`, `[` is goSSMS's trigger | Doc accuracy for a second host language | Non-breaking (comment only) | None | None |
+| T5 | Extract the SQL-agnostic dashboard canvas from gossms's `internal/tui/dashboard` (fixed-size canvas, History/Sample section layout, viewport scroll) into a tuikit package (e.g. `charts/dashboard`) | pgms's Activity Monitor uses the same layout engine with different series | Non-breaking for tuikit (new package) | gossms would import it and keep its SQL Server views (TempDB, Instance); an internal refactor, no user-visible change | None |
+| T6 | Extract the operator-graph layout of gossms's `internal/tui/planview` (`graph_layout.go`: boxes, edges, scrolling canvas) into tuikit (e.g. `controls/graph`) | pgms's EXPLAIN viewer draws the same kind of tree | Non-breaking for tuikit (new package) | gossms's planview would call it; internal refactor | None |
+| T7 | `controls.TreeModel`: the lazy tree model behind `TreeView` (gossms round-14 item 1, author's own work — in progress in both working trees at the end of P0) | pgms's Object Explorer (P8) is its second user | Non-breaking (additive) | gossms's Object Explorer moves onto it (its own round 14) | None |
+
+**Status (2026-11-20):** T1–T4 **approved** by the author.
+
+- **T1, T2 — landed** upstream in tuikit `7be0e96` (2026-11-20 22:32, by the
+  author's own round-13 work, not this task).
+- **T3 — reworked and applied, uncommitted.** Round-13's `core.SortKey`
+  write-up was lost (an untracked file, since deleted), and tuikit already
+  had `controls.TextCellKey`. Approved instead: extend `TextCellKey` with
+  clock-style durations through a new `core.ParseClock` (FormatClock's
+  inverse plus interval forms: fraction, day count, sign). LSNs stay pgms-side
+  (domain-specific). **Visible in gossms:** `FormatClock` cells (Agent job
+  history, Agent detail, Agent reports) now align right and sort as numbers —
+  same order below 100 hours. Author accepted this. Verified: tuikit
+  `go test ./...` + staticcheck clean, tests mutation-checked, and gossms
+  HEAD's full suite passes against it.
+- **T4 — applied, uncommitted** (comment only). **T5** is decided at P11 and **T6** at P12,
+once pgms's own design shows how much is really shared. **T7** is
+tracked only (author's decision in gossms round 14); if it has not landed by
+P8, pgms copies gossms's Object Explorer pattern. Until approved, pgms copies the gossms code it needs and
+notes the copy for later replacement.
+
+Not tuikit: gossms's stdlib-only helpers (`fileutil`, `textenc`, `textutil`,
+`export`, the JSON/XML parts of `format`) are not TUI code, so they do not
+belong in tuikit even though its dependency rule would allow them. They go to the new `gokit` module (D11).
+
+---
+
+## Lab gaps
+
+Found while checking the servers over ssh (2026-11-20). `docs/testing.md`
+stays the source of truth for hosts and access; these are what it does not
+cover and what the plan needs.
+
+| Gap (as found) | Affects | Change (D10, done 2026-11-20) |
+|---|---|---|
+| `shared_preload_libraries` is empty on all four clusters, so `pg_stat_statements` cannot be used (it is *available*, not loaded) | P6.3, P11.5 | Add `pg_stat_statements` to `shared_preload_libraries` and restart, on at least pg15 and pg18 |
+| `pg_cron` is not available (not in `pg_available_extensions`) | P14.4–P14.5 | Install `postgresql-NN-cron`, preload it, set `cron.database_name` |
+| `wal_level = replica`, no standby, no replication slots | P14.1–P14.3 | `wal_level = logical` on two clusters for publication/subscription tests; optionally a streaming standby |
+| `ssl = on` on every cluster (TLSv1.3 negotiated) though `docs/testing.md` assumes no TLS (`sslmode=disable` in its URL examples) | P2 TLS tests | Update `docs/testing.md`'s note; decide whether a CA-signed certificate exists for `verify-full` tests |
+| `pgaudit`, `pg_hint_plan`, `pg_partman` not available | (deferred families only) | None for v1 |
+
+**State after D10 (2026-11-20), verified on all four clusters:**
+
+- `shared_preload_libraries = 'pg_stat_statements,pg_cron'`, `wal_level = logical`,
+  `cron.database_name = 'radu'`, `cron.use_background_workers = on` (set with
+  `ALTER SYSTEM`, so in each cluster's `postgresql.auto.conf`).
+- Extensions created in database `radu`: `pg_stat_statements` (1.10 on
+  15/16, 1.11 on 17, 1.12 on 18 — a version gate for P6.3) and `pg_cron` 1.6.
+- pg_cron runs jobs as background workers. With the default (it connects to
+  `localhost` over TCP) every job failed with "connection failed": `pg_hba.conf`
+  asks for a SCRAM password the server process does not have. Tests that
+  schedule jobs must unschedule them and delete their `cron.job_run_details`
+  rows.
+- A logical replication slot (`pgoutput`) can be created and dropped on each
+  cluster. No publication, subscription, slot or standby exists yet; P14 tests
+  create and drop their own.
+- `ssl = on` everywhere, so the TLS gap remains (`verify-full` needs a CA the
+  client trusts).
+
+Available on every cluster and enough for v1: `amcheck`, `pgstattuple`,
+`pg_buffercache`, `pg_visibility`, `pg_walinspect`, `postgres_fdw`, `dblink`,
+`file_fdw`, `pgcrypto`, `pg_trgm`, `hstore`, `citext`, `ltree`, `btree_gin`,
+`btree_gist`, `uuid-ossp` and the rest of contrib (pg15/pg16 also
+`adminpack`, `old_snapshot`; pg18 `pg_logicalinspect`). Databases: `postgres`,
+`radu`, templates.
+
+---
+
+## Open questions
+
+All answered on 2026-11-20 — see D10–D16 in [Settled decisions](#settled-decisions)
+and the T-table status. New questions go here, each with options and a
+recommendation.
+
+None open.
+
+---
+
+## Upstream sync log
+
+One row per review of the sibling repos (procedure:
+[Checking upstream](#checking-upstream-for-changes-to-port)).
+
+| Date | Repo | Reviewed range | Ported | n/a | Notes |
+|---|---|---|---|---|---|
+| 2026-11-20 | gosmo, gossms, tuikit, gotuipic | baseline recorded | — | — | Initial baseline (P0) |

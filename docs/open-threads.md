@@ -1,0 +1,35 @@
+# Open threads
+
+Work knowingly left undone, deferred scope and what to watch. Close an item by
+deleting it. The plan (what will be done, in order) is `PLAN.md`; this file
+is for what is *not* being done, or is blocked.
+
+## Version support: the policy
+
+The floor is **PostgreSQL 15** (`PLAN.md` D2), the oldest lab cluster. Every
+gate is held in pgmo's `version_gate.go` and swept on pg15 (`PLAN.md` P1.4,
+P3.8). The gates themselves are recorded in pgmo's `OPEN-THREADS.md`.
+
+## Environment: what the lab can and cannot do
+
+The clusters are described in `testing.md`. Since the D10 reconfiguration
+(2026-11-20; `PLAN.md` § Lab gaps has the exact state) all four preload
+`pg_stat_statements` and `pg_cron` (both created in `radu`; pg_cron runs jobs
+as background workers) and run `wal_level = logical`. Still missing:
+
+- A physical standby: physical replication views (P14.1) are read only on
+  primaries with nothing attached.
+- `sslmode=verify-full`: TLS is on, but no CA for the server certificate is
+  known to the client side.
+
+`testing.md` does not mention the D10 settings either. Left for the author,
+since that file is preserved as is.
+
+`testing.md`'s note that `sslmode=disable` "assumes the lab clusters have no
+TLS configured" is out of date: every cluster has `ssl = on` and negotiates
+TLSv1.3. Left for the author to update (that file is preserved as is).
+
+## Upstream drift
+
+Code copied from gossms (`PLAN.md` P7.2.4) and the gokit extraction (D11) drift from their source. The
+upstream check (`CLAUDE.md` § Upstream baseline) is how it is caught.

@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(go vet *)",
+      "Bash(tmux capture-pane *)",
+      "Bash(gofmt -l *)",
+      "Bash(go doc *)",
+      "Bash(psql *)",
+      "Bash(bin/pgx *)",
+      "Bash(./bin/pgx *)",
+      "Bash(goose *)",
+      "Bash(migrate *)",
+      "Bash(sqlc *)",
+      "Bash(pg_isready*)",
+      "Bash(pg_dump *)",
+      "Bash(pg_restore *)",
+      "Bash(pgbench *)",
+      "Bash(pgcli *)",
+      "Bash(sqlfluff *)",
+      "Bash(pg_activity *)"
+    ]
+  }
+}
