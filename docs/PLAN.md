@@ -372,16 +372,16 @@ approved and tagged.
 
 ### P1 [pgmo] Module scaffold, text layer, errors, version gating
 
-- [ ] P1.1 Module
-  - [ ] P1.1.1 `go.mod`: `module github.com/radix29/pgmo`, `go 1.27.4`, require `github.com/jackc/pgx/v5`.
-  - [ ] P1.1.2 `doc.go`, `version/` (pgmo's own version metadata, as `gosmo/version`).
-  - [ ] P1.1.3 staticcheck clean; `go vet -tags livedb ./...` wired.
-- [ ] P1.2 `pgsql/` — the stdlib-only text layer (gosmo's `tsql/`)
-  - [ ] P1.2.1 `QuoteIdent` (double quotes, doubled `"`; only when needed — D14), `QualifiedName`, `QuoteLiteral` (standard-conforming strings; `E''` only when needed), `UnquoteIdent`.
-  - [ ] P1.2.2 `Spans` scanner: comments (`--`, nested `/* */`), `'…'`, `E'…'`, `U&'…'`, `B''`/`X''`, `"ident"`, `U&"ident"`, dollar quotes (`$$…$$`, `$tag$…$tag$`), positional `$1`.
-  - [ ] P1.2.3 `CommentSafe` / `BlockCommentSafe` (nested block comments in PostgreSQL!).
-  - [ ] P1.2.4 `TestImportsOnlyStdlib`; fuzz targets `FuzzSpans`, `FuzzNames`.
-  - [ ] P1.2.5 Cross-check quoting against PostgreSQL's own `quote_ident`/`quote_literal` (live test on all four clusters).
+- [x] P1.1 Module
+  - [x] P1.1.1 `go.mod`: `module github.com/radix29/pgmo`, `go 1.27.4`, require `github.com/jackc/pgx/v5`.
+  - [x] P1.1.2 `doc.go`, `version/` (pgmo's own version metadata, as `gosmo/version`).
+  - [x] P1.1.3 staticcheck clean; `go vet -tags livedb ./...` wired.
+- [x] P1.2 `pgsql/` — the stdlib-only text layer (gosmo's `tsql/`)
+  - [x] P1.2.1 `QuoteIdent` (double quotes, doubled `"`; only when needed — D14), `QualifiedName`, `QuoteLiteral` (standard-conforming strings; `E''` only when needed), `UnquoteIdent`.
+  - [x] P1.2.2 `Spans` scanner: comments (`--`, nested `/* */`), `'…'`, `E'…'`, `U&'…'`, `B''`/`X''`, `"ident"`, `U&"ident"`, dollar quotes (`$$…$$`, `$tag$…$tag$`), positional `$1`.
+  - [x] P1.2.3 `CommentSafe` / `BlockCommentSafe` (nested block comments in PostgreSQL!).
+  - [x] P1.2.4 `TestImportsOnlyStdlib`; fuzz targets `FuzzSpans`, `FuzzNames`.
+  - [x] P1.2.5 Cross-check quoting against PostgreSQL's own `quote_ident`/`quote_literal` (live test on all four clusters).
 - [ ] P1.3 Errors
   - [ ] P1.3.1 Sentinels mirroring gosmo: `ErrNotFound`, `ErrUnsupported`, `ErrInvalidRequest`, `ErrAmbiguous`, `ErrSchemaRequired`, `ErrHandleNotLoaded`, `ErrUnsupportedVersion`, `ErrDefinitionHidden` (where a definition is unreadable).
   - [ ] P1.3.2 `AsPgError` over `*pgconn.PgError`: SQLSTATE class helpers (`IsRetryable`: `08*`, `40001`, `40P01`, `57P01`; permission `42501`; undefined object `42P01`/`42704`/`42883`; duplicate `42P07`/`42710`).
