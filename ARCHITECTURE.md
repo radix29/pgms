@@ -82,8 +82,9 @@ per database, opened lazily (P2.2.3). In pgMS:
 
 - Object Explorer reads a database's catalog through that database's pool.
 - A query tab's database picker reconnects the tab (no `USE`).
-- The capability probe is per connection *and* per database where privileges
-  differ (`has_database_privilege`).
+- The capability probe is per connection: `Capabilities` for the cluster
+  scope, `DatabasePrivileges` for every database at once (`pg_database` is
+  shared, so no per-database pool is needed to ask).
 
 ## Package map
 

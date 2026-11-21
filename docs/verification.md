@@ -65,6 +65,11 @@ Run what the change touches: `go test -tags livedb . -run '^(TestLiveA|TestLiveB
 then the same on `service=pg18`. `-short` skips tests over 15 s. The full run
 is for a tag. Separate clusters can run concurrently.
 
+After any change to a query, or a new read, also run the version sweep on
+pg15: `go test -tags livedb . -run '^TestLiveVersionSweep$' -v -livedb
+'service=pg15'` (pgmo `ARCHITECTURE.md` § Version sweep). A new read fails
+`go test ./...` until the sweep drives it.
+
 ## Config sandbox
 
 A test package that can save config sandboxes `os.UserConfigDir` in

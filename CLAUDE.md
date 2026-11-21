@@ -138,6 +138,8 @@ PostgreSQL-specific:
   take parameters, so DDL uses pgmo's quoting.
 - Never rely on the session `search_path` for pgMS's own catalog reads:
   schema-qualify (`pg_catalog.pg_class`).
+- Names match exactly — no case-insensitive fallback; a name the user typed
+  goes through `pgsql.FoldIdent` first (`docs/db-rules.md`).
 
 ## Repo hygiene
 

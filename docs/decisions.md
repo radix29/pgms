@@ -39,3 +39,83 @@ analysis has the full table):
 - SQL Server Agent alerts, operators, categories.
 - Azure SQL Managed Instance and Fabric DW layouts.
 - The `GO` batch separator: PostgreSQL scripts are split on `;`.
+
+## Transactions do not nest (2026-11-21)
+
+pgmo's `InTransaction` refuses a call whose context is already inside one —
+on the same Server or another — with `ErrInvalidRequest`, where gosmo joins
+the outer transaction. A joined inner call's "commit" commits nothing, which
+hides where atomicity ends; a caller composes the steps in one `fn`, with a
+savepoint (`Begin` on the `pgx.Tx`) for a step allowed to fail. PostgreSQL's
+own nested `BEGIN` is only a warning, so the refusal is pgmo's, made before
+anything is sent (P2.3.1).
+
+## A scripted transaction is scripted as one (2026-11-21)
+
+`InTransaction` under `WithScript` captures `BEGIN`, `fn`'s writes and
+`COMMIT` (`ROLLBACK` when `fn` fails), where gosmo runs `fn` and scripts no
+transaction. PostgreSQL's DDL is transactional, so the script keeps the
+all-or-nothing the call promised. It refuses what a real transaction
+refuses — nesting, another database, statements refused in a transaction
+block — so a script never holds a statement the real call would not have
+run (P2.3.2).
+
+## Passwords: SCRAM verifiers, prepared as the server prepares them (2026-11-21)
+
+pgmo never sends a password: a password write sends the SCRAM-SHA-256
+verifier it computes (psql's `\password`), so the cleartext is in no server
+log, `pg_stat_statements` entry or `pg_stat_activity` row. It is always SCRAM,
+whatever `password_encryption` says — md5 is deprecated in PostgreSQL 18, and
+a SCRAM verifier also serves an `md5` `pg_hba.conf` line. The password is
+prepared with PostgreSQL's own SASLprep (NFKC), not pgx's login preparation
+(NFC), so a password pgmo sets is exactly the one the server would have set
+from the cleartext; where the two clients disagree, the server and psql win
+(P2.3.3).
+
+## The password placeholder is bare (2026-11-21)
+
+A captured password write reads `ALTER ROLE app PASSWORD <insert password
+here>`, unquoted, where gosmo writes `N'<insert password here>'`. SQL
+Server's password policy rejects that literal; PostgreSQL would accept it
+and set a password anyone can read in pgmo's source. Bare, the script fails
+to parse until the placeholder is replaced (P2.3.3).
+
+## Names match exactly; typed names are folded first (2026-11-21)
+
+pgmo matches an object name exactly — SQL by `=`, Go by `matchName` — with no
+case-insensitive fallback, where gosmo's `matchName` falls back to
+`EqualFold`. SQL Server compares names under a usually case-insensitive
+collation; PostgreSQL folds only unquoted *input* and stores the result, so
+`orders`, `"Orders"` and `"ORDERS"` are three objects and a folded match
+answers with the wrong one. A name a person types (a search box, "go to
+object") is turned into the stored name first with `pgsql.FoldIdent`, the
+server's own rule (`parse_ident`: quoted → unquoted, bare → ASCII lowered
+only). A filter's text is folded the same way (below) (P3.5).
+
+## Filters fold typed text, then match exactly (2026-11-21)
+
+An Object Explorer filter (pgmo `ObjectFilter`) reads its text as PostgreSQL
+reads an identifier — `pgsql.FoldIdent`, psql's `\d` pattern rule — and then
+matches exactly: `cust` and `CUST` find `customers`; `"Cust"` finds
+`Customers` alone. goSSMS's filter is case-insensitive (`LOWER()` on both
+sides); here that would list objects the same text typed into a statement
+does not name, need `lower()`/`ILIKE` that the catalog's `"C"` collation
+folds for ASCII only, and break the exact-names rule above. Comparisons are
+`strpos`/`=`, not `LIKE`, so `%`, `_` and `\` are literal. "System" is a
+schema named `pg_*` (a reserved prefix) or `information_schema` (P3.6).
+
+## Extension members are not system objects (2026-11-21)
+
+pgmo flags an object two ways, independently (`Origin`): `IsSystem` — its
+schema is `pg_*` or `information_schema`, the rule `ObjectFilter.System`
+already applies (P3.6) — and `Extension` — the extension it is a member of,
+`pg_depend` deptype `'e'` only (`'x'`, `DEPENDS ON EXTENSION`, is not
+membership). A member is not counted as system: it lives where the user
+installed the extension, usually a user schema (`pg_stat_statements` in
+`public`, pg_cron's `cron`), and psql's `\d` lists it without `S`. What sets
+it apart is that its DDL belongs to the extension — `pg_dump` writes `CREATE
+EXTENSION`, and dropping a member alone is refused — so pgMS marks or hides
+members through their own flag (`ObjectFilter.ExtensionMember`) rather than
+folding them into "system". A member installed into `pg_catalog` (`plpgsql`)
+has both flags set. The session's own `pg_temp_N` objects are system by the
+schema rule (P3.7).
