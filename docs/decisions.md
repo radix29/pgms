@@ -119,3 +119,16 @@ members through their own flag (`ObjectFilter.ExtensionMember`) rather than
 folding them into "system". A member installed into `pg_catalog` (`plpgsql`)
 has both flags set. The session's own `pg_temp_N` objects are system by the
 schema rule (P3.7).
+
+## Routines are three types; their bodies are read on demand (2026-11-25)
+
+pgmo reads functions (plain and window), procedures and aggregates as three
+types — `Function`, `Procedure`, `Aggregate` — as P4.5 split views from
+materialized views: each is its own CREATE statement with its own clauses,
+and pgMS shows them as three folders. Each by-name read takes the argument
+type OIDs (`nil` → the name must be unique in that family, else
+`ErrAmbiguous`); `Database.RoutineByName` finds any kind. A routine's body
+(`prosrc`, `pg_get_functiondef`) is not a listing field but
+`Function.Body`/`Procedure.Body`: one listing of pg_catalog's 3,100
+functions would carry 577 KB of definitions, a PL/pgSQL-heavy database many
+times that, and the Object Explorer needs none of it to draw the tree (P4.6).
