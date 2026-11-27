@@ -132,3 +132,109 @@ type OIDs (`nil` → the name must be unique in that family, else
 `Function.Body`/`Procedure.Body`: one listing of pg_catalog's 3,100
 functions would carry 577 KB of definitions, a PL/pgSQL-heavy database many
 times that, and the Object Explorer needs none of it to draw the tree (P4.6).
+
+## A sequence's last value is read on demand (2026-11-26)
+
+`Database.Sequences` carries catalog state only; the last value is
+`Sequence.LastValue(ctx)`, not a field. `pg_sequence_last_value` — what
+`pg_sequences.last_value` calls — answers by role and version: without
+SELECT or USAGE it raises 42501 on pg15 and returns NULL on pg18; for
+another session's temporary sequence it returns NULL; and NULL is also
+"never called". A listing carrying it would differ by role (where every
+other listing is identical for every role) and could not say which NULL it
+got. `LastValue` asks first and refuses the cases it cannot answer
+(`ErrDefinitionHidden`, `ErrUnsupported`), returning `called = false` only
+for a sequence that has given no value. It opens the sequence, so a tree
+of thousands does not pay for it; a properties pane does (P4.7).
+
+## A trigger is addressed by schema, relation and name (2026-11-26)
+
+`Database.TriggerByName(ctx, schema, table, name)` and
+`TriggerRef(schema, table, name)` take three names, where gosmo's take a
+schema and a name. A PostgreSQL trigger has no schema of its own: its name
+is unique on its relation only (two tables of one schema may each have a
+`touch` trigger), and every statement names it `name ON schema.relation`.
+Its `Origin` is its relation's — it is created, dumped and dropped with it,
+and `ALTER EXTENSION … ADD` takes no trigger — so an ObjectFilter's Schema,
+System and ExtensionMember apply to the relation, and Name to the trigger
+(P4.9).
+
+## An extension's members are named, not read (2026-11-26)
+
+`Extension.Members` returns each member's catalog, OID, kind and
+`pg_identify_object` identity — not a `Function`, `Type` or `Table`. An
+extension can own any kind of object (casts, operator classes, languages,
+schemas, foreign data wrappers), most with no pgmo family yet, and one
+statement per kind would turn a properties pane into a dozen reads. The
+identity is schema-qualified and quoted whatever the `search_path` and is
+the text `ALTER EXTENSION … DROP` takes; the catalog and OID are what a
+family's read is keyed by, and every family already flags its own members
+(`Origin.Extension`, `ObjectFilter.ExtensionMember`), so a typed view of
+one kind is that family's listing filtered. `pg_identify_object`'s `schema`
+and `name` are not used: the server returns them quoted (P4.10).
+
+## Casts and operators are read by type OIDs, handled by type names (2026-11-27)
+
+`Database.CastByTypes(ctx, source, target OID)` and
+`OperatorByName(ctx, schema, name, left, right OID)` take OIDs; their Refs,
+`CastRef(source, target string)` and `OperatorRef(schema, name, left,
+right string)`, take type names as DDL writes them. A cast has no name and
+an operator is overloaded, so the operand types are the identity; the
+catalog keys on their OIDs, which name a type exactly whatever the
+`search_path`. A Ref exists to write through, and DDL names the types
+(`DROP CAST (app.mood AS integer)`, `DROP OPERATOR app.!! (NONE,
+integer)`), so it holds the text its `Signature` writes — as `FunctionRef`
+holds argument type names while `FunctionByName` takes OIDs (P4.6). A
+cast's listing ignores the filter's Name and Schema: it has neither, and
+one column cannot hold both type names (P4.11).
+
+## User mappings are read from `pg_user_mappings`, withheld options flagged (2026-11-27)
+
+`Database.UserMappings` reads the `pg_user_mappings` view, not the
+`pg_user_mapping` catalog: the catalog is readable by superusers alone
+(its options hold passwords), and a read failing with 42501 for every
+other role would leave pgMS's least-privileged user no mappings at all.
+The view lists every mapping to every role and withholds the options as
+the server decides; pgmo neither shows more nor redacts what the view
+shows (a password the mapped role may read is its own). Because the view
+returns the same NULL for "none" and "withheld", `UserMapping.OptionsHidden`
+restates its condition over what any role can read, so pgMS can show
+"hidden" rather than an empty list; the live test holds the restatement to
+the view, role by role (P4.12). A mapping has no name: it is addressed by
+server and role, `""` for PUBLIC (`UserMappingByName(ctx, server, user)`),
+as `PrivilegeGrant.Grantee` names PUBLIC.
+
+## Database writes refuse the Server's own database; FORCE is never a default (2026-11-27)
+
+`Database.Drop` forces only when `DropDatabaseOptions.Force` says so —
+`WITH (FORCE)` terminates other people's sessions, a choice the user makes
+in the Delete dialog, not pgmo. `Drop`, `Rename` and `SetTablespace` of the
+database the Server is connected to are refused with `ErrInvalidRequest`
+before anything is sent, under `WithScript` too: the server would refuse
+them from that session (55006/0A000), and a captured script recording that
+database as where it runs could never run. Before those three, pgmo closes
+its own idle pool on the target (`releaseDatabase`), since a read through
+`DatabaseQuerier` is otherwise the session that blocks the statement; a pool
+in use is left, as it is a session the caller holds. Parameter settings are
+written as one literal per value and read back through
+`ParameterSetting.Values()`, which splits list-quoted parameters as pg_dump
+does, so a stored setting round-trips (P4.13.1).
+
+## Role writes leave the server's refusals to it; release gaps are refused (2026-11-27)
+
+pgmo refuses before sending only what no server takes (an empty name, a
+connection limit below -1, an expiry outside years 1–9999) and what the
+connected release cannot write: a membership's `INHERIT`/`SET` options and
+`WITH ADMIN FALSE` are 16+, so on 15 they are `ErrUnsupportedVersion` —
+emitting them would be a syntax error, and silently dropping them would
+grant something other than what was asked (15's way to clear the admin
+option is `RemoveMember` with `MembershipAdmin`). Everything the server
+refuses with a clear SQLSTATE — predefined roles, `pg_` names, the session
+user, a role still holding privileges — is left to the server, as pgMS
+maps SQLSTATEs anyway and pgmo would only restate the server's rules
+(and get 15's leniency on the bootstrap superuser wrong). Attributes share
+one `RoleAttributes` between `CreateRole` and `Role.Alter`, a `*bool` per
+attribute, so a create writes only what was chosen; `ValidUntil`'s zero
+`Time` writes `'infinity'` and `ValidUntilNegativeInfinity` `'-infinity'`,
+the values the read maps them from. Memberships are not mirrored onto the
+handle: the server picks the grantor (P4.13.2).
