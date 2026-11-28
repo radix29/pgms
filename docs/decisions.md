@@ -238,3 +238,86 @@ attribute, so a create writes only what was chosen; `ValidUntil`'s zero
 `Time` writes `'infinity'` and `ValidUntilNegativeInfinity` `'-infinity'`,
 the values the read maps them from. Memberships are not mirrored onto the
 handle: the server picks the grantor (P4.13.2).
+
+## Object writes: CASCADE opt-in, caller SQL as given, silent server leniency refused (2026-11-28)
+
+Every database-scoped drop takes `DropOptions{Cascade}` and writes CASCADE
+only when it is set, so P8.7's Delete dialog offers it explicitly. A
+request's names are quoted by pgmo; the fields that are SQL by nature — a
+type, a default, a check, a generation or partition clause, a view's query,
+a WHEN, an index expression — are written as given and documented as SQL,
+since no quoting could make them anything else, and a routine body is
+dollar-quoted (`pgsql.QuoteDollar`) so it reads exactly as typed. pgmo
+refuses before sending what no server takes, what this release cannot
+write (`ErrUnsupportedVersion`), and what a server would accept but not do:
+a table-level `NOT VALID` in CREATE TABLE is taken and the constraint
+stored validated, so `CreateTable` refuses it rather than return success
+for something it did not do. The rest is left to the server's SQLSTATEs,
+as for roles. `CreateFunction`/`CreateProcedure` return the handle when
+overloads share the name: the request's type text cannot be matched to the
+catalog's names without asking the server, and the handle's `Signature()`
+addresses the right overload (P4.13.3).
+
+
+## Privilege writes: one statement per call, an allowlist for privileges, no GRANTED BY (2026-11-28)
+
+pgmo's `ApplyPermission` equivalent is `ApplyPrivileges(ctx, Securable,
+PrivilegeChange)`, on `Database` for everything inside a database and on
+`Server` for the shared objects (database, tablespace, parameter), as
+gosmo splits server-scoped from database-scoped. One call is one GRANT or
+REVOKE of a set of privileges to a set of grantees on one securable (or
+ALL … IN SCHEMA); PostgreSQL has no DENY. A privilege is a keyword that
+cannot be quoted, so each securable kind accepts only its own privileges
+from an allowlist — the one thing pgmo must check, since it keeps a
+caller's text out of the SQL. A routine is always named by its argument
+types (never by bare name, which resolves only while unoverloaded), and
+every family handle gives its own `Securable()`, so pgMS never builds one by
+hand. `GRANTED BY` is not offered: PostgreSQL 15–18 accept only the current
+user there (0A000). Everything else the server refuses — an unknown role,
+a grant option to PUBLIC, a used grant option revoked without CASCADE, a
+policy on a view — is left to its SQLSTATE, as for roles and objects.
+Grants are not mirrored onto the handle: the server merges them into its
+ACL, and a revoke back to the default leaves an explicit ACL where there
+was NULL — so "changed from default" compares privileges, not
+`PrivilegesDefault` (P4.13.4).
+
+
+## Dependencies: folded to the objects a person names, parts kept; definition search as written (2026-11-28)
+
+`Dependencies`/`Dependents` answer SSMS's Object Dependencies about the
+objects pgMS shows, not about `pg_depend`'s rows: a view's edges are its
+`_RETURN` rule's, a foreign key its constraint's, so read raw a view would
+depend on nothing and a table's dependents would be its own constraints.
+Both ends are folded into their object along internal edges (but from a
+sequence) and automatic edges from a default, constraint, rule, trigger,
+policy or index, and each `Dependency` keeps the piece the edge is recorded
+on (`Part`, `OwnPart`), so nothing is lost. A sequence — identity or OWNED
+BY — is never folded: it has its own folder and can be named by a function.
+An object is addressed as `pg_depend` addresses it (`ObjectAddress`, every
+handle's `Address()`), and the reads split as the catalogs do: a database's
+own edges and its edges to roles and tablespaces on `Database`, the shared
+objects' edges among themselves on `Server`, which also names the databases
+holding a role's dependents — no read can resolve another database's
+objects. `SearchDefinitions` matches text as written, case and all: SQL
+case folding is refused by pgmo's guard and would fold ASCII alone in the
+catalog's collation; a case-insensitive option is an open thread (P4.14).
+
+
+
+## Scripter: fixed rendering, OR REPLACE as ALTER, no guard blocks, secrets never scripted (2026-11-28)
+
+Every `Script…` reads its object in a rolled-back transaction of its own that
+pins `search_path` (`pg_catalog, pg_temp`), `standard_conforming_strings`,
+`DateStyle`, `IntervalStyle` and `extra_float_digits`, as `pg_dump` sets them,
+so the server's `pg_get_*` text — taken wherever PostgreSQL renders a part
+(P5.2) — means the same in any session; with `SchemaQualify` off the object's
+schema goes first on that path. `ScriptAlter` is `CREATE OR REPLACE` for the
+kinds PostgreSQL restates whole that way (views, functions, procedures,
+aggregates, triggers, languages) and CREATE for the rest, as gosmo falls back
+for non-module objects. `IfNotExists` uses PostgreSQL's own `IF NOT EXISTS`
+only: a `DO` block guard would hide what the script does and is not what
+`pg_dump` writes. A role's password cannot be read and a user mapping's is a
+secret: the first is a note, the second `PasswordPlaceholder`, unquoted, so the
+script fails to parse until it is replaced. An extension's member is never
+scripted on its own — a note names its extension — as `pg_dump` leaves it to
+`CREATE EXTENSION` (P5.1).
