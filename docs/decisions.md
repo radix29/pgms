@@ -321,3 +321,16 @@ secret: the first is a note, the second `PasswordPlaceholder`, unquoted, so the
 script fails to parse until it is replaced. An extension's member is never
 scripted on its own — a note names its extension — as `pg_dump` leaves it to
 `CREATE EXTENSION` (P5.1).
+
+## Fidelity oracle: pg_dump of both restores, gaps enumerated; materialized views stay WITH DATA (2026-11-29)
+
+pgmo's whole-database script is held against `pg_dump --schema-only` by
+restoring each into a database of its own and diffing `pg_dump` of the two
+restores: `pg_dump` then normalises both texts, and only real catalog
+differences remain. Every known difference is an entry in the test
+(`fidelityGaps`), version-gated, so a new difference and a closed gap both
+fail it. The test shells out to `pg_dump`; pgmo's code never does (D12). A
+populated materialized view is scripted `WITH DATA`: in the whole-database
+script its tables are still empty, so the query is cheap and the view is
+left scannable as in the source — `pg_dump --schema-only` writes `WITH NO
+DATA` because its data section's `REFRESH` populates it later (P5.4).

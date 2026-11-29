@@ -80,6 +80,13 @@ Target design (P8.6), carried over from goSSMS:
   user carries the bare `PasswordPlaceholder`; "run" paths that hand a
   script to the server use `WithScriptSecrets` (still a verifier). pgmo
   `ARCHITECTURE.md` § Secrets and passwords.
+- **Script Changes is the apply path under `pgmo.WithScript`** — the same
+  code the dialog's OK runs, never a second SQL builder, so what the user
+  reads is what OK would execute (gossms `prop_apply.go`). Every pgmo write
+  captures from handles alone, sends nothing and mirrors nothing there
+  (P5.6, held by pgmo's `script_changes_test.go`). Reads still reach the
+  server: a later page writes through the handle an earlier page's create
+  returned, never an `XByName` of an object only scripted.
 - **A multi-step change is one `InTransaction`**, every pgmo call inside it
   taking `fn`'s context. Calls do not nest (`ErrInvalidRequest`): a dialog
   composes its steps in one `fn`. A transaction reaches only its Server's
