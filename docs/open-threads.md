@@ -33,3 +33,11 @@ TLSv1.3. Left for the author to update (that file is preserved as is).
 
 Code copied from gossms (`PLAN.md` P7.2.4) and the gokit extraction (D11) drift from their source. The
 upstream check (`CLAUDE.md` § Upstream baseline) is how it is caught.
+
+## gokit: two copies until gossms switches
+
+gokit (D11) was extracted from gossms `765e0891e2a3`; gossms still has its own
+`fileutil`, `textenc`, `textutil`, `export` and JSON/XML `format`. The author
+deferred gossms's switch (2026-12-02; `PLAN.md` § gossms switch to gokit,
+G1–G5). Until it happens, a fix in any of them has to land in both places.
+gokit also has no commits or tags yet, which the switch needs first.

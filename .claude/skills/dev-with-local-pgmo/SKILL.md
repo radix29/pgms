@@ -1,6 +1,6 @@
 ---
 name: dev-with-local-pgmo
-description: How to develop pgms against local, unreleased pgmo or tuikit changes via the go.mod replace directives. Use when a task needs to add or change functionality in pgmo or tuikit (not just pgms) — e.g. pgms needs a pgmo capability or a tuikit widget behaviour that doesn't exist yet.
+description: How to develop pgms against local, unreleased pgmo, tuikit or gokit changes via the go.mod replace directives. Use when a task needs to add or change functionality in pgmo, tuikit or gokit (not just pgms) — e.g. pgms needs a pgmo capability or a tuikit widget behaviour that doesn't exist yet.
 ---
 
 **First, read `~/go/pgmo/CLAUDE.md`** — it is the authority on pgmo's
@@ -48,3 +48,18 @@ projects**. `replace github.com/radix29/tuikit => ../tuikit` is active, but:
   reaches both apps.
 - tuikit imports nothing of pgms, pgmo, gossms or gosmo.
 - At release, tag and push tuikit before pgms.
+
+## gokit
+
+`github.com/radix29/gokit` (`~/go/gokit`, D11) holds the stdlib-only helpers
+extracted from goSSMS: `fileutil`, `textenc`, `textutil`, `export`, and
+`format`'s JSON/XML formatters. `replace github.com/radix29/gokit => ../gokit`
+is active, and `require` carries the zero pseudo-version until gokit is tagged.
+
+- gokit is the author's library: add what pgms needs there, but keep it
+  stdlib-only and free of any SQL dialect or type system (pgms maps
+  PostgreSQL types to `export.Kind` itself).
+- gossms will switch to it (P7.2.3), so never remove or narrow its surface.
+- Build and test inside `~/go/gokit` (`go test ./...`, `go vet`,
+  `staticcheck`) before relying on a change from pgms.
+- At release, tag and push gokit before pgms.

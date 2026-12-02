@@ -334,3 +334,26 @@ populated materialized view is scripted `WITH DATA`: in the whole-database
 script its tables are still empty, so the query is cheap and the view is
 left scannable as in the source — `pg_dump --schema-only` writes `WITH NO
 DATA` because its data section's `REFRESH` populates it later (P5.4).
+
+## EXPLAIN: always rolled back, unbound, one statement (2026-12-02)
+
+pgmo's `Database.Explain` runs every EXPLAIN in a transaction of its own (a
+savepoint inside `InTransaction`) and rolls it back unless the caller sets
+`KeepEffects` with `Analyze` — not only for a "writing" statement, because a
+SELECT may call a function that writes and pgmo cannot tell. The text is
+sent as written over the simple protocol, never bound: a generic plan
+(`GENERIC_PLAN`) of `oid = $1` with `$1` bound to NULL is planned as a
+constant-false `Result`, so a bound parameter falsifies the plan. Since the
+simple protocol runs every statement in the text, a second statement is
+refused before anything is sent. Every ungated option is sent explicitly
+true or false, so release defaults (18's `BUFFERS` under `ANALYZE`) never
+change a plan's shape (P6.5).
+
+## gokit: pgms only for now, app-neutral (2026-12-02)
+
+pgms uses gokit (D11); gossms keeps its own `fileutil`, `textenc`, `textutil`,
+`export` and JSON/XML `format` and switches later, in its own change (the
+P7.2.3 proposal, `PLAN.md` § gossms switch to gokit, is deferred). gokit
+refers to neither pgms nor pgmo: it is a generic stdlib library, its README
+names no consuming app, and pgms-specific mapping (PostgreSQL types to
+`export.Kind`, the SQL formatter) stays in pgms.

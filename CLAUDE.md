@@ -15,10 +15,12 @@ keybindings, conventions and test approach; copy nothing SQL Server-specific.
   `github.com/radix29/pgmo` (the author's management-object library,
   sibling `~/go/pgmo`, PostgreSQL's gosmo), `github.com/radix29/tuikit` (the
   author's TUI library, sibling `~/go/tuikit`), `github.com/radix29/gotuipic`
-  (picture viewer, sibling `~/go/gotuipic`) and `github.com/gdamore/tcell/v3`.
-- `go.mod`'s `replace … => ../pgmo` and `replace … => ../tuikit` are
+  (picture viewer, sibling `~/go/gotuipic`), `github.com/radix29/gokit`
+  (stdlib-only helpers extracted from goSSMS, sibling `~/go/gokit`, D11) and
+  `github.com/gdamore/tcell/v3`.
+- `go.mod`'s `replace … => ../pgmo`, `../tuikit` and `../gokit` are
   deliberately **active** during development; commented out only to tag a
-  release against pushed tags of both (the `dev-with-local-pgmo` skill).
+  release against pushed tags of all three (the `dev-with-local-pgmo` skill).
 - **Status: planning.** No Go code exists yet. `docs/PLAN.md` is the plan for
   both pgmo and pgms; work follows its phase IDs (`P9.4`).
 

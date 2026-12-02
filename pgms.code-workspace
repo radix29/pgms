@@ -8,6 +8,9 @@
 		},
 		{
 			"path": "../tuikit"
+		},
+		{
+			"path": "../gokit"
 		}
 	],
 	"settings": {}
