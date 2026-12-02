@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/radix29/pgms/internal/config"
+	"github.com/radix29/tuikit/controls"
 	"github.com/radix29/tuikit/layout"
 )
 
@@ -48,9 +50,15 @@ func drainUntil(t *testing.T, a *App, cond func() bool, what string) {
 }
 
 // newTestApp builds an App with no screen or event loop: a test drains its
-// wake queue by hand (drainPending, drainUntil).
+// wake queue by hand (drainPending, drainUntil). It has what handleKey and
+// handleMouse reach for without buildUI's menus and splitter.
 func newTestApp() *App {
-	return &App{panels: layout.NewPanelManager()}
+	a := &App{cfg: &config.Config{}}
+	a.explorer = NewObjectExplorer(a)
+	a.panels = layout.NewPanelManager()
+	// As App.buildUI does; a nil one crashes instead of failing the assertion.
+	a.contextMenu = new(controls.ContextMenu{})
+	return a
 }
 
 // safego's whole job: a panic on the background goroutine reaches the status

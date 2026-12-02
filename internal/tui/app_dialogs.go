@@ -1,0 +1,77 @@
+package tui
+
+import (
+	"github.com/gdamore/tcell/v3"
+
+	"github.com/radix29/tuikit/dialogs"
+)
+
+// ---------------------------------------------------------------------------
+// Lazy dialog slots
+// ---------------------------------------------------------------------------
+
+// dialogOf returns a's one dialog of type T, building it with mk and
+// registering it in a.modals on first use (dialogs.Lazy, which carries the
+// rule: a shown but unregistered dialog is never drawn and never gets input).
+// Every dialog App owns is reached through one of the accessor methods below,
+// so a dialog is never built for a session that does not open it.
+//
+// One slot per type: two accessors may not return the same type (they would
+// share one dialog). TestEveryDialogAccessorIsInEveryDialog checks that.
+//
+// UI goroutine only, like every dialog method; a background goroutine posts
+// (postAndWake) before touching a dialog. statusHistoryDialog is the one
+// exception, fed from background goroutines through logStatus, so it is an
+// ordinary App field built in buildUI.
+func dialogOf[T Dialog](a *App, mk func(*App) T) T {
+	return dialogs.Lazy(&a.modals, func() T { return mk(a) })
+}
+
+// setScreen makes s the screen the UI draws on and every dialog centres on and
+// sizes against: a.modals hands it to each dialog as dialogOf registers it, and
+// to those already registered now. Dialog constructors take no screen.
+func (a *App) setScreen(s tcell.Screen) {
+	a.screen = s
+	a.wake.SetScreen(s)
+	a.modals.SetScreen(s)
+}
+
+// builtDialog returns a's dialog of type T if one has been built, for code
+// that only asks about an open dialog (is Key Diagnostics recording?) and must
+// not build one to get the answer.
+func builtDialog[T Dialog](a *App) (T, bool) {
+	return dialogs.Built[T](&a.modals)
+}
+
+// appless adapts a constructor that takes nothing (tuikit's own dialogs) to
+// dialogOf. No dialog constructor takes the screen: registering hands it the
+// one a.modals holds (setScreen).
+func appless[T Dialog](mk func() T) func(*App) T {
+	return func(*App) T { return mk() }
+}
+
+// newAppKeyDiagDialog is Help > Key Diagnostics; its Copy button goes through
+// the app's clipboard writer like every other copy. handleKey and handleMouse
+// feed it while it is visible.
+func newAppKeyDiagDialog(a *App) *dialogs.KeyDiagnosticsDialog {
+	return dialogs.NewKeyDiagnosticsDialog(dialogs.KeyDiagnosticsSpec{OnCopy: a.copyWithStatus})
+}
+
+// The accessors, one per dialog type, each the only handle on its dialog. A
+// new one also goes in everyDialog (app_dialogs_test.go).
+func (a *App) helpDialog() *HelpDialog       { return dialogOf(a, NewHelpDialog) }
+func (a *App) optionsDialog() *OptionsDialog { return dialogOf(a, NewOptionsDialog) }
+func (a *App) keyDiagDialog() *dialogs.KeyDiagnosticsDialog {
+	return dialogOf(a, newAppKeyDiagDialog)
+}
+func (a *App) propsDialog() *dialogs.PropertiesDialog {
+	return dialogOf(a, appless(dialogs.NewPropertiesDialog))
+}
+func (a *App) connectDialog() *ConnectDialog { return dialogOf(a, NewConnectDialog) }
+func (a *App) profileDialog() *ProfileDialog { return dialogOf(a, appless(NewProfileDialog)) }
+func (a *App) confirmDialog() *dialogs.ConfirmDialog {
+	return dialogOf(a, appless(dialogs.NewConfirmDialog))
+}
+func (a *App) alertDialog() *dialogs.AlertDialog {
+	return dialogOf(a, appless(dialogs.NewAlertDialog))
+}

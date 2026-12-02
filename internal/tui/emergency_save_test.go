@@ -218,7 +218,7 @@ func (a *App) hasPending() bool {
 // folder, here a temporary one — and keep only the dirty panels.
 func TestSaveOnSignalWritesToTheRecoveredDir(t *testing.T) {
 	home := t.TempDir()
-	for _, env := range []string{"XDG_CONFIG_HOME", "HOME", "AppData"} {
+	for _, env := range configHomeEnv {
 		t.Setenv(env, home)
 	}
 	a := newTestApp()

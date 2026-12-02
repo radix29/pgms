@@ -1,0 +1,127 @@
+package tui
+
+import (
+	"runtime"
+	"strings"
+
+	pgmoversion "github.com/radix29/pgmo/version"
+	"github.com/radix29/pgms/internal/version"
+	"github.com/radix29/tuikit/controls"
+	"github.com/radix29/tuikit/controls/editor"
+	"github.com/radix29/tuikit/dialogs"
+	"github.com/radix29/tuikit/layout"
+)
+
+// buildMenus assembles the top-level menu bar. It is the single place the
+// structure is defined; MenuBar (tuikit/controls) knows nothing about pgms and
+// just renders and navigates what it is given.
+//
+// gossms's menus, holding the items whose action exists in pgms; each further
+// item lands with its action, in gossms's position (docs/open-threads.md
+// § P7.4). The Query menu comes with the query panel (P9).
+func (a *App) buildMenus() []controls.Menu {
+	return []controls.Menu{
+		{Label: "File", Items: []controls.MenuItem{
+			{Label: "Connect...", Shortcut: "F9", Action: func() { a.connectDialog().Show() }},
+			{Label: "Disconnect", Action: func() { a.disconnectActive() },
+				Enabled: func() bool { return a.selectedServerConn() != nil }},
+			{Divider: true},
+			{Label: "Close", Shortcut: "Ctrl+W", Action: func() { a.closeActivePanel() },
+				Enabled: func() bool {
+					p := a.panels.ActivePanel()
+					return p != nil && layout.PanelClosable(p)
+				}},
+			{Divider: true},
+			{Label: "Exit", Shortcut: "Ctrl+Q", Action: func() { a.requestQuit() }},
+		}},
+		{Label: "Edit", Items: []controls.MenuItem{
+			{Label: "Undo", Shortcut: "Ctrl+Z", Action: func() { a.editorUndo() },
+				Enabled: func() bool { _, ok := a.activeClipboardTarget().(*editor.Editor); return ok }},
+			{Label: "Redo", Shortcut: "Ctrl+Y", Action: func() { a.editorRedo() },
+				Enabled: func() bool { _, ok := a.activeClipboardTarget().(*editor.Editor); return ok }},
+			{Divider: true},
+			{Label: "Cut", Shortcut: "Ctrl+X", Action: func() { a.cutSelection() },
+				Enabled: func() bool { t := a.activeClipboardTarget(); return t != nil && t.HasSelection() }},
+			{Label: "Copy", Shortcut: "Ctrl+C", Action: func() { a.copySelection() },
+				Enabled: func() bool { t := a.activeClipboardTarget(); return t != nil && t.HasSelection() }},
+			{Label: "Paste", Shortcut: "Ctrl+V", Action: func() { a.pasteFromClipboard() },
+				Enabled: func() bool { return a.activeClipboardTarget() != nil }},
+			{Divider: true},
+			{Label: "Select All", Shortcut: "Ctrl+A", Action: func() { a.selectAllInTarget() },
+				Enabled: func() bool { return a.activeClipboardTarget() != nil }},
+		}},
+		{Label: "View", Items: []controls.MenuItem{
+			{Label: "Object Explorer", Action: func() { a.focusExplorer() }},
+			{Label: "Next Panel", Shortcut: "Ctrl+Shift+Right", Action: func() { a.nextPanel() },
+				Enabled: func() bool { return a.panels.Count() > 1 }},
+			{Label: "Prev Panel", Shortcut: "Ctrl+Shift+Left", Action: func() { a.prevPanel() },
+				Enabled: func() bool { return a.panels.Count() > 1 }},
+		}},
+		{Label: "Tools", Items: []controls.MenuItem{
+			{Label: "Options", Action: func() { a.optionsDialog().Show() }},
+		}},
+		{Label: "Help", Items: []controls.MenuItem{
+			{Label: "Help", Shortcut: "F1", Action: func() { a.helpDialog().Show() }},
+			{Label: "Key Diagnostics", Action: func() { a.keyDiagDialog().Show() }},
+			{Divider: true},
+			{Label: "About pgMS", Action: func() { a.showAbout() }},
+		}},
+	}
+}
+
+// editorUndo and editorRedo act on whichever *editor.Editor Cut/Copy/Paste
+// would act on (a dialog's Connection String or Custom Properties editor).
+// InputField keeps no undo history, so a focused one has no effect here.
+func (a *App) editorUndo() {
+	if e, ok := a.activeClipboardTarget().(*editor.Editor); ok {
+		e.Undo()
+	}
+}
+
+func (a *App) editorRedo() {
+	if e, ok := a.activeClipboardTarget().(*editor.Editor); ok {
+		e.Redo()
+	}
+}
+
+// showAbout displays the About pgMS properties dialog. pgmo's Commit/Built
+// rows appear only when pgmo recorded them for this binary (pgmo/version): a
+// plain semver dependency or a local `replace ... => ../pgmo` checkout carries
+// no decodable commit info, so they stay omitted rather than show "unknown".
+func (a *App) showAbout() {
+	rows := []dialogs.PropertyRow{
+		dialogs.PropertySection("Application"),
+		{Key: "Name", Value: version.Name},
+		{Key: "Description", Value: "PostgreSQL Management Studio TUI"},
+		{Key: "Version", Value: version.Version},
+		{Key: "Commit", Value: version.Commit},
+		{Key: "Built", Value: version.Date},
+		{Key: "Author", Value: "Radu Colceriu"},
+		{Key: "Repository", Value: "github.com/radix29/pgms"},
+
+		dialogs.PropertySection("License"),
+		{Key: "License", Value: version.License},
+		{Key: "Copyright", Value: version.Copyright},
+		{Key: "Source", Value: "https://github.com/radix29/pgms"},
+
+		dialogs.PropertySection("Runtime"),
+		{Key: "Platform", Value: version.Runtime()},
+		{Key: "Go Version", Value: strings.TrimPrefix(runtime.Version(), "go")},
+
+		dialogs.PropertySection("Components"),
+		{Key: "DB Framework", Value: "github.com/radix29/pgmo " + pgmoversion.Version},
+	}
+	if pgmoversion.Commit != "unknown" {
+		rows = append(rows, dialogs.PropertyRow{Key: "DB Framework Commit", Value: pgmoversion.Commit})
+	}
+	if pgmoversion.Date != "unknown" {
+		rows = append(rows, dialogs.PropertyRow{Key: "DB Framework Built", Value: pgmoversion.Date})
+	}
+	rows = append(rows,
+		dialogs.PropertyRow{Key: "TUI Library", Value: strings.TrimSpace("github.com/radix29/tuikit " + version.Dependency("github.com/radix29/tuikit"))},
+		dialogs.PropertyRow{Key: "TUI Backend", Value: "github.com/gdamore/tcell/v3"},
+	)
+	// Sized to the whole list so the box doesn't open scrolled on a normal
+	// terminal; the dialog clamps it on a small one.
+	a.propsDialog().ShowPropertiesSized("About pgMS", rows, 82, len(rows)+7)
+}

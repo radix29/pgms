@@ -1,0 +1,101 @@
+package tui
+
+import "github.com/radix29/tuikit/dialogs"
+
+// HelpDialog is the F1 help modal: helpLines (pgMS's keyboard and mouse
+// reference) in tuikit's dialogs.TextDialog, which sizes it to the widest
+// line or the screen, wraps with a hanging indent that keeps the key/
+// description columns, styles the unindented lines as headings and scrolls.
+type HelpDialog struct {
+	*dialogs.TextDialog
+}
+
+// helpMinHeight is the dialog's height floor: below it the help is a sliver
+// even when the terminal has room (it is clamped to the screen regardless).
+const helpMinHeight = 28
+
+// NewHelpDialog creates the help dialog.
+func NewHelpDialog(*App) *HelpDialog {
+	return &HelpDialog{dialogs.NewTextDialog(dialogs.TextDialogSpec{
+		Title:     "pgMS Help",
+		Lines:     helpLines,
+		MinHeight: helpMinHeight,
+	})}
+}
+
+// helpLines is the keyboard reference, and README.md defers to it. It is
+// goSSMS's help with every binding whose action pgMS has, worded as there;
+// a binding joins it in the change that brings its action, in goSSMS's
+// section and order.
+var helpLines = []string{
+	"pgMS - PostgreSQL Management Studio",
+	"",
+	"KEYBOARD SHORTCUTS",
+	"------------------",
+	"",
+	"Global",
+	"  F1          Show this help",
+	"  F10         Activate menu bar",
+	"  (in menu)   Left/Right switch menus, Up/Down select an item,",
+	"              Enter activates, Escape/F10 closes",
+	"  Ctrl+Q      Quit",
+	"  Click status bar  Show message history",
+	"  F9          Connect to server",
+	"  Ctrl+Shift+O Connect too, on terminals that encode it",
+	"  Ctrl+W      Close current panel",
+	"  Ctrl+C/X/V  Copy / cut / paste (dialog fields)",
+	"  Ctrl+A      Select all (dialog fields)",
+	"  Ctrl+Z      Undo (a dialog's multi-line field)",
+	"  Ctrl+Y      Redo",
+	"  Right-click Cut / Copy / Paste / Select All on any text field;",
+	"              Copy and Select All on read-only text",
+	"",
+	"Object Explorer",
+	"  View menu   Object Explorer shows and focuses the pane; the [x] on",
+	"              its border hides it",
+	"  Ctrl+Left   Shrink explorer",
+	"  Ctrl+Right  Grow explorer",
+	"",
+	"Focus / Panel Tabs",
+	"  Tab              Move focus between Explorer and the panels",
+	"  Ctrl+Tab         Cycle focus: Explorer -> panels",
+	"  Ctrl+Shift+Tab   Cycle focus in reverse",
+	"  Ctrl+Shift+Right Next panel/tab",
+	"  Ctrl+Shift+Left  Previous panel/tab",
+	"  Ctrl+0..9        Jump to panel N, counted from the left (0 is the",
+	"                   first); only while a panel has focus",
+	"  Some terminals reserve Ctrl+Tab/Ctrl+Shift+Tab for their own tab",
+	"  switching and never forward it — Ctrl+Shift+Left/Right and Ctrl+0..9",
+	"  are the reliable fallback on those.",
+	"  The currently focused pane's title/header bar is highlighted.",
+	"",
+	"Connect Dialog",
+	"  Tab         Move focus: History -> the visible tab's controls",
+	"              -> buttons",
+	"  Up/Down     Pick a saved connection in History (fills the form)",
+	"  Enter       In History, connect to the highlighted connection",
+	"  Ctrl+PgUp/PgDn  Connection Properties / Connection String tab;",
+	"              a string typed there (keyword/value or URI) fills the",
+	"              fields when you leave it",
+	"  Left/Right  On the buttons, move along Delete, Profile..., New,",
+	"              Connect, Cancel (New clears the form; Delete, set",
+	"              apart at the left, removes the highlighted saved",
+	"              connection after confirming; Profile... names it for",
+	"              the command line and sets what it may run through it)",
+	"  Esc         Close; while connecting, cancel the attempt",
+	"  Empty fields come from the Service's entry in ~/.pg_service.conf,",
+	"  then PG* variables and libpq's defaults; no password typed, it",
+	"  comes from ~/.pgpass",
+	"",
+	"Options (Tools menu)",
+	"  Tab         Move focus: fields -> buttons",
+	"  Enter       In a field, OK",
+	"  Esc         Close without applying",
+	"",
+	"MOUSE",
+	"-----",
+	"  Click       Select / focus",
+	"  Drag splitter to resize panels",
+	"  Help > Key Diagnostics logs mouse events too, which is how a",
+	"  modifier the terminal kept for itself is told from a wrong binding.",
+}

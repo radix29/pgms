@@ -1,0 +1,359 @@
+package tui
+
+import (
+	"github.com/gdamore/tcell/v3"
+	"github.com/radix29/tuikit/core"
+	"github.com/radix29/tuikit/dialogs"
+)
+
+// handleKey processes keyboard events; returns true to quit.
+func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
+	// Log every key while the diagnostics dialog is open, before anything
+	// consumes it, including clipboard keys and whatever closes the dialog.
+	if kd, ok := builtDialog[*dialogs.KeyDiagnosticsDialog](a); ok && kd.Visible() {
+		kd.RecordKey(ev)
+	}
+
+	// Folded once here, not just inside tuikit's widgets: the app's own
+	// dispatch below (Ctrl+C/X/V) matches the KeyCtrlA..Z form.
+	ev = core.NormalizeKey(ev)
+
+	// Clipboard shortcuts are handled centrally before dialogs or focus:
+	// SetClipboard/GetClipboard are Screen methods, available only here.
+	switch ev.Key() {
+	case tcell.KeyCtrlC:
+		a.copySelection()
+		return false
+	case tcell.KeyCtrlX:
+		a.cutSelection()
+		return false
+	case tcell.KeyCtrlV:
+		a.pasteFromClipboard()
+		return false
+	}
+
+	// The context menu is above the dialogs: one opened from a dialog's field
+	// must get its keys first.
+	if a.contextMenu.OverlayActive() {
+		a.contextMenu.HandleKey(ev)
+		return false
+	}
+	if a.modals.HandleKey(ev) {
+		return false
+	}
+	if a.menuBar.OverlayActive() {
+		a.menuBar.HandleKey(ev)
+		return false
+	}
+
+	if handled, quit := a.handleGlobalKey(ev); handled {
+		return quit
+	}
+
+	// Explorer splitter resize (Ctrl+Left/Right), only with explorer focus so
+	// the editor keeps word jump.
+	if a.focus == focusOnExplorer && a.explorerSplit.HandleKey(ev) {
+		a.layoutAll()
+		return false
+	}
+
+	if a.focus == focusOnExplorer {
+		a.explorer.HandleKey(ev)
+	} else {
+		a.panels.HandleKey(ev)
+	}
+	return false
+}
+
+// handleGlobalKey runs the app-wide shortcuts that apply whatever has focus,
+// once no overlay or dialog has taken the key. handled is false for a key that
+// is not one, or a modifier variant that falls through to the focused half
+// (Shift+F10, plain Ctrl+Left, plain Backtab).
+//
+// gossms's bindings, kept to the ones whose action exists; each further one
+// arrives with its action (docs/open-threads.md § P7.4).
+func (a *App) handleGlobalKey(ev *tcell.EventKey) (handled, quit bool) {
+	switch ev.Key() {
+	case tcell.KeyF1:
+		a.helpDialog().Show()
+		return true, false
+	case tcell.KeyF10:
+		// Plain F10 opens the menu bar (the OverlayActive check above handles
+		// closing). Shift+F10 is the context menu and falls through.
+		if ev.Modifiers()&tcell.ModShift == 0 {
+			a.menuBar.Open()
+			return true, false
+		}
+	case tcell.KeyCtrlQ:
+		// Returns true only if quitting went through; a prompt quits from its
+		// callback.
+		return true, a.requestQuit()
+	case tcell.KeyCtrlW:
+		a.closeActivePanel()
+		return true, false
+	case tcell.KeyF9:
+		a.connectDialog().Show()
+		return true, false
+	case tcell.KeyCtrlO:
+		// Ctrl+Shift+O arrives as KeyCtrlO+ModShift only via core.NormalizeKey
+		// on modern-protocol terminals; plain Ctrl+O is Open (P9). F9 works
+		// everywhere.
+		if ev.Modifiers()&tcell.ModShift != 0 {
+			a.connectDialog().Show()
+			return true, false
+		}
+	case tcell.KeyTab:
+		// tcell has no KeyCtrlTab: Ctrl(+Shift)+Tab arrive as KeyTab with ModCtrl (and
+		// ModShift) on modern-protocol terminals. Elsewhere, including emulators that
+		// reserve Ctrl+Tab, they look like plain Tab; Ctrl+Shift+Right/Left and
+		// Ctrl+0..9 are the reliable alternatives.
+		switch {
+		case ev.Modifiers()&tcell.ModCtrl != 0 && ev.Modifiers()&tcell.ModShift != 0:
+			a.cycleFocusReverse()
+			return true, false
+		case ev.Modifiers()&tcell.ModCtrl != 0:
+			a.cycleFocus()
+			return true, false
+		case a.focus == focusOnExplorer:
+			a.focusPanels()
+			return true, false
+		}
+		// Plain Tab goes to the focused panel first, so an editor's indent
+		// wins; only a refusing panel falls back to focusing Explorer.
+		if a.panels.HandleKey(ev) {
+			return true, false
+		}
+		if !a.explorerHidden() {
+			a.focusExplorer()
+		}
+		return true, false
+	case tcell.KeyBacktab:
+		// Some terminals send Shift+Tab as Backtab instead of KeyTab+ModShift.
+		// With Ctrl it reverses the focus cycle; plain Backtab falls through
+		// (an editor's Dedent).
+		if ev.Modifiers()&tcell.ModCtrl != 0 {
+			a.cycleFocusReverse()
+			return true, false
+		}
+	case tcell.KeyLeft:
+		// Ctrl+Shift+Left: previous panel. Plain Ctrl+Left falls through
+		// (explorer resize, word jump).
+		if ev.Modifiers()&tcell.ModCtrl != 0 && ev.Modifiers()&tcell.ModShift != 0 {
+			a.prevPanel()
+			return true, false
+		}
+	case tcell.KeyRight:
+		// Ctrl+Shift+Right switches to the next panel/tab.
+		if ev.Modifiers()&tcell.ModCtrl != 0 && ev.Modifiers()&tcell.ModShift != 0 {
+			a.nextPanel()
+			return true, false
+		}
+	case tcell.KeyRune:
+		// Ctrl+0..9 jumps to panel N from the left, only while a panel has
+		// focus.
+		if a.focus == focusOnPanels && ev.Modifiers()&tcell.ModCtrl != 0 {
+			if r := core.EvRune(ev); r >= '0' && r <= '9' {
+				a.jumpToPanel(int(r - '0'))
+				return true, false
+			}
+		}
+	}
+	return false, false
+}
+
+func (a *App) handleMouse(ev *tcell.EventMouse) {
+	// As handleKey: log first, since what the terminal delivered is what this
+	// dialog shows.
+	if kd, ok := builtDialog[*dialogs.KeyDiagnosticsDialog](a); ok && kd.Visible() {
+		kd.RecordMouse(ev)
+	}
+	mx, my := ev.Position()
+	_, h := a.screen.Size()
+
+	// freshPress is true only for the Button1 event starting a gesture, not
+	// tcell's resends while held.
+	if a.buttonPress.Release(ev) {
+		a.gestureOwner.Release()
+	}
+	freshPress := a.buttonPress.Fresh(ev)
+
+	// An overlay that opened or closed mid-press must not get that button:
+	// ModalDialog.ButtonClicked and ContextMenu.HandleMouse treat the first Button1
+	// they see as a fresh press, so a resend could activate a button on a dialog a
+	// menu action just opened. Releases still pass so latches reset.
+	if a.gestureOverlay.Drop(ev, freshPress, a.overlaySnapshot) {
+		return
+	}
+
+	// A release never takes the early returns below; see routeRelease.
+	if ev.Buttons() == tcell.ButtonNone {
+		a.routeRelease(ev)
+		return
+	}
+
+	// An open context menu gets first refusal on every mouse event — ahead of the
+	// dialogs too, since one can open over a dialog's field — and decides what
+	// closes it: any press outside. A right-click that closed it falls through
+	// (core.MouseHandler), so it opens the next menu where it landed.
+	if core.RouteOverlay(a.contextMenu, ev) {
+		return
+	}
+	// A fresh right-click on a dialog's text field opens its Cut/Copy/Paste menu
+	// (openDialogClipboardMenu) ahead of the dialog's own routing, which mostly
+	// answers Button1 alone. Only the press: a held right button resends Button2
+	// on every motion, and the menu, once open, takes those above.
+	if ev.Buttons() == tcell.Button2 && a.lastButtons != tcell.Button2 && a.openDialogClipboardMenu(mx, my) {
+		return
+	}
+	if a.modals.HandleMouse(ev) {
+		return
+	}
+	if core.RouteOverlay(a.menuBar, ev) {
+		return
+	}
+	// Then the active panel's overlay, by the same rule (layout.OverlayPanel).
+	if core.RouteOverlay(a.panels, ev) {
+		return
+	}
+
+	// From the arming press to its release, events belong to the region that
+	// claimed it, wherever the pointer goes. A mid-gesture wheel tick is swallowed
+	// rather than routed to whatever the pointer is over.
+	if a.gestureOwner.Route(ev, a.routeGesture) {
+		return
+	}
+
+	if my == 0 {
+		// The toolbar sits at the right end of MenuBar's row. MenuBar still
+		// sees every event first, so its hover clears when moving onto the
+		// toolbar.
+		a.gestureOwner.Arm(ev, ownerMenuRow)
+		a.menuBar.HandleMouse(ev)
+		a.toolbar.HandleMouse(ev)
+		return
+	}
+
+	if my == h-1 {
+		// freshPress, so a drag drifting across the status row doesn't pop the
+		// dialog.
+		a.gestureOwner.Arm(ev, ownerStatusRow)
+		if freshPress {
+			a.statusHistoryDialog.Show()
+		}
+		return
+	}
+
+	// Explorer/panel splitter drag. A collapsed splitter (explorer hidden)
+	// takes nothing, and its empty FirstRect fails the hit test below.
+	if a.explorerSplit.HandleMouse(ev) {
+		a.gestureOwner.Arm(ev, ownerSplitter)
+		a.layoutAll()
+		return
+	}
+
+	left := a.explorerSplit.FirstRect()
+	if mx < left.Right() {
+		a.gestureOwner.Arm(ev, ownerExplorer)
+		if a.focus != focusOnExplorer {
+			a.focusExplorer()
+		}
+		a.explorer.HandleMouse(ev)
+		return
+	}
+	a.gestureOwner.Arm(ev, ownerPanels)
+	if a.focus != focusOnPanels {
+		a.focusPanels()
+	}
+	a.panels.HandleMouse(ev)
+}
+
+// appGestureOwner names the region owning the in-progress gesture; see
+// App.gestureOwner.
+type appGestureOwner int
+
+const (
+	ownerMenuRow appGestureOwner = iota // menu bar / toolbar (row 0)
+	ownerStatusRow
+	ownerSplitter
+	ownerExplorer
+	ownerPanels
+)
+
+// routeRelease handles a Button1 release. Unlike other events it can't stop at the
+// first taker: it resets per-widget mouseDragging latches, and the latch holder
+// often isn't where the release would route.
+//
+// Dialogs open on the press, so they're on the stack when the release arrives.
+// Returning early there would leave MenuBar's and Toolbar's latches armed, so the
+// next click reads as a resend. It's ModalDialog's "a latch must not survive into
+// the next showing" rule one layer up.
+//
+// So the top overlay gets the release first, then every latch owner regardless.
+// Off-bounds, each only resets.
+func (a *App) routeRelease(ev *tcell.EventMouse) {
+	// Every open dialog gets the release, bottom to top, not only the front one
+	// (dialogs.Stack.HandleMouse): a dialog that opened a nested one from a button
+	// press never saw its release while the child was up.
+	//
+	// An open context menu is above the dialogs and takes the event first; the
+	// dialogs then get a release nowhere (core.ReleaseNowhere), which resets
+	// their latches without lighting hover under the menu.
+	modalEv := ev
+	if a.contextMenu.OverlayActive() {
+		a.contextMenu.HandleMouse(ev)
+		modalEv = core.ReleaseNowhere(ev)
+	}
+	a.modals.HandleMouse(modalEv)
+
+	// Under a dialog or context menu the layer beneath only resets its latches.
+	// Pointer motion arrives as ButtonNone too, so the real position would light
+	// up the menu bar, toolbar and panels behind the overlay as the pointer
+	// crosses them; core.ReleaseNowhere resets the latches and clears any hover.
+	base := ev
+	if a.modals.Top() != nil || a.contextMenu.OverlayActive() {
+		base = core.ReleaseNowhere(ev)
+	}
+	a.menuBar.HandleMouse(base)
+	a.toolbar.HandleMouse(base)
+	a.explorerSplit.HandleMouse(base)
+	a.explorer.HandleMouse(base)
+	a.panels.HandleMouse(base)
+}
+
+// routeGesture delivers a held-Button1 event to the arming region. ownerMenuRow
+// and ownerStatusRow swallow it: MenuBar and Toolbar acted on the press and
+// latch against repeats, and the status row acts only on fresh presses.
+func (a *App) routeGesture(ev *tcell.EventMouse, region appGestureOwner) {
+	switch region {
+	case ownerSplitter:
+		if a.explorerSplit.HandleMouse(ev) {
+			a.layoutAll()
+		}
+	case ownerExplorer:
+		// Still routed after the [x] hid the explorer mid-gesture: its
+		// bounds are empty, and the release clears its own press latch.
+		a.explorer.HandleMouse(ev)
+	case ownerPanels:
+		a.panels.HandleMouse(ev)
+	}
+}
+
+// overlayStack is the modal layers open at one instant: top dialog (or nil),
+// context menu, menu-bar dropdown and the active panel's overlay — the
+// snapshot App.gestureOverlay compares by value to detect a change
+// mid-gesture.
+type overlayStack struct {
+	dialog      Dialog
+	contextMenu bool
+	menuBar     bool
+	panels      bool
+}
+
+func (a *App) overlaySnapshot() overlayStack {
+	return overlayStack{
+		dialog:      a.modals.Top(),
+		contextMenu: a.contextMenu.OverlayActive(),
+		menuBar:     a.menuBar.OverlayActive(),
+		panels:      a.panels.OverlayActive(),
+	}
+}

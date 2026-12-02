@@ -98,7 +98,7 @@ pgms/
 ├── scripts/                 # wintest.sh: run go on win10cli over ssh (P15)
 ├── internal/
 │   ├── config/              # saved connections (JSON in the user config dir /pgms/), profiles, AES-256-GCM password store (pgms.key), libpq service/pgpass lookups (D7)
-│   ├── db/                  # pgmo connection wrapper: config.Connection → pgmo.ConnectionOptions, per-role application_name, capability probe, keyed single-flight
+│   ├── db/                  # pgmo connection wrapper: config.Connection → pgmo.ConnectionOptions, per-role application_name, Custom Properties, the Connect preview, PasswordSource (D7); capability probe cached per connection over a keyed single-flight (flight.go)
 │   ├── activity/            # Activity Monitor collection over pgmo's pg_stat_* readings: differencing, wait-event categories, 30-minute store, collectors
 │   ├── query/               # script executor: statement splitting (internal/sqltext), result sets, notices, command tags, cancel, cell text per type OID
 │   ├── explain/             # parses EXPLAIN (FORMAT JSON) into an operator tree; derived figures; plan comparison. No TUI/DB deps
@@ -115,10 +115,29 @@ pgms/
 │       ├── dashboard/       # Activity Monitor dashboard layouts over a plain view model
 │       ├── gate/            # may this connection be offered this action? privileges and role attributes; fails open
 │       │
-│       ├── app.go           # root App: wake queue (postAndWake, drainPending), status text, panel stack, quit — the plumbing P7.4's frame grows around
+│       ├── app.go           # root App: NewApp, Run (event loop, frame coalescing), buildUI, layoutAll, draw, wake queue (postAndWake, drainPending), quit, setStatus/logStatus
+│       ├── app_connections.go # Object Explorer's connections: connectServer (background dial, cancel), rememberConnection, Disconnect, closeConnections
+│       ├── app_dialogs.go   # dialogOf lazy slots: one accessor per dialog type, registered in App.modals on first use; setScreen, builtDialog
+│       ├── app_events.go    # handleKey/handleGlobalKey (app-wide bindings), handleMouse, routeRelease, gesture ownership, overlay snapshot
+│       ├── app_focus.go     # explorer/panels focus, hiding and showing Object Explorer, Ctrl+Tab cycle, next/prev/jump panel
+│       ├── app_panel_close.go # closing a panel (Disposable, memory reclaim), Ctrl+W, requestQuit
+│       ├── app_saves.go     # config.json saves off the UI goroutine (saveConfig, one job at a time) and FlushSaves after the loop
+│       ├── clipboard.go     # Copy/Cut/Paste/Select All over the active target (dialog field or panel host), the text-field right-click menu
+│       ├── connect_dialog.go # Connect to Server: fields, Service and SSL Mode choices, the editable Connection String tab (pgmo.ParseConnectionString), the attempt's spinner and cancel
+│       ├── connect_dialog_draw.go # its layout (two panes or one by terminal width), tab bar, password hint, spinner
+│       ├── connect_dialog_history.go # its History pane: saved connections, row labels, Delete and Profile...
+│       ├── connect_dialog_input.go # its keys and mouse: focus ring, tabs, buttons, dropdown overlays, field gestures
+│       ├── dialog_common.go # what the hand-rolled (FieldRing) dialogs share: the focusable alias
+│       ├── dialog_stack.go  # Dialog: alias of tuikit's dialogs.Dialog, the shape App.modals holds
 │       ├── emergency_save.go # unsaved query text to config.RecoveredDir on a UI-goroutine panic (EmergencySave) or SIGHUP/SIGTERM (SaveOnSignal)
+│       ├── help_dialog.go   # F1 help: the keyboard and mouse reference (helpLines) in a tuikit TextDialog
 │       ├── latest.go        # latest: alias of tuikit's loop.Latest, the latest-only load lifecycle
-│       └── safego.go        # safego/safegoRepair/fanOut over tuikit's loop.Runner: a background panic becomes a log entry and a status message
+│       ├── menu.go          # the menu bar (buildMenus), Edit's Undo/Redo, About pgMS
+│       ├── object_explorer.go # Object Explorer pane: the titled TreeView and its [x], one childless root per connection; the tree itself is P8's
+│       ├── options_dialog.go # Tools > Options (icons, color theme, cell/text lengths, indent, fetch rows, IntelliSense, export) and applyColorTheme
+│       ├── profile_dialog.go # names a saved connection for the command line and sets its operation ceiling (Connect's Profile...)
+│       ├── safego.go        # safego/safegoRepair/fanOut over tuikit's loop.Runner: a background panic becomes a log entry and a status message
+│       └── status_history_dialog.go # every status message this session, newest first (click the status bar)
 └── docs/                    # PLAN, testing (lab), verification, ui-rules, db-rules, decisions, open-threads, cli; ico/, release/
 ```
 

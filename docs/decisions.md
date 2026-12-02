@@ -383,3 +383,20 @@ the profile), behind the prefix `v1:`. pgms has no earlier format, so
 gossms's v2/v3/unprefixed fallbacks and `NeedsReseal` are not ported: an
 unprefixed value never opens. A later binding takes `v2:` and keeps opening
 `v1:` (P7.2.4).
+
+## The Connection String tab is editable (2026-12-02)
+
+goSSMS's Connection String tab is a read-only preview; pgMS's takes a libpq
+string, keyword/value or URI, and parses it into the fields when it is left
+(pgmo `ParseConnectionString`). PostgreSQL users carry connection strings
+around (`psql "postgres://…"`), and the fields stay the one stored form
+(`config.Connection`), so a password in a pasted string is sealed like a typed
+one. A parameter no field holds is refused, never dropped, and the masked
+password (`pgmo.MaskedPassword`) reads as "the password typed" (P7.5).
+
+## Connect is not gated on empty fields (2026-12-02)
+
+goSSMS greys Connect until a server is named. libpq needs nothing: an empty
+host is the local socket, an empty user the operating-system user, and a
+Service supplies the rest — a bare `psql` connects. pgMS's Connect is live
+with every field empty, and the dial's error says what is missing (P7.5).

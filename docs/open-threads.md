@@ -38,22 +38,65 @@ upstream check (`CLAUDE.md` § Upstream baseline) is how it is caught.
 
 Copied from gossms `765e0891e2a3` ahead of its callers:
 
-- `cmd/pgms` (P7.3) must call `App.EmergencySave` from its recover after the
-  terminal is restored, and relay SIGHUP/SIGTERM to `App.SaveOnSignal`, as
-  gossms's `cmd/gossms/main.go` does; until then neither runs.
-- `App` (`internal/tui/app.go`) is only the wake queue, status text, panel
-  stack and `quit`; P7.4 adds the frame, `requestQuit`, the status-history
-  dialog `setStatus` should feed, and `wakeEventLoop`/`animateUntil`.
 - `emergency_save.go` saves any panel implementing `recoverablePanel`
   (`Dirty`, `Text`); P9's query panel must implement it, or nothing is saved.
-- `TestIndentWidthDefaultsAgree` (config's indent bounds vs the editor's)
-  comes with the first `internal/tui` code that imports the editor.
-- libpq file lookups (D7: `.pg_service.conf`, `.pgpass`), which
-  `ARCHITECTURE.md` places in `internal/config`, are P7.5's.
 - Not ported, no PostgreSQL counterpart: gossms's `tracked.go` (Query Store
   tracked queries), the auth-method table, Extended Events settings, the
   `SQLFormatStyle` setting (pgms has one SQL style), and the legacy
   password and `encrypt` formats (`docs/decisions.md` § Saved connections).
+
+## P7.4 frame: what each later phase adds to it
+
+The frame (`PLAN.md` P7.4) carries gossms's mechanisms but only the menu
+items, keys and help lines whose action exists. Each of these lands with its
+action, in gossms's position, its key added to `helpLines` in the same change
+(`TestHelpListsEveryMenuShortcut`):
+
+- **P8 Object Explorer**: the tree in `object_explorer.go` (TreeModel,
+  loaders, context menus, Group by Schema title button, Alt+G, View >
+  Refresh/F5), Options' icon style taking effect (gossms's `apply` rebuilds
+  the explorer), the Object Explorer Details panel (then Ctrl+0 is it), the
+  node drag into the editor (`App.drag`, `drawDragGhost`).
+- **P9 Query panel**: Ctrl+N/O/S, File > Open/Save/Save As/Export, the Query
+  menu, Edit's editor items, Find/Replace (Ctrl+F, F3), Alt+Z, Alt+Shift+F,
+  F5 execute; the Ctrl+Tab cycle's middle stop (results); the toolbar's
+  buttons; `requestQuit`'s and `requestClosePanel`'s save and
+  open-transaction prompts; `activeClipboardTarget`'s query-panel arms;
+  Options' indent pushed into open query editors; the status bar's
+  "N servers connected" / "N tasks running" suffixes.
+- **Later**: Tools > Activity Monitor (P11), Background Tasks and the
+  `loop.Tasks` registry (first long-running task), Help > Check for Updates
+  (P15).
+
+Options already offers settings nothing reads yet (cell and text lengths,
+max fetch rows, IntelliSense, export formulas): they are saved, and read by
+P9's results and editor as in gossms.
+
+## P7.5 Connect dialog: what it does not offer
+
+- No field for `sslcert`/`sslkey` (client certificates), `target_session_attrs`,
+  `connect_timeout` or a different port per host: `config.Connection` has none,
+  so a connection string naming one is refused on the Connection String tab
+  rather than dropped. A service entry may still set them; pgx applies them.
+- `pgms profile test <name>` (the Profile dialog's purpose) is P16's command
+  line; until then a profile name only labels the History row.
+- Object Explorer roots have no children until P8's tree; File > Disconnect
+  acts on the selected root.
+- The Delete confirmation and History labels name a connection by
+  `connectionLabel`; the dedup key stays `GeneratedName`.
+
+## P7.6 capability probe: what P8 wires up
+
+`internal/db` probes and caches (`PLAN.md` P7.6); nothing reads it yet.
+
+- A server-node Refresh calls `ClearCapabilityCache` and, off the UI
+  goroutine, `ProbeCapabilities(sc.Server.Context())`, as gossms's does.
+- Selecting a node primes `DatabasePrivileges` off the UI goroutine so menu
+  `Enabled` predicates can read `CachedDatabasePrivileges`.
+- `gate` (ARCHITECTURE.md § Package map) reads `Capabilities().Probed()`
+  and `known` before withholding anything (`docs/db-rules.md`).
+- A database created through pgMS is unknown — offered — until that
+  Refresh: `DatabasePrivileges` does not re-probe for a name it did not see.
 
 ## gokit: two copies until gossms switches
 
