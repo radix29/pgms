@@ -1,0 +1,243 @@
+package tui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/gdamore/tcell/v3"
+	"github.com/radix29/pgms/internal/config"
+)
+
+// S12: a panic on the UI goroutine ends the process, and cmd/pgms's run
+// recovers it only to restore the terminal and exit. This drives the same shape
+// — a posted callback panics while the loop drains it, a deferred recover calls
+// the save — and asserts the unsaved text reached disk.
+func TestUIPanicInAPostedCallbackRecoversUnsavedQueries(t *testing.T) {
+	a := newTestApp()
+	dirtyPanel(a, "Query 1", "SELECT 'unsaved work'")
+	a.panels.AddPanel(&fakeQueryPanel{title: "Query 2", text: "SELECT 'saved'"})
+	dir := t.TempDir()
+	now := time.Date(2026, 9, 23, 14, 5, 6, 0, time.UTC)
+
+	var paths []string
+	var errs []error
+	func() {
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("the posted callback did not panic")
+			}
+			paths, errs = a.emergencySaveTo(dir, now)
+		}()
+		a.wake.Queue(func() { panic("ui boom") })
+		a.drainPending()
+	}()
+
+	if len(errs) != 0 {
+		t.Fatalf("emergency save errors: %v", errs)
+	}
+	if len(paths) != 1 {
+		t.Fatalf("saved %d files, want 1 — only the dirty panel: %v", len(paths), paths)
+	}
+	want := filepath.Join(dir, "20260923-140506-Query_1.sql")
+	if paths[0] != want {
+		t.Errorf("saved to %s, want %s", paths[0], want)
+	}
+	got, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "SELECT 'unsaved work'" {
+		t.Errorf("recovered text = %q", got)
+	}
+}
+
+// Two panels with one title, or a second crash in the same second, must not
+// overwrite each other's recovered text.
+func TestEmergencySaveNeverOverwrites(t *testing.T) {
+	a := newTestApp()
+	dirtyPanel(a, "report.sql", "first")
+	dirtyPanel(a, "report.sql", "second")
+	dir := t.TempDir()
+	now := time.Now()
+
+	paths, errs := a.emergencySaveTo(dir, now)
+	if len(errs) != 0 || len(paths) != 2 {
+		t.Fatalf("paths %v, errs %v; want two files, no errors", paths, errs)
+	}
+	again, errs := a.emergencySaveTo(dir, now)
+	if len(errs) != 0 || len(again) != 2 {
+		t.Fatalf("second save: paths %v, errs %v", again, errs)
+	}
+	seen := map[string]bool{}
+	for _, p := range append(paths, again...) {
+		if seen[p] {
+			t.Errorf("%s written twice", p)
+		}
+		seen[p] = true
+	}
+	if got, _ := os.ReadFile(paths[0]); string(got) != "first" {
+		t.Errorf("first file = %q after the second save, want it untouched", got)
+	}
+}
+
+// run calls it whatever state the panic left, including before buildUI.
+func TestEmergencySaveOnAnUnbuiltApp(t *testing.T) {
+	var nilApp *App
+	if paths, errs := nilApp.EmergencySave(); paths != nil || errs != nil {
+		t.Errorf("nil App: paths %v, errs %v", paths, errs)
+	}
+	if paths, errs := new(App).EmergencySave(); paths != nil || errs != nil {
+		t.Errorf("App with no panels: paths %v, errs %v", paths, errs)
+	}
+}
+
+func TestRecoveredFileStem(t *testing.T) {
+	for in, want := range map[string]string{
+		"Query 1":     "Query_1",
+		"orders.sql":  "orders",
+		`a/b\c:d*e`:   "a_b_c_d_e",
+		"..":          "query",
+		"":            "query",
+		"Données.sql": "Données",
+		"x.sql.sql":   "x.sql",
+	} {
+		if got := recoveredFileStem(in); got != want {
+			t.Errorf("recoveredFileStem(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// U6: SIGHUP/SIGTERM runs the save on the UI goroutine, which then quits.
+// newTestApp has no screen, so the "event loop" is this test draining pending.
+func TestSaveOnSignalSavesOnTheUIGoroutineAndQuits(t *testing.T) {
+	a := newTestApp()
+	dirtyPanel(a, "Query 1", "SELECT 1")
+	dirtyPanel(a, "Query 2", "SELECT 2")
+	dir := t.TempDir()
+	now := time.Date(2026, 9, 24, 10, 0, 0, 0, time.UTC)
+	saves := 0
+	save := func() ([]string, []error) { saves++; return a.emergencySaveTo(dir, now) }
+
+	loopDone := make(chan struct{})
+	go func() {
+		defer close(loopDone)
+		for !a.hasPending() {
+			time.Sleep(time.Millisecond)
+		}
+		a.drainPending()
+	}()
+	paths, errs := a.saveOnSignal(syscall.SIGHUP, 10*time.Second, save)
+	<-loopDone // the callback quits after it signals the save is done
+
+	assertRecovered(t, dir, paths, errs)
+	if saves != 1 {
+		t.Errorf("saved %d times, want 1", saves)
+	}
+	if !a.wake.Closed() {
+		t.Error("the UI callback did not quit, so Run would not return")
+	}
+}
+
+// A wedged event loop must not cost the text: after the wait the signal
+// goroutine saves itself, and a loop that wakes up later only quits.
+func TestSaveOnSignalSavesWhenTheEventLoopIsStuck(t *testing.T) {
+	a := newTestApp()
+	dirtyPanel(a, "Query 1", "SELECT 1")
+	dirtyPanel(a, "Query 2", "SELECT 2")
+	dir := t.TempDir()
+	now := time.Date(2026, 9, 24, 10, 0, 0, 0, time.UTC)
+	saves := 0
+	save := func() ([]string, []error) { saves++; return a.emergencySaveTo(dir, now) }
+
+	paths, errs := a.saveOnSignal(syscall.SIGTERM, 20*time.Millisecond, save)
+	assertRecovered(t, dir, paths, errs)
+
+	a.drainPending() // the loop comes back
+	if saves != 1 {
+		t.Errorf("saved %d times, want 1 — a late loop must not save again", saves)
+	}
+	if !a.wake.Closed() {
+		t.Error("the late UI callback did not quit")
+	}
+}
+
+func assertRecovered(t *testing.T, dir string, paths []string, errs []error) {
+	t.Helper()
+	if len(errs) != 0 {
+		t.Fatalf("save errors: %v", errs)
+	}
+	want := map[string]string{
+		filepath.Join(dir, "20260924-100000-Query_1.sql"): "SELECT 1",
+		filepath.Join(dir, "20260924-100000-Query_2.sql"): "SELECT 2",
+	}
+	if len(paths) != len(want) {
+		t.Fatalf("saved %v, want both dirty panels", paths)
+	}
+	for path, text := range want {
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != text {
+			t.Errorf("%s = %q, want %q", path, got, text)
+		}
+	}
+}
+
+// fakeQueryPanel stands in for the query panel (P9): a titled tab with text,
+// dirty or not. Its drawing and input are never reached.
+type fakeQueryPanel struct {
+	title, text string
+	dirty       bool
+}
+
+func (p *fakeQueryPanel) SetBounds(x, y, w, h int)           {}
+func (p *fakeQueryPanel) Draw(tcell.Screen)                  {}
+func (p *fakeQueryPanel) HandleKey(*tcell.EventKey) bool     { return false }
+func (p *fakeQueryPanel) HandleMouse(*tcell.EventMouse) bool { return false }
+func (p *fakeQueryPanel) Title() string                      { return p.title }
+func (p *fakeQueryPanel) Dirty() bool                        { return p.dirty }
+func (p *fakeQueryPanel) Text() string                       { return p.text }
+
+// dirtyPanel adds a query panel with unsaved editor content.
+func dirtyPanel(a *App, title, text string) *fakeQueryPanel {
+	qp := &fakeQueryPanel{title: title, text: text, dirty: true}
+	a.panels.AddPanel(qp)
+	return qp
+}
+
+func (a *App) hasPending() bool {
+	return a.wake.Pending() > 0
+}
+
+// The public entry points write to config.RecoveredDir — under pgms's config
+// folder, here a temporary one — and keep only the dirty panels.
+func TestSaveOnSignalWritesToTheRecoveredDir(t *testing.T) {
+	home := t.TempDir()
+	for _, env := range []string{"XDG_CONFIG_HOME", "HOME", "AppData"} {
+		t.Setenv(env, home)
+	}
+	a := newTestApp()
+	dirtyPanel(a, "Query 1", "SELECT 1")
+	a.panels.AddPanel(&fakeQueryPanel{title: "Query 2", text: "SELECT 2"})
+
+	// No loop answers, so the save runs on this goroutine after the wait.
+	paths, errs := a.SaveOnSignal(syscall.SIGTERM, time.Millisecond)
+	if len(errs) != 0 || len(paths) != 1 {
+		t.Fatalf("paths %v, errs %v; want the one dirty panel saved", paths, errs)
+	}
+	dir, err := config.RecoveredDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(paths[0]) != dir || !strings.HasPrefix(dir, home) {
+		t.Errorf("saved to %s, want inside %s under the scratch config folder", paths[0], dir)
+	}
+	if got, _ := os.ReadFile(paths[0]); string(got) != "SELECT 1" {
+		t.Errorf("recovered text = %q", got)
+	}
+}

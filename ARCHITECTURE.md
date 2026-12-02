@@ -113,12 +113,17 @@ pgms/
 │       ├── sqlparse/        # completion scope: tokens, CTEs, aliases, clause state
 │       ├── planview/        # EXPLAIN viewer control: graph, tree, JSON, text tabs
 │       ├── dashboard/       # Activity Monitor dashboard layouts over a plain view model
-│       └── gate/            # may this connection be offered this action? privileges and role attributes; fails open
+│       ├── gate/            # may this connection be offered this action? privileges and role attributes; fails open
+│       │
+│       ├── app.go           # root App: wake queue (postAndWake, drainPending), status text, panel stack, quit — the plumbing P7.4's frame grows around
+│       ├── emergency_save.go # unsaved query text to config.RecoveredDir on a UI-goroutine panic (EmergencySave) or SIGHUP/SIGTERM (SaveOnSignal)
+│       ├── latest.go        # latest: alias of tuikit's loop.Latest, the latest-only load lifecycle
+│       └── safego.go        # safego/safegoRepair/fanOut over tuikit's loop.Runner: a background panic becomes a log entry and a status message
 └── docs/                    # PLAN, testing (lab), verification, ui-rules, db-rules, decisions, open-threads, cli; ico/, release/
 ```
 
 `internal/tui` is a flat package: every file gets a row here when created
-(goSSMS's `TestPackageMapListsEveryTUIFile` will be ported with it).
+(`TestPackageMapListsEveryTUIFile`, `package_map_test.go`, enforces it).
 
 `planview`, `sqlparse` and `dashboard` are leaves (tuikit + stdlib only, never
 `tui`); `gate` imports `internal/db`, `pgmo` and `tuikit/controls`, never

@@ -1,0 +1,1189 @@
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/radix29/pgmo"
+)
+
+func TestConnectionName(t *testing.T) {
+	if got, want := ConnectionName("myhost", 5433, "mydb", "alice"), "myhost,5433,mydb,alice"; got != want {
+		t.Errorf("ConnectionName(...) = %q, want %q", got, want)
+	}
+	// Port 0 dials whatever libpq's chain supplies; it is spelled 5432.
+	if got, want := ConnectionName("myhost", 0, "mydb", "alice"), "myhost,5432,mydb,alice"; got != want {
+		t.Errorf("ConnectionName(port 0) = %q, want %q", got, want)
+	}
+}
+
+func TestConnectionDisplayName(t *testing.T) {
+	cases := []struct {
+		name string
+		c    Connection
+		want string
+	}{
+		{"explicit name wins", Connection{Name: "saved-name", Host: "srv"}, "saved-name"},
+		{"falls back to host", Connection{Host: "srv", Service: "svc"}, "srv"},
+		{"falls back to service", Connection{Service: "svc"}, "service svc"},
+		{"falls back to unnamed", Connection{}, "(unnamed)"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.c.DisplayName(); got != c.want {
+				t.Errorf("DisplayName() = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestAddOrUpdateGeneratesName(t *testing.T) {
+	cfg := &Config{}
+	cfg.AddOrUpdate(Connection{Host: "srv", Port: 5432, Database: "db", User: "alice"})
+	if len(cfg.Connections) != 1 {
+		t.Fatalf("len(Connections) = %d, want 1", len(cfg.Connections))
+	}
+	want := "srv,5432,db,alice"
+	if got := cfg.Connections[0].Name; got != want {
+		t.Errorf("Name = %q, want %q", got, want)
+	}
+}
+
+// The generated name (AddOrUpdate's dedup key) must separate distinct
+// connections. A service entry can supply the host, port, database and user
+// the fields leave empty, so two services with every field empty are two
+// connections, and a service is not the same connection as the bare fields.
+func TestGeneratedNameSeparatesServices(t *testing.T) {
+	cases := []struct {
+		c    Connection
+		want string
+	}{
+		{Connection{Host: "srv", Port: 5432, Database: "db", User: "alice"}, "srv,5432,db,alice"},
+		{Connection{Host: "srv", Port: 5432, Database: "db", User: "alice", Service: "prod"}, "srv,5432,db,alice (service prod)"},
+		{Connection{Service: "pg15"}, ",5432,, (service pg15)"},
+		{Connection{Service: "pg18"}, ",5432,, (service pg18)"},
+		{Connection{}, ",5432,,"},
+		{Connection{Host: "/var/run/postgresql", Database: "db"}, "/var/run/postgresql,5432,db,"},
+	}
+	seen := map[string]bool{}
+	for _, c := range cases {
+		got := c.c.GeneratedName()
+		if got != c.want {
+			t.Errorf("%+v: GeneratedName = %q, want %q", c.c, got, c.want)
+		}
+		if seen[got] {
+			t.Errorf("GeneratedName %q generated twice", got)
+		}
+		seen[got] = true
+	}
+
+	cfg := &Config{}
+	for _, c := range cases {
+		cfg.AddOrUpdate(c.c)
+	}
+	if len(cfg.Connections) != len(cases) {
+		t.Errorf("%d distinct connections saved as %d entries", len(cases), len(cfg.Connections))
+	}
+}
+
+func TestAddOrUpdateReplacesExistingAndMovesToEnd(t *testing.T) {
+	cfg := &Config{}
+	cfg.AddOrUpdate(Connection{Host: "a", Port: 5432, Database: "db", User: "u"})
+	cfg.AddOrUpdate(Connection{Host: "b", Port: 5432, Database: "db", User: "u"})
+	// Re-adding "a" with a new password replaces it in place and makes it the
+	// last (most recent) entry.
+	cfg.AddOrUpdate(Connection{Host: "a", Port: 5432, Database: "db", User: "u", Password: "new", RememberPassword: true})
+
+	if len(cfg.Connections) != 2 {
+		t.Fatalf("len(Connections) = %d, want 2 (no duplicate)", len(cfg.Connections))
+	}
+	if cfg.Connections[0].Host != "b" {
+		t.Errorf("Connections[0].Host = %q, want b", cfg.Connections[0].Host)
+	}
+	last := cfg.Connections[len(cfg.Connections)-1]
+	if last.Host != "a" || last.Password != "new" {
+		t.Errorf("Connections[last] = %+v, want Server=a Password=new", last)
+	}
+}
+
+func TestAddOrUpdateEvictsOldestBeyondCap(t *testing.T) {
+	cfg := &Config{}
+	for i := range MaxSavedConnections + 3 {
+		cfg.AddOrUpdate(Connection{Host: "srv", Port: i, Database: "db", User: "u"})
+	}
+	if len(cfg.Connections) != MaxSavedConnections {
+		t.Fatalf("len(Connections) = %d, want %d", len(cfg.Connections), MaxSavedConnections)
+	}
+	// The oldest 3 (Port 0,1,2) are evicted; Port == MaxSavedConnections+2 is
+	// last.
+	first := cfg.Connections[0]
+	if first.Port != 3 {
+		t.Errorf("Connections[0].Port = %d, want 3 (oldest 3 evicted)", first.Port)
+	}
+	last := cfg.Connections[len(cfg.Connections)-1]
+	if last.Port != MaxSavedConnections+2 {
+		t.Errorf("Connections[last].Port = %d, want %d", last.Port, MaxSavedConnections+2)
+	}
+}
+
+func TestMatchByHost(t *testing.T) {
+	cfg := &Config{}
+	cfg.AddOrUpdate(Connection{Host: "prod-db-1", Database: "db", User: "u"})
+	cfg.AddOrUpdate(Connection{Host: "other", Database: "db", User: "u"})
+	cfg.AddOrUpdate(Connection{Host: "prod-db-2", Database: "db", User: "u"})
+
+	matches := cfg.MatchByHost("PROD-")
+	if len(matches) != 2 {
+		t.Fatalf("len(matches) = %d, want 2", len(matches))
+	}
+	// Most-recently-used first.
+	if matches[0].Host != "prod-db-2" || matches[1].Host != "prod-db-1" {
+		t.Errorf("matches = [%q, %q], want [prod-db-2, prod-db-1] (MRU first)", matches[0].Host, matches[1].Host)
+	}
+}
+
+func TestMatchByHostNoMatch(t *testing.T) {
+	cfg := &Config{}
+	cfg.AddOrUpdate(Connection{Host: "prod-db-1", Database: "db", User: "u"})
+	if matches := cfg.MatchByHost("staging"); len(matches) != 0 {
+		t.Errorf("len(matches) = %d, want 0", len(matches))
+	}
+}
+
+func TestLoadMissingFileReturnsEmptyConfig(t *testing.T) {
+	scratchConfigDir(t)
+	cfg := Load()
+	if cfg == nil {
+		t.Fatal("Load() = nil, want an empty *Config")
+	}
+	if len(cfg.Connections) != 0 {
+		t.Errorf("len(Connections) = %d, want 0", len(cfg.Connections))
+	}
+	if cfg.MaxCellLength != DefaultMaxCellLength {
+		t.Errorf("MaxCellLength = %d, want default %d", cfg.MaxCellLength, DefaultMaxCellLength)
+	}
+	if cfg.MaxTextColumnLength != DefaultMaxTextColumnLength {
+		t.Errorf("MaxTextColumnLength = %d, want default %d", cfg.MaxTextColumnLength, DefaultMaxTextColumnLength)
+	}
+}
+
+// A config.json from before the text-column cap existed, or with a
+// non-positive one, loads with the default rather than a zero cap that
+// would render every text column empty.
+func TestLoadDefaultsMaxTextColumnLength(t *testing.T) {
+	for _, tc := range []struct {
+		data string
+		want int
+	}{
+		{`{}`, DefaultMaxTextColumnLength},
+		{`{"max_text_column_length": 0}`, DefaultMaxTextColumnLength},
+		{`{"max_text_column_length": -5}`, DefaultMaxTextColumnLength},
+		{`{"max_text_column_length": 8192}`, 8192},
+	} {
+		cfgDir := scratchConfigDir(t)
+		if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cfgDir, "config.json"), []byte(tc.data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := Load().MaxTextColumnLength; got != tc.want {
+			t.Errorf("%s: MaxTextColumnLength = %d, want %d", tc.data, got, tc.want)
+		}
+	}
+}
+
+// A config.json with a key this build does not know (a newer build's, or a
+// removed one) must still load.
+func TestLoadIgnoresUnknownKeys(t *testing.T) {
+	cfgDir := scratchConfigDir(t)
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	data := `{"no_such_setting": 500, "max_cell_length": 42}`
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.json"), []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cfg := Load(); cfg.MaxCellLength != 42 {
+		t.Errorf("MaxCellLength = %d, want 42", cfg.MaxCellLength)
+	}
+}
+
+func TestLoadCorruptFileReturnsEmptyConfig(t *testing.T) {
+	cfgDir := scratchConfigDir(t)
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.json"), []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Load()
+	if len(cfg.Connections) != 0 {
+		t.Errorf("len(Connections) = %d, want 0 for a corrupt file", len(cfg.Connections))
+	}
+}
+
+// An existing but unreadable config must not be saved over: an empty Config
+// written back would destroy a file that's still fine.
+func TestLoadRefusesToSaveOverAnUnreadableConfig(t *testing.T) {
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("a 0000 file is still readable (root) or mode bits do not gate reads (Windows)")
+	}
+	cfgDir := scratchConfigDir(t)
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(cfgDir, "config.json")
+	original := `{"connections":[{"name":"prod","server":"sql-prod"}],"max_cell_length":42}`
+	if err := os.WriteFile(path, []byte(original), 0o000); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := Load()
+	if len(cfg.Connections) != 0 {
+		t.Fatalf("len(Connections) = %d, want 0 — the file was never read", len(cfg.Connections))
+	}
+
+	if err := cfg.Save(); err == nil {
+		t.Error("Save() = nil error over an unreadable config, want a refusal")
+	}
+
+	// The refusal only matters if the file is still intact.
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != original {
+		t.Errorf("config.json was rewritten:\n got %s\nwant %s", after, original)
+	}
+}
+
+// No file at all is an ordinary first run and must stay saveable.
+func TestLoadMissingConfigStillSaves(t *testing.T) {
+	scratchConfigDir(t)
+
+	cfg := Load()
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save() after a first-run Load: %v", err)
+	}
+	if _, err := os.Stat(configPath()); err != nil {
+		t.Errorf("config.json was not written: %v", err)
+	}
+}
+
+func TestSaveLoadRoundTrip(t *testing.T) {
+	cfgDir := scratchConfigDir(t)
+
+	cfg := &Config{}
+	cfg.AddOrUpdate(Connection{
+		Host:             "myserver",
+		Port:             5433,
+		Database:         "mydb",
+		User:             "alice",
+		Password:         "s3cr3t!",
+		RememberPassword: true,
+		Service:          "prod",
+		SSLMode:          pgmo.SSLModeVerifyFull,
+		SSLRootCert:      "/etc/ssl/certs/ca.pem",
+		ExtraProperties:  "search_path=app",
+	})
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save(): %v", err)
+	}
+
+	// The config directory (config.json plus the key) must be owner-only. On a
+	// fresh install Save's MkdirAll runs first and MkdirAll never chmods an
+	// existing directory, so Save's mode is what sticks.
+	info, err := os.Stat(cfgDir)
+	if err != nil {
+		t.Fatalf("stat config dir: %v", err)
+	}
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o700 {
+		t.Errorf("config dir permissions = %o, want 0700", perm)
+	}
+
+	loaded := Load()
+	if len(loaded.Connections) != 1 {
+		t.Fatalf("len(loaded.Connections) = %d, want 1", len(loaded.Connections))
+	}
+	got := loaded.Connections[0]
+	want := cfg.Connections[0]
+	if got.Host != want.Host || got.Port != want.Port || got.Database != want.Database ||
+		got.User != want.User || got.ExtraProperties != want.ExtraProperties ||
+		got.Service != want.Service || got.SSLMode != want.SSLMode || got.SSLRootCert != want.SSLRootCert {
+		t.Errorf("loaded connection = %+v, want %+v", got, want)
+	}
+	if got.Password != "s3cr3t!" {
+		t.Errorf("Password after round trip = %q, want s3cr3t! (encryption should be transparent)", got.Password)
+	}
+}
+
+func TestIconStyleDefaultsToEmoji(t *testing.T) {
+	cfg := &Config{}
+	if cfg.IconStyle != IconStyleEmoji {
+		t.Errorf("IconStyle = %v, want IconStyleEmoji (zero value)", cfg.IconStyle)
+	}
+}
+
+func TestIconStyleRoundTrip(t *testing.T) {
+	scratchConfigDir(t)
+
+	cfg := &Config{IconStyle: IconStylePortable}
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save(): %v", err)
+	}
+
+	loaded := Load()
+	if loaded.IconStyle != IconStylePortable {
+		t.Errorf("loaded.IconStyle = %v, want IconStylePortable", loaded.IconStyle)
+	}
+}
+
+func TestSavePasswordIsEncryptedOnDisk(t *testing.T) {
+	dir := scratchConfigDir(t)
+
+	cfg := &Config{}
+	cfg.AddOrUpdate(Connection{Host: "srv", Database: "db", User: "alice", Password: "s3cr3t!", RememberPassword: true})
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save(): %v", err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "s3cr3t!") {
+		t.Error("config.json contains the plaintext password; it should be AES-GCM encrypted")
+	}
+}
+
+// Save must never leave a partial config.json: a truncated file is invalid JSON
+// and Load discards it, losing every connection.
+func TestSaveIsAtomic(t *testing.T) {
+	scratchConfigDir(t)
+
+	cfg := &Config{}
+	cfg.AddOrUpdate(Connection{Host: "myserver", Port: 5432, User: "alice", Password: "hunter2", RememberPassword: true})
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save() = %v", err)
+	}
+
+	dir := filepath.Dir(configPath())
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.Contains(e.Name(), ".tmp") {
+			t.Errorf("Save left a temp file behind: %s", e.Name())
+		}
+	}
+
+	// The renamed file must be owner-only, not CreateTemp's mode.
+	info, err := os.Stat(configPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o600 {
+		t.Errorf("config.json mode = %04o, want 0600", perm)
+	}
+
+	if got := Load(); len(got.Connections) != 1 || got.Connections[0].Password != "hunter2" {
+		t.Errorf("Load() after atomic Save didn't round-trip: %+v", got.Connections)
+	}
+}
+
+// Save must copy the whole Config so fields added later aren't dropped.
+func TestSaveCarriesUnnamedFields(t *testing.T) {
+	scratchConfigDir(t)
+
+	cfg := &Config{
+		IconStyle:            IconStylePortable,
+		Theme:                ThemeLight,
+		MaxCellLength:        123,
+		MaxTextColumnLength:  512,
+		IntelliSenseDisabled: true,
+		IndentWidth:          2,
+		MaxFetchRows:         7,
+		ExportKeepFormulas:   true,
+		PictureASCII:         true,
+	}
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save() = %v", err)
+	}
+	got := Load()
+	if got.IconStyle != IconStylePortable || got.Theme != ThemeLight || got.MaxCellLength != 123 || got.MaxTextColumnLength != 512 ||
+		!got.IntelliSenseDisabled || got.IndentWidth != 2 || got.MaxFetchRows != 7 || !got.ExportKeepFormulas || !got.PictureASCII {
+		t.Errorf("round-tripped config = %+v, want every field preserved", got)
+	}
+}
+
+// Load clamps an out-of-range or absent indent width to the default, in every
+// branch: no file, a parsed file, and an unparseable one.
+func TestLoadClampsIndentWidth(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		raw  string // "" means write no file at all
+		want int
+	}{
+		{"no file", "", DefaultIndentWidth},
+		{"absent", `{}`, DefaultIndentWidth},
+		{"zero", `{"indent_width":0}`, DefaultIndentWidth},
+		{"negative", `{"indent_width":-3}`, DefaultIndentWidth},
+		{"over ceiling", `{"indent_width":99}`, DefaultIndentWidth},
+		{"corrupt", `{"indent_width":2`, DefaultIndentWidth},
+		{"in range", `{"indent_width":2}`, 2},
+		{"at ceiling", `{"indent_width":16}`, MaxIndentWidth},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfgDir := scratchConfigDir(t)
+			if tc.raw != "" {
+				if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(cfgDir, "config.json"), []byte(tc.raw), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := Load().IndentWidth; got != tc.want {
+				t.Errorf("Load().IndentWidth = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// An unparseable config.json is kept as .corrupt before being discarded, so
+// server/user/database stay readable by hand.
+func TestLoadCorruptFileKeepsACopy(t *testing.T) {
+	cfgDir := scratchConfigDir(t)
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte(`{"connections":[{"server":"myserver"`) // truncated mid-write
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	Load()
+
+	if got := corruptCopies(t, filepath.Join(cfgDir, "config.json")); len(got) != 1 || got[0] != string(raw) {
+		t.Errorf(".corrupt copies = %q, want one holding the original bytes %q", got, raw)
+	}
+}
+
+// corruptCopies returns the contents of each recovery copy of path
+// (path.corrupt*).
+func corruptCopies(t *testing.T, path string) []string {
+	t.Helper()
+	matches, err := filepath.Glob(path + ".corrupt*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, m := range matches {
+		data, err := os.ReadFile(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, string(data))
+	}
+	return got
+}
+
+// A config corrupted a second time keeps both recovery copies: one fixed
+// .corrupt name lost the first.
+func TestASecondCorruptConfigKeepsTheFirstCopy(t *testing.T) {
+	cfgDir := scratchConfigDir(t)
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{`{"connections":[{"server":"first"`, `{"connections":[{"server":"second"`} {
+		if err := os.WriteFile(filepath.Join(cfgDir, "config.json"), []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		Load()
+	}
+	got := corruptCopies(t, filepath.Join(cfgDir, "config.json"))
+	slices.Sort(got)
+	if want := []string{`{"connections":[{"server":"first"`, `{"connections":[{"server":"second"`}; !slices.Equal(got, want) {
+		t.Errorf(".corrupt copies = %q, want %q", got, want)
+	}
+}
+
+// failKeepCorrupt makes every recovery copy fail for the test's duration.
+func failKeepCorrupt(t *testing.T) {
+	t.Helper()
+	orig := keepCorrupt
+	keepCorrupt = func(string, []byte, time.Time) (string, error) {
+		return "", errors.New("disk full")
+	}
+	t.Cleanup(func() { keepCorrupt = orig })
+}
+
+// When the corrupt bytes can't be copied aside, config.json is their only
+// copy, so Save must not write over it.
+func TestACorruptConfigThatCannotBeKeptIsNotSavedOver(t *testing.T) {
+	cfgDir := scratchConfigDir(t)
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(cfgDir, "config.json")
+	raw := `{"connections":[{"server":"myserver"`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	failKeepCorrupt(t)
+
+	cfg := Load()
+	cfg.IndentWidth = 2
+	if err := cfg.Save(); err == nil {
+		t.Error("Save wrote over a corrupt config.json that was kept nowhere else")
+	}
+	if data, _ := os.ReadFile(path); string(data) != raw {
+		t.Errorf("config.json = %q, want it untouched", data)
+	}
+}
+
+// The same when the file is found corrupt at Save's re-read, not at Load.
+func TestSaveDoesNotWriteOverAConfigCorruptedSinceLoadThatCannotBeKept(t *testing.T) {
+	scratchConfigDir(t)
+	cfg := Load()
+	cfg.IndentWidth = 2
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("first Save: %v", err)
+	}
+	path := configPath()
+	raw := `{"indent_width":`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	failKeepCorrupt(t)
+
+	cfg.IndentWidth = 3
+	if err := cfg.Save(); err == nil {
+		t.Error("Save wrote over a corrupt config.json that was kept nowhere else")
+	}
+	if data, _ := os.ReadFile(path); string(data) != raw {
+		t.Errorf("config.json = %q, want it untouched", data)
+	}
+}
+
+// Load sweeps the temp files a save the process died in left behind — each a
+// full copy of the config, encrypted passwords included — but not one young
+// enough to be another instance's save in progress.
+func TestLoadRemovesStaleSaveTempFiles(t *testing.T) {
+	cfgDir := scratchConfigDir(t)
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	files := map[string]bool{ // name → want removed
+		"config.json.tmp1234567": true,
+		"pgms.key.tmp7654321":    true,
+		"config.json.tmp42":      false, // fresh
+	}
+	for name, stale := range files {
+		p := filepath.Join(cfgDir, name)
+		if err := os.WriteFile(p, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if stale {
+			if err := os.Chtimes(p, old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	Load()
+
+	for name, want := range files {
+		_, err := os.Stat(filepath.Join(cfgDir, name))
+		if gone := errors.Is(err, fs.ErrNotExist); gone != want {
+			t.Errorf("%s: removed = %v, want %v", name, gone, want)
+		}
+	}
+}
+
+// A password whose ciphertext no longer opens (key file replaced) must survive
+// an unrelated save, so a restored key can still read it.
+func TestUndecryptablePasswordSurvivesAnUnrelatedSave(t *testing.T) {
+	scratchConfigDir(t)
+
+	cfg := &Config{}
+	cfg.AddOrUpdate(Connection{Host: "srv", User: "alice", Password: "s3cr3t!", RememberPassword: true})
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save(): %v", err)
+	}
+	cfgPath := configPath()
+	sealedBefore := readStoredPassword(t, cfgPath)
+	if sealedBefore == "" {
+		t.Fatal("nothing was stored for the password")
+	}
+
+	// Replace the key so the ciphertext can't be opened; keep the real one to
+	// restore at the end.
+	keyPath := filepath.Join(filepath.Dir(cfgPath), keyFileName)
+	origKey, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, bytes.Repeat([]byte{0xAB}, 32), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded := Load()
+	if len(loaded.Connections) != 1 {
+		t.Fatalf("Load() returned %d connections, want 1", len(loaded.Connections))
+	}
+	if got := loaded.Connections[0].Password; got != "" {
+		t.Errorf("Password = %q, want \"\" — an unopenable ciphertext must not surface as plaintext", got)
+	}
+
+	// An unrelated setting changes and the config is written back.
+	loaded.MaxCellLength = 99
+	if err := loaded.Save(); err != nil {
+		t.Fatalf("Save() after failed decrypt: %v", err)
+	}
+
+	if got := readStoredPassword(t, cfgPath); got != sealedBefore {
+		t.Errorf("stored password after an unrelated Save = %q, want the original ciphertext %q — "+
+			"it was overwritten and is now unrecoverable", got, sealedBefore)
+	}
+
+	// Restoring the original key brings the password back.
+	if err := os.WriteFile(keyPath, origKey, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Load(); len(got.Connections) != 1 || got.Connections[0].Password != "s3cr3t!" {
+		t.Errorf("Load() after restoring the key = %+v, want the password back as %q",
+			got.Connections, "s3cr3t!")
+	}
+}
+
+// The preserved ciphertext isn't sticky: reconnecting goes through AddOrUpdate
+// with empty sealed, replacing it.
+func TestReenteredPasswordReplacesAnUnopenableOne(t *testing.T) {
+	scratchConfigDir(t)
+
+	cfg := &Config{}
+	cfg.AddOrUpdate(Connection{Host: "srv", User: "alice", Password: "old-secret", RememberPassword: true})
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save(): %v", err)
+	}
+	cfgPath := configPath()
+	stale := readStoredPassword(t, cfgPath)
+
+	keyPath := filepath.Join(filepath.Dir(cfgPath), keyFileName)
+	if err := os.WriteFile(keyPath, bytes.Repeat([]byte{0xCD}, 32), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded := Load()
+	loaded.AddOrUpdate(Connection{Host: "srv", User: "alice", Password: "new-secret", RememberPassword: true})
+	if err := loaded.Save(); err != nil {
+		t.Fatalf("Save() after re-entry: %v", err)
+	}
+
+	if got := readStoredPassword(t, cfgPath); got == stale {
+		t.Error("re-entering the password left the old unopenable ciphertext in place")
+	}
+	if got := Load(); len(got.Connections) != 1 || got.Connections[0].Password != "new-secret" {
+		t.Errorf("Load() after re-entry didn't return the new password: %+v", got.Connections)
+	}
+}
+
+// A key file that can't be used doesn't block the save (T68): settings and
+// connections are written, every stored ciphertext goes back as it was, and
+// only the passwords that would need the key are left out, named in the error.
+func TestABadKeyFileStillSavesEverythingButNewPasswords(t *testing.T) {
+	scratchConfigDir(t)
+
+	cfg := &Config{}
+	cfg.AddOrUpdate(Connection{Host: "srv", User: "alice", Password: "s3cr3t!", RememberPassword: true})
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save(): %v", err)
+	}
+	cfgPath := configPath()
+	sealedBefore := readStoredPassword(t, cfgPath)
+	keyPath := filepath.Join(filepath.Dir(cfgPath), keyFileName)
+	origKey, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, []byte("short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded := Load()
+	loaded.MaxCellLength = 77
+	// Re-entering the saved password, and a new connection with one: neither
+	// can be sealed.
+	loaded.AddOrUpdate(Connection{Host: "srv", User: "alice", Password: "changed", RememberPassword: true})
+	loaded.AddOrUpdate(Connection{Host: "other", User: "u", Password: "pw", RememberPassword: true})
+	err = loaded.Save()
+	if err == nil || !strings.Contains(err.Error(), "expected 32") {
+		t.Fatalf("Save() = %v, want the key file's error", err)
+	}
+	for _, conn := range loaded.Connections {
+		if !strings.Contains(err.Error(), conn.Name) {
+			t.Errorf("error %q doesn't name %s, whose password wasn't saved", err, conn.Name)
+		}
+	}
+
+	raw, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var onDisk Config
+	if err := json.Unmarshal(raw, &onDisk); err != nil {
+		t.Fatal(err)
+	}
+	if onDisk.MaxCellLength != 77 {
+		t.Errorf("MaxCellLength on disk = %d, want the changed 77", onDisk.MaxCellLength)
+	}
+	if len(onDisk.Connections) != 2 {
+		t.Fatalf("connections on disk = %d, want 2", len(onDisk.Connections))
+	}
+	for _, conn := range onDisk.Connections {
+		switch conn.Host {
+		case "srv":
+			if conn.Password != sealedBefore {
+				t.Errorf("srv's stored password = %q, want the original ciphertext kept", conn.Password)
+			}
+		case "other":
+			if conn.Password != "" {
+				t.Errorf("other's stored password = %q, want none: it could not be sealed", conn.Password)
+			}
+		}
+	}
+
+	// The session keeps what was typed; a restored key opens the old one.
+	if got := loaded.Connections[len(loaded.Connections)-1].Password; got != "pw" {
+		t.Errorf("in-memory password = %q, want the typed one kept for this session", got)
+	}
+	if err := os.WriteFile(keyPath, origKey, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, conn := range Load().Connections {
+		if conn.Host == "srv" && conn.Password != "s3cr3t!" {
+			t.Errorf("srv's password after restoring the key = %q, want %q", conn.Password, "s3cr3t!")
+		}
+	}
+}
+
+// readStoredPassword reads the single saved connection's raw encrypted password
+// from config.json.
+func readStoredPassword(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var onDisk struct {
+		Connections []struct {
+			Password string `json:"password"`
+		} `json:"connections"`
+	}
+	if err := json.Unmarshal(raw, &onDisk); err != nil {
+		t.Fatal(err)
+	}
+	if len(onDisk.Connections) != 1 {
+		t.Fatalf("config.json has %d connections, want 1", len(onDisk.Connections))
+	}
+	return onDisk.Connections[0].Password
+}
+
+// PasswordUnreadable separates "no password saved" from "saved but unopenable"
+// — Load blanks Password for both, but the second is a guaranteed login
+// failure.
+func TestPasswordUnreadableDistinguishesNoPasswordFromASealedOne(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		conn Connection
+		want bool
+	}{
+		{"no password at all", Connection{Host: "a"}, false},
+		{"password available", Connection{Host: "a", Password: "pw"}, false},
+		{"sealed and not opened", Connection{Host: "a", sealed: "gAAA-nope"}, true},
+		// Can't come out of Load, but the password is what a caller uses, so it
+		// wins.
+		{"opened, ciphertext retained", Connection{Host: "a", Password: "pw", sealed: "gAAA"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.conn.PasswordUnreadable(); got != tc.want {
+				t.Errorf("PasswordUnreadable() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Load produces this state: an unopenable ciphertext yields an empty Password
+// with the ciphertext stashed.
+func TestLoadMarksAnUndecryptablePasswordUnreadable(t *testing.T) {
+	cfgDir := scratchConfigDir(t)
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	data := `{"connections": [
+		{"server": "ubusql2", "user": "alice", "password": "not-a-ciphertext"},
+		{"server": "ubusql3", "auth_method": 1}
+	]}`
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.json"), []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := Load()
+	if len(cfg.Connections) != 2 {
+		t.Fatalf("len(Connections) = %d, want 2", len(cfg.Connections))
+	}
+	if !cfg.Connections[0].PasswordUnreadable() {
+		t.Error("an undecryptable password did not report as unreadable")
+	}
+	if cfg.Connections[1].PasswordUnreadable() {
+		t.Error("a connection that never had a password reports as unreadable")
+	}
+}
+
+// A log past the limit moves to .1 and a fresh one starts; one under it is
+// appended to. Only one generation is kept.
+func TestOpenLogFileRotatesOnlyPastTheLimit(t *testing.T) {
+	scratchConfigDir(t)
+	path, err := LogFilePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeLog := func(content string) {
+		t.Helper()
+		f, err := OpenLogFile()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.WriteString(content); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	read := func(p string) string {
+		t.Helper()
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	writeLog("small\n")
+	writeLog("more\n")
+	if got := read(path); got != "small\nmore\n" {
+		t.Fatalf("a log under the limit was not appended to: %q", got)
+	}
+	if _, err := os.Stat(path + ".1"); !os.IsNotExist(err) {
+		t.Fatalf("a log under the limit was rotated (stat .1: %v)", err)
+	}
+
+	big := strings.Repeat("x", MaxLogSize+1)
+	if err := os.WriteFile(path, []byte(big), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeLog("fresh\n")
+	if got := read(path); got != "fresh\n" {
+		t.Errorf("after rotation the log holds %d bytes, want only the new line", len(got))
+	}
+	if got := read(path + ".1"); got != big {
+		t.Errorf(".1 holds %d bytes, want the %d-byte old log", len(got), len(big))
+	}
+
+	if err := os.WriteFile(path, []byte(big+"second"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeLog("third\n")
+	if got := read(path + ".1"); got != big+"second" {
+		t.Errorf("the second rotation did not replace .1 (%d bytes)", len(got))
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		t.Errorf("fresh log mode = %v, want 0600", fi.Mode().Perm())
+	}
+}
+
+// A log (and its .1) created 0644 by an older build comes back owner-only:
+// OpenFile's 0600 applies only when it creates the file. The result is capped
+// at 0600, never widened to it.
+func TestOpenLogFileNarrowsAnOlderWorldReadableLog(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no group/other permission bits")
+	}
+	scratchConfigDir(t)
+	path, err := LogFilePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{path, path + ".1"} {
+		if err := os.WriteFile(p, []byte("old\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, 0o644); err != nil { // past the umask
+			t.Fatal(err)
+		}
+	}
+	f, err := OpenLogFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	for _, p := range []string{path, path + ".1"} {
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s mode = %v, want 0600", filepath.Base(p), fi.Mode().Perm())
+		}
+	}
+
+	if err := os.Chmod(path, 0o204); err != nil {
+		t.Fatal(err)
+	}
+	f, err = OpenLogFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o200 {
+		t.Errorf("a 0204 log became %v, want 0200 (capped, not widened)", fi.Mode().Perm())
+	}
+}
+
+// A rotation that fails (here: .1 is a non-empty directory, which no rename
+// replaces) still opens the log for appending, but records why in the log
+// itself rather than growing past MaxLogSize silently. The directory is left
+// alone, not narrowed to 0600.
+func TestOpenLogFileRecordsAFailedRotation(t *testing.T) {
+	scratchConfigDir(t)
+	path, err := LogFilePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(path+".1", "keep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path+".1", 0o755); err != nil { // past the umask
+		t.Fatal(err)
+	}
+	big := strings.Repeat("x", MaxLogSize+1)
+	if err := os.WriteFile(path, []byte(big), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := OpenLogFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(b)
+	if !strings.HasPrefix(got, big) {
+		t.Fatalf("the unrotated log lost its contents (%d bytes)", len(got))
+	}
+	if tail := got[len(big):]; !strings.Contains(tail, "log: rotating a") {
+		t.Errorf("no warning recorded for the failed rotation; appended %q", tail)
+	}
+	if runtime.GOOS != "windows" {
+		if fi, err := os.Stat(path + ".1"); err != nil || fi.Mode().Perm() != 0o755 {
+			t.Errorf("the .1 directory was touched: %v, %v", fi.Mode(), err)
+		}
+	}
+}
+
+// Remember Password gates whether a password reaches config.json at all.
+// Unchecked, the entry is still saved — it is what the Connect dialog's
+// History pane lists — but with no password and, crucially, no ciphertext
+// left over from an earlier save that had one: a reload must report "no
+// password saved", not "saved but unreadable", or the next connect dials
+// with "" and reads as a login failure instead of a prompt.
+func TestRememberPasswordGatesWhatIsStored(t *testing.T) {
+	scratchConfigDir(t)
+
+	conn := Connection{Host: "srv", User: "alice", Password: "s3cr3t!", RememberPassword: true}
+	cfg := &Config{}
+	cfg.AddOrUpdate(conn)
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save() with the box checked: %v", err)
+	}
+	loaded := Load()
+	if len(loaded.Connections) != 1 || loaded.Connections[0].Password != "s3cr3t!" {
+		t.Fatalf("checked: loaded = %+v, want the password back", loaded.Connections)
+	}
+	if !loaded.Connections[0].RememberPassword {
+		t.Error("checked: RememberPassword did not round-trip")
+	}
+
+	// The same connection reconnected with the box unchecked.
+	conn.RememberPassword = false
+	loaded.AddOrUpdate(conn)
+	if got := loaded.Connections[0].Password; got != "" {
+		t.Errorf("unchecked: AddOrUpdate stored %q, want the password dropped", got)
+	}
+	if err := loaded.Save(); err != nil {
+		t.Fatalf("Save() with the box unchecked: %v", err)
+	}
+	again := Load()
+	if len(again.Connections) != 1 {
+		t.Fatalf("unchecked: len(Connections) = %d, want the entry kept", len(again.Connections))
+	}
+	if got := again.Connections[0]; got.Password != "" || got.PasswordUnreadable() {
+		t.Errorf("unchecked: Password = %q, PasswordUnreadable = %v; want empty and readable",
+			got.Password, got.PasswordUnreadable())
+	}
+
+	// The caller's own copy still carries the password — App.connectServer
+	// hands the same value to rememberPeerCredentials for live peer connects.
+	if conn.Password != "s3cr3t!" {
+		t.Errorf("AddOrUpdate mutated the caller's connection: Password = %q", conn.Password)
+	}
+}
+
+// RemoveConnection is the Connect dialog's Delete button: the entry goes, and
+// with it the sealed password it carried.
+func TestRemoveConnection(t *testing.T) {
+	c := &Config{}
+	c.AddOrUpdate(Connection{Host: "a", User: "alice", Password: "p", RememberPassword: true})
+	c.AddOrUpdate(Connection{Host: "b", User: "alice"})
+	name := c.Connections[0].Name
+
+	if !c.RemoveConnection(name) {
+		t.Fatalf("RemoveConnection(%q) found nothing", name)
+	}
+	if len(c.Connections) != 1 || c.Connections[0].Host != "b" {
+		t.Fatalf("connections after the removal: %+v", c.Connections)
+	}
+	if c.RemoveConnection(name) {
+		t.Error("removing the same connection twice reported a second hit")
+	}
+
+	// A hand-edited entry may carry a Name that isn't its generated one; matching on the generated name too keeps it deletable.
+	legacy := Connection{Name: "hand written", Host: "c", User: "alice"}
+	c.Connections = append(c.Connections, legacy)
+	if !c.RemoveConnection(legacy.GeneratedName()) {
+		t.Errorf("a connection named %q could not be removed by its generated name %q",
+			legacy.Name, legacy.GeneratedName())
+	}
+}
+
+// A hand-edited config can hold entries with distinct custom names that
+// generate the same name; saving over them must remove every one, or a stale duplicate stays
+// in Recent Connections.
+func TestAddOrUpdateReplacesEveryLegacyDuplicate(t *testing.T) {
+	c := &Config{}
+	c.Connections = []Connection{
+		{Name: "prod (old)", Host: "srv", User: "alice", Database: "Sales"},
+		{Name: "other", Host: "elsewhere", User: "alice"},
+		{Name: "prod (older)", Host: "srv", User: "alice", Database: "Sales"},
+	}
+	conn := Connection{Host: "srv", User: "alice", Database: "Sales"}
+	c.AddOrUpdate(conn)
+
+	var names []string
+	for _, existing := range c.Connections {
+		names = append(names, existing.Name)
+	}
+	if want := []string{"other", conn.GeneratedName()}; !slices.Equal(names, want) {
+		t.Errorf("connections after saving over two legacy duplicates = %q, want %q", names, want)
+	}
+
+	// RemoveConnection likewise takes every copy in one call.
+	c.Connections = append(c.Connections,
+		Connection{Name: "a", Host: "x", User: "u"},
+		Connection{Name: "b", Host: "x", User: "u"})
+	if !c.RemoveConnection(Connection{Host: "x", User: "u"}.GeneratedName()) {
+		t.Fatal("RemoveConnection found neither legacy copy")
+	}
+	for _, existing := range c.Connections {
+		if existing.Host == "x" {
+			t.Errorf("RemoveConnection left a copy behind: %+v", existing)
+		}
+	}
+}
+
+// T58: the UI goroutine snapshots with BeginSave and adopts with EndSave while
+// Run writes the file elsewhere. A connection added and a setting changed in
+// between must stay in memory and reach the file on the next save — neither
+// adopted as written, nor overwritten by the adoption.
+func TestEndSaveKeepsChangesMadeWhileTheJobRan(t *testing.T) {
+	scratchConfigDir(t)
+	servers := func(conns []Connection) (out []string) {
+		for _, c := range conns {
+			out = append(out, c.Host)
+		}
+		return out
+	}
+	c := Load()
+	c.AddOrUpdate(Connection{Host: "a"})
+	j := c.BeginSave()
+	c.AddOrUpdate(Connection{Host: "b"})
+	c.IndentWidth = 2
+	if err := j.Run(); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	c.EndSave(j)
+	if got := servers(c.Connections); strings.Join(got, ",") != "a,b" {
+		t.Fatalf("in memory after EndSave: %v, want [a b]", got)
+	}
+	disk := Load()
+	if got := servers(disk.Connections); strings.Join(got, ",") != "a" || disk.IndentWidth != DefaultIndentWidth {
+		t.Fatalf("on disk after the job: %v, indent %d — want [a] and the default indent", got, disk.IndentWidth)
+	}
+	c.EndSave(j) // a second end must not replay anything
+	if got := servers(c.Connections); strings.Join(got, ",") != "a,b" {
+		t.Fatalf("after ending the job twice: %v", got)
+	}
+
+	if err := c.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	disk = Load()
+	if got := servers(disk.Connections); strings.Join(got, ",") != "a,b" || disk.IndentWidth != 2 {
+		t.Errorf("on disk after the next save: %v, indent %d — want [a b] and 2", got, disk.IndentWidth)
+	}
+}
+
+// A job that wrote nothing adopts nothing: its connection changes stay pending
+// for the next save.
+func TestEndSaveOfAFailedJobKeepsTheChangesPending(t *testing.T) {
+	scratchConfigDir(t)
+	c := Load()
+	c.AddOrUpdate(Connection{Host: "a"})
+	j := c.BeginSave()
+	j.unreadable = os.ErrPermission
+	if err := j.Run(); err == nil {
+		t.Fatal("Run wrote over a file marked unreadable")
+	}
+	c.EndSave(j)
+	if len(c.ops) != 1 {
+		t.Fatalf("pending ops after a failed job: %d, want 1", len(c.ops))
+	}
+	if err := c.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if got := Load().Connections; len(got) != 1 || got[0].Host != "a" {
+		t.Errorf("on disk after the retry: %+v", got)
+	}
+}

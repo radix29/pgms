@@ -357,3 +357,29 @@ P7.2.3 proposal, `PLAN.md` § gossms switch to gokit, is deferred). gokit
 refers to neither pgms nor pgmo: it is a generic stdlib library, its README
 names no consuming app, and pgms-specific mapping (PostgreSQL types to
 `export.Kind`, the SQL formatter) stays in pgms.
+
+## Saved connections: libpq fields, a fresh password binding (2026-12-02)
+
+`config.Connection` is libpq's target, not gossms's: `Host` (name, address,
+socket directory or comma list), `Port` (0 defers to the service/`PGPORT`/
+5432 chain and is spelled 5432 in names and keys), `Database`, `User`,
+`Password`, `Service`, `SSLMode` (`pgmo.SSLMode`, "" defers), `SSLRootCert`
+and `ExtraProperties` (runtime parameters). No auth-method table: the server
+picks the method, and a password is never "required" (peer, trust, `.pgpass`
+all sign in without one), so gossms's `AuthMethod`, `NeedsPassword` and the
+Entra fields have no counterpart. A connection string typed in the Connect
+dialog is parsed into these fields, never stored whole, so a password in it
+is sealed like any other (P7.5).
+
+The generated name (dedup key) is `host,port,database,user`, plus
+` (service NAME)` when a service is set — the service can supply every
+field left empty. `InstanceKey` lowercases host names but not socket
+directories; `IdentityKey` adds the user and the service.
+
+Passwords are AES-256-GCM under `pgms.key` with the AAD
+`pgms-connection-v1` binding host, port, user, service, sslmode, sslrootcert
+and the extra properties (not the name, the database, Remember Password or
+the profile), behind the prefix `v1:`. pgms has no earlier format, so
+gossms's v2/v3/unprefixed fallbacks and `NeedsReseal` are not ported: an
+unprefixed value never opens. A later binding takes `v2:` and keeps opening
+`v1:` (P7.2.4).
