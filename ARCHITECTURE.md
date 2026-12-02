@@ -118,6 +118,7 @@ pgms/
 │       ├── app.go           # root App: NewApp, Run (event loop, frame coalescing), buildUI, layoutAll, draw, wake queue (postAndWake, drainPending), quit, setStatus/logStatus
 │       ├── app_connections.go # Object Explorer's connections: connectServer (background dial, cancel), rememberConnection, Disconnect, closeConnections
 │       ├── app_dialogs.go   # dialogOf lazy slots: one accessor per dialog type, registered in App.modals on first use; setScreen, builtDialog
+│       ├── app_explorer_data.go # the App's side of Object Explorer: loadChildren (background, latest, repair on panic), selection → status bar and database-privilege priming, the node context menu, refreshSelected
 │       ├── app_events.go    # handleKey/handleGlobalKey (app-wide bindings), handleMouse, routeRelease, gesture ownership, overlay snapshot
 │       ├── app_focus.go     # explorer/panels focus, hiding and showing Object Explorer, Ctrl+Tab cycle, next/prev/jump panel
 │       ├── app_panel_close.go # closing a panel (Disposable, memory reclaim), Ctrl+W, requestQuit
@@ -130,14 +131,21 @@ pgms/
 │       ├── dialog_common.go # what the hand-rolled (FieldRing) dialogs share: the focusable alias
 │       ├── dialog_stack.go  # Dialog: alias of tuikit's dialogs.Dialog, the shape App.modals holds
 │       ├── emergency_save.go # unsaved query text to config.RecoveredDir on a UI-goroutine panic (EmergencySave) or SIGHUP/SIGTERM (SaveOnSignal)
+│       ├── explorer_loaders.go # childLoaders: NodeType → loader registry, fetchChildren, loaderCtx (node/folder builders, DatabaseRef), listChildren, errExplorerNode
+│       ├── explorer_objects.go # a database's folders and their loaders: one schema.name list per family, its System folder first (pgmo's ObjectFilter.System), extension members marked
+│       ├── explorer_relations.go # a table's, view's, materialized view's and foreign table's folders (Columns, Constraints, Indexes, Triggers, Policies, Partitions, Rules, Statistics) and their loaders
+│       ├── explorer_server.go # cluster-scope loaders: server folders, Databases (Template Databases first), Roles (Login/Group/System), Tablespaces, Settings
 │       ├── help_dialog.go   # F1 help: the keyboard and mouse reference (helpLines) in a tuikit TextDialog
 │       ├── latest.go        # latest: alias of tuikit's loop.Latest, the latest-only load lifecycle
 │       ├── menu.go          # the menu bar (buildMenus), Edit's Undo/Redo, About pgMS
-│       ├── object_explorer.go # Object Explorer pane: the titled TreeView and its [x], one childless root per connection; the tree itself is P8's
+│       ├── object_explorer.go # Object Explorer pane: explorerNode, the TreeView driven by a controls.TreeModel (rows, Reload, SetChildren, selection survival by nodeKey), roots per connection, node paths
 │       ├── options_dialog.go # Tools > Options (icons, color theme, cell/text lengths, indent, fetch rows, IntelliSense, export) and applyColorTheme
 │       ├── profile_dialog.go # names a saved connection for the command line and sets its operation ceiling (Connect's Profile...)
 │       ├── safego.go        # safego/safegoRepair/fanOut over tuikit's loop.Runner: a background panic becomes a log entry and a status message
-│       └── status_history_dialog.go # every status message this session, newest first (click the status bar)
+│       ├── status_history_dialog.go # every status message this session, newest first (click the status bar)
+│       ├── tree_node.go     # NodeType (the tree's node kinds), nodeData (the PostgreSQL payload of a node), nodeKey
+│       ├── tree_node_icons.go # nodeIcon: a node's glyph per icon style, folder open/closed, dimmed
+│       └── tree_node_kinds.go # nodeKinds: one row per NodeType (folder/object/expandable, display name, glyphs)
 └── docs/                    # PLAN, testing (lab), verification, ui-rules, db-rules, decisions, open-threads, cli; ico/, release/
 ```
 

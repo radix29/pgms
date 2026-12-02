@@ -177,8 +177,8 @@ type editorIndentHost interface{ SetEditorIndentWidth(n int) }
 
 // apply commits every setting to the config and persists it. The theme needs
 // only the palette swapped: every style is read from it at draw time. The
-// icon style is read by Object Explorer's rows, which P8 brings, and with them
-// the rebuild gossms runs here so the change shows at once.
+// icon style is read by Object Explorer's rows, rebuilt here so the change
+// shows at once.
 //
 // The indent size needs one step the others don't: the rest are read from
 // cfg where used, but the width lives in each Editor, so it is pushed into
@@ -188,6 +188,7 @@ func (d *OptionsDialog) apply() {
 	styles := config.AllIconStyles()
 	if i := d.rbIconStyle.Selected(); i >= 0 && i < len(styles) {
 		d.app.cfg.IconStyle = styles[i]
+		d.app.explorer.rebuild()
 	}
 	if themes := config.AllColorThemes(); d.ddTheme.Selected() >= 0 && d.ddTheme.Selected() < len(themes) {
 		d.app.cfg.Theme = themes[d.ddTheme.Selected()]

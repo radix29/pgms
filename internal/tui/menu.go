@@ -56,6 +56,10 @@ func (a *App) buildMenus() []controls.Menu {
 				Enabled: func() bool { return a.panels.Count() > 1 }},
 			{Label: "Prev Panel", Shortcut: "Ctrl+Shift+Left", Action: func() { a.prevPanel() },
 				Enabled: func() bool { return a.panels.Count() > 1 }},
+			{Divider: true},
+			{Label: "Refresh", Shortcut: "F5", Action: func() { a.refreshSelected() },
+				// Greyed while hidden: it would refresh a tree nobody sees.
+				Enabled: func() bool { return !a.explorerHidden() && a.explorer.Selected() != nil }},
 		}},
 		{Label: "Tools", Items: []controls.MenuItem{
 			{Label: "Options", Action: func() { a.optionsDialog().Show() }},

@@ -52,11 +52,10 @@ items, keys and help lines whose action exists. Each of these lands with its
 action, in gossms's position, its key added to `helpLines` in the same change
 (`TestHelpListsEveryMenuShortcut`):
 
-- **P8 Object Explorer**: the tree in `object_explorer.go` (TreeModel,
-  loaders, context menus, Group by Schema title button, Alt+G, View >
-  Refresh/F5), Options' icon style taking effect (gossms's `apply` rebuilds
-  the explorer), the Object Explorer Details panel (then Ctrl+0 is it), the
-  node drag into the editor (`App.drag`, `drawDragGhost`).
+- **P8 Object Explorer** (the tree, Refresh/F5 and the icon style landed
+  with P8.1): the context menus' further items, the Group by Schema title
+  button and Alt+G (P8.3), the Object Explorer Details panel (then Ctrl+0 is
+  it) and the node drag into the editor (`App.drag`, `drawDragGhost`) (P8.4).
 - **P9 Query panel**: Ctrl+N/O/S, File > Open/Save/Save As/Export, the Query
   menu, Edit's editor items, Find/Replace (Ctrl+F, F3), Alt+Z, Alt+Shift+F,
   F5 execute; the Ctrl+Tab cycle's middle stop (results); the toolbar's
@@ -85,18 +84,39 @@ P9's results and editor as in gossms.
 - The Delete confirmation and History labels name a connection by
   `connectionLabel`; the dedup key stays `GeneratedName`.
 
-## P7.6 capability probe: what P8 wires up
+## P7.6 capability probe: what P8.6 wires up
 
 `internal/db` probes and caches (`PLAN.md` P7.6); nothing reads it yet.
 
-- A server-node Refresh calls `ClearCapabilityCache` and, off the UI
-  goroutine, `ProbeCapabilities(sc.Server.Context())`, as gossms's does.
-- Selecting a node primes `DatabasePrivileges` off the UI goroutine so menu
-  `Enabled` predicates can read `CachedDatabasePrivileges`.
+The server-node Refresh re-probe and the selection's priming of
+`DatabasePrivileges` landed with P8.1. Left for P8.6:
+
 - `gate` (ARCHITECTURE.md § Package map) reads `Capabilities().Probed()`
   and `known` before withholding anything (`docs/db-rules.md`).
-- A database created through pgMS is unknown — offered — until that
-  Refresh: `DatabasePrivileges` does not re-probe for a name it did not see.
+- A database created through pgMS is unknown — offered — until a
+  server-node Refresh: `DatabasePrivileges` does not re-probe for a name it did not see.
+
+## P8.1 Object Explorer: what the tree leaves out
+
+- **Publications, Subscriptions, Replication, pg_cron**: in P8.1's list but
+  deferred to P14.3/P14.5 with the author (2026-12-02), since pgmo has no
+  listing for them yet (P14.1, P14.2, P14.4). Each lands as its folder: the
+  first two among a database's folders, the other two on the server node.
+- **Relation parts** (P8.2): a table's Constraints leave out its NOT NULL
+  constraints (from 18 a named row per such column; the column's label says
+  "not null") — Table Properties' Constraints page (P8.5) is where they show.
+  A column has no primary-key glyph (gossms's `IsPrimaryKey` override): the
+  Columns folder reads columns only. Inheritance children (INHERITS, not
+  partitions) stay in Tables; the Partitions folder is a partitioned
+  table's alone. Functions, sequences, types and the rest are still leaves.
+- **Foreign Data Wrappers** lists the wrappers only; their foreign servers and
+  user mappings (pgmo `ForeignServers`, `UserMappings`) have no node and no
+  plan item. pgAdmin nests them under the wrapper.
+- **Settings** is a flat list of names (a pending restart marked); values,
+  sources and contexts are P8.5's grid.
+- **Context menus** are Refresh everywhere and Disconnect on the server: New
+  Query (P9), Properties (P8.5), New/Rename/Delete (P8.7), Filter (P8.4) and
+  Script As (P10) join in gossms's positions.
 
 ## gokit: two copies until gossms switches
 

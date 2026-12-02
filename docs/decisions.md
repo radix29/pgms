@@ -400,3 +400,21 @@ goSSMS greys Connect until a server is named. libpq needs nothing: an empty
 host is the local socket, an empty user the operating-system user, and a
 Service supplies the rest — a bare `psql` connects. pgMS's Connect is live
 with every field empty, and the dial's error says what is missing (P7.5).
+
+## Object Explorer layout: goSSMS's families, system objects in a folder (2026-12-02)
+
+P8.1's text read pgAdmin's shape (*db* → Schemas → *schema* → Tables …), but
+P8.3 keeps goSSMS's Group by Schema, whose "off" is flat `schema.name` lists.
+The author chose goSSMS's shape: a database's folders are the object
+families, each listing `schema.name`; Schemas lists the schemas themselves;
+Alt+G (P8.3) regroups a family by schema as in goSSMS. A family's system
+objects (pg_catalog, information_schema, pg_toast, every session's
+pg_temp_N) are in a "System …" folder first, as SSMS's System Tables — the
+split is pgmo's `ObjectFilter.System`, not a pgMS test (`db-rules.md`);
+families with no system objects (Materialized Views, Foreign Tables,
+Procedures, Sequences) list everything, temporary objects included. The
+`datistemplate` databases go in Template Databases, SSMS's System Databases.
+An extension's members stay in the user folders, marked `[extension]`.
+Publications, Subscriptions, Replication and pg_cron wait for P14 (pgmo has
+no listing for them yet).
+

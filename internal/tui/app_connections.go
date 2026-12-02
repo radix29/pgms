@@ -45,14 +45,20 @@ func (a *App) connectServer(ctx context.Context, opts config.Connection, done fu
 				a.setStatus(fmt.Sprintf("Cancelled connecting to %s", target))
 			default:
 				a.connections = append(a.connections, sc)
-				a.showExplorer()
-				a.explorer.rebuild()
-				a.explorer.selectConn(sc)
+				// Expanded immediately, as SSMS opens a new connection.
+				a.explorer.ExpandNode(a.addServerRoot(sc))
 				a.setStatus("Connected to " + sc.Label())
 				a.rememberConnection(opts)
 			}
 		})
 	})
+}
+
+// addServerRoot adds sc's root to Object Explorer, showing the explorer first
+// if its [x] hid it: otherwise a connect lands in a tree nobody can see.
+func (a *App) addServerRoot(sc *db.ServerConn) *explorerNode {
+	a.showExplorer()
+	return a.explorer.AddRoot(sc)
 }
 
 // connectTarget names opts in a status message: the host, or the service,
@@ -127,7 +133,7 @@ func (a *App) disconnect(sc *db.ServerConn) {
 	if i := slices.Index(a.connections, sc); i >= 0 {
 		a.connections = slices.Delete(a.connections, i, i+1)
 	}
-	a.explorer.rebuild()
+	a.explorer.RemoveRootByConn(sc)
 	a.setStatus("Disconnected")
 }
 

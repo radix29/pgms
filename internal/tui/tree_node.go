@@ -1,0 +1,161 @@
+package tui
+
+import "github.com/radix29/pgms/internal/db"
+
+// NodeType identifies what kind of PostgreSQL object, or which folder, an
+// Object Explorer node stands for. Application data; the generic tree
+// rendering and navigation live in tuikit's controls.TreeView and TreeModel.
+//
+// The layout is goSSMS's (D13, P8.1): one server node, Databases, and under
+// each database a folder per object family listing schema.name, with the
+// system objects in a "System …" folder first, as SSMS's System Tables.
+type NodeType int
+
+const (
+	NodeServer NodeType = iota
+	NodeDatabases
+	// NodeTemplateDatabases holds the databases with datistemplate set
+	// (template0, template1, and any the user marked): SSMS's System
+	// Databases folder, the clones-only ones kept out of the way.
+	NodeTemplateDatabases
+	NodeDatabase
+	NodeSchemas
+	NodeSystemSchemas
+	NodeSchema
+	NodeTables
+	NodeSystemTables
+	NodeTable
+	NodeViews
+	NodeSystemViews
+	NodeView
+	NodeMaterializedViews
+	NodeMaterializedView
+	NodeForeignTables
+	NodeForeignTable
+	NodeFunctions
+	NodeSystemFunctions
+	NodeFunction
+	NodeProcedures
+	NodeProcedure
+	NodeAggregates
+	NodeSystemAggregates
+	NodeAggregate
+	NodeSequences
+	NodeSequence
+	// NodeDataTypes, NodeSystemDataTypes and NodeDataType are the Types
+	// folders and a type: "Type" would collide with NodeType itself.
+	NodeDataTypes
+	NodeSystemDataTypes
+	NodeDataType
+	NodeDomains
+	NodeSystemDomains
+	NodeDomain
+	NodeExtensions
+	NodeExtension
+	NodeEventTriggers
+	NodeEventTrigger
+	NodeForeignDataWrappers
+	NodeForeignDataWrapper
+	NodeRoles
+	NodeLoginRoles
+	NodeGroupRoles
+	// NodeSystemRoles is the predefined roles (pg_monitor, pg_read_all_data,
+	// …), under Group Roles: none can log in.
+	NodeSystemRoles
+	NodeLoginRole
+	NodeGroupRole
+	NodeTablespaces
+	NodeTablespace
+	NodeSettings
+	NodeSetting
+
+	// A relation's folders (P8.2): under a table, view, materialized view or
+	// foreign table, each listing one kind of its parts. The folder carries
+	// the relation's Schema and Name, and its Relation; a part carries the
+	// relation's name in Table.
+	NodeColumns
+	NodeColumn
+	NodeConstraints
+	NodeConstraint
+	NodeIndexes
+	NodeIndex
+	NodeTriggers
+	NodeTrigger
+	NodePolicies
+	NodePolicy
+	// NodePartitions is a partitioned table's partitions: NodeTable nodes (a
+	// foreign partition NodeForeignTable), each a table in its own right.
+	NodePartitions
+	NodeRules
+	NodeRule
+	NodeStatistics
+	NodeStatistic
+
+	NodeLoading
+	NodeError
+
+	// nodeTypeCount is the number of NodeTypes, for tests that must cover every
+	// one (a hand-written list silently misses a new type; 0..nodeTypeCount
+	// can't). Keep it last.
+	nodeTypeCount
+)
+
+// nodeData is the PostgreSQL payload of an explorerNode. Name is the object's
+// bare, schema-free name as stored; never recover it by slicing the label,
+// which is presentation only.
+type nodeData struct {
+	Type   NodeType
+	Schema string
+	Name   string
+	// Args is a routine's input argument types as DDL writes them
+	// (pgmo.RoutineIdentity.ArgumentTypeNames, comma-joined): with Schema and
+	// Name, what tells one overload from another, so it is in nodeKey.
+	Args string
+	// DBName is the database every node at or below a NodeDatabase belongs
+	// to; "" at server scope. Each database is read through its own pool.
+	DBName string
+
+	// Relation is, on a relation's folder (Columns, Indexes…) and on its
+	// parts, the type of the relation they belong to: NodeTable, NodeView,
+	// NodeMaterializedView or NodeForeignTable. Zero (NodeServer) elsewhere.
+	// What a folder's loader reads the relation as, and what tells a view's
+	// column from a table's (no ALTER TABLE on it) once there are actions.
+	Relation NodeType
+	// Table is a part's relation's bare name (a column's, an index's…):
+	// Schema/Name are the part's own, so without it nothing downstream knows
+	// which relation the part is on. Its schema is Schema, but for a
+	// statistics object, which may live in another schema than its table.
+	// In nodeKey: two tables may each have a column, a trigger or a
+	// constraint of one name.
+	Table string
+	// Partitioned is a NodeTable that is a partitioned table: it has a
+	// Partitions folder.
+	Partitioned bool
+
+	// Extension is the extension owning the object (pgmo.Origin.Extension),
+	// "" for none. An extension member is shown, marked, not hidden
+	// (docs/db-rules.md).
+	Extension string
+
+	// Disabled is an object that is off: a database that allows no
+	// connections (datallowconn false), a disabled event trigger, trigger or
+	// rule, an invalid index (one no query uses). The row is drawn dimmed
+	// (see dimmed).
+	Disabled bool
+
+	conn *db.ServerConn
+}
+
+// nodeKey is what names a node: equal keys stand for the same object or
+// folder. Args tells overloaded routines apart, Table the parts of two
+// relations; a node type whose name is not
+// its identity adds its key here, so sameNodeAs-style matches and sameObject
+// can't disagree.
+type nodeKey struct {
+	Type                              NodeType
+	DBName, Schema, Name, Args, Table string
+}
+
+func (d nodeData) key() nodeKey {
+	return nodeKey{d.Type, d.DBName, d.Schema, d.Name, d.Args, d.Table}
+}

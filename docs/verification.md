@@ -29,7 +29,11 @@ run it:
   doesn't.
 
 Tests assert an outcome, not "nothing panicked". Mutate the covered code and
-confirm the new test fails.
+confirm the new test fails. Run each mutation through a script that copies
+the file aside and restores it in a `finally`, and counts a build failure as
+"not caught" rather than as a failing test; then grep that every mutated line
+is back. A shell loop whose backup path was wrong once left eleven mutations
+in place (P8.1).
 
 ## Credentials in tests
 

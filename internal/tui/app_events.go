@@ -94,6 +94,13 @@ func (a *App) handleGlobalKey(ev *tcell.EventKey) (handled, quit bool) {
 	case tcell.KeyF9:
 		a.connectDialog().Show()
 		return true, false
+	case tcell.KeyF5:
+		// Explorer focused: refresh the selection. Otherwise the active panel
+		// sees F5 (P9's query panel executes on it).
+		if a.focus == focusOnExplorer {
+			a.refreshSelected()
+			return true, false
+		}
 	case tcell.KeyCtrlO:
 		// Ctrl+Shift+O arrives as KeyCtrlO+ModShift only via core.NormalizeKey
 		// on modern-protocol terminals; plain Ctrl+O is Open (P9). F9 works
