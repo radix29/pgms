@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/radix29/tuikit/controls"
@@ -68,17 +69,19 @@ func (a *App) childFetchPanicked(node *explorerNode, seq int) {
 func (a *App) onNodeSelected(node *explorerNode) {
 	a.setStatus(a.nodePath(node))
 	a.primeDatabasePrivileges(node)
+	a.detailBrowser.ShowNodeDetails(a, node)
 }
 
 // onNodeReselected is onNodeSelected for a selection Object Explorer moved
 // itself (off a node a rebuild no longer shows; controls.TreeModel.Rebuild).
-// The status bar follows only while it still shows from's path, so a
-// write's message isn't replaced by the reload that follows.
+// Details follows; the status bar only while it still shows from's path, so
+// a write's message isn't replaced by the reload that follows.
 func (a *App) onNodeReselected(from, node *explorerNode) {
 	if a.statusText == a.nodePath(from) {
 		a.setStatus(a.nodePath(node))
 	}
 	a.primeDatabasePrivileges(node)
+	a.detailBrowser.ShowNodeDetails(a, node)
 }
 
 // primeDatabasePrivileges warms the connection's database-privilege cache
@@ -108,18 +111,65 @@ func (a *App) showContextMenu(node *explorerNode, x, y int) {
 }
 
 // contextMenuItemsForNode is a node's context menu. P8.1 brings Refresh on
-// every node and Disconnect on the server's; New Query (P9), Properties
-// (P8.5), New/Rename/Delete (P8.7), the folder filter (P8.4) and Script As
-// (P10) join them in gossms's positions.
+// every node and Disconnect on the server's, P8.4 the folder filter; New
+// Query (P9), Properties (P8.5), New/Rename/Delete (P8.7) and Script As
+// (P10) join them in gossms's positions. Shared groups are spliced above
+// Refresh (insertBeforeRefresh), as SSMS does; which types get one is
+// decided by its own predicate (filterProps), not here.
 func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
-	refresh := controls.MenuItem{Label: "Refresh", Shortcut: "F5", Action: func() { a.explorer.Reload(node) }}
+	refresh := controls.MenuItem{Label: refreshMenuLabel, Shortcut: "F5", Action: func() { a.explorer.Reload(node) }}
+	items := []controls.MenuItem{refresh}
 	if node.data.Type == NodeServer {
 		sc := node.data.conn
-		return []controls.MenuItem{
+		items = []controls.MenuItem{
 			{Label: "Disconnect", Action: func() { a.disconnect(sc) }},
 			{Divider: true},
 			refresh,
 		}
 	}
-	return []controls.MenuItem{refresh}
+	return insertBeforeRefresh(items, a.filterMenuItems(node))
+}
+
+// filterMenuItems is a filterable folder's Filter pair, or nil.
+func (a *App) filterMenuItems(node *explorerNode) []controls.MenuItem {
+	if len(filterProps(node.data.Type)) == 0 {
+		return nil
+	}
+	return []controls.MenuItem{
+		{Label: "Filter Settings...", Action: func() { a.showFilterDialog(node) }},
+		{
+			Label:   "Remove Filter",
+			Enabled: func() bool { return node.data.Filter.active() },
+			Action:  func() { a.applyNodeFilter(node, nil) },
+		},
+	}
+}
+
+// refreshMenuLabel is every menu's Refresh label, which insertBeforeRefresh
+// anchors on.
+const refreshMenuLabel = "Refresh"
+
+// insertBeforeRefresh splices extra above Refresh as its own divided group,
+// leaving Refresh last as SSMS does. Dividers are added only where missing:
+// none above a group that opens the menu. A menu without Refresh gets extra
+// appended.
+func insertBeforeRefresh(items, extra []controls.MenuItem) []controls.MenuItem {
+	if len(extra) == 0 {
+		return items
+	}
+	for i, it := range items {
+		if it.Label != refreshMenuLabel {
+			continue
+		}
+		group := extra
+		if i > 0 && !items[i-1].Divider {
+			group = append([]controls.MenuItem{{Divider: true}}, group...)
+		}
+		group = append(slices.Clone(group), controls.MenuItem{Divider: true})
+		out := make([]controls.MenuItem, 0, len(items)+len(group))
+		out = append(out, items[:i]...)
+		out = append(out, group...)
+		return append(out, items[i:]...)
+	}
+	return append(items, append([]controls.MenuItem{{Divider: true}}, extra...)...)
 }

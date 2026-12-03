@@ -91,6 +91,12 @@ const (
 	NodeStatistics
 	NodeStatistic
 
+	// NodeSchemaGroup is one schema's bucket under a folder in Group by
+	// Schema (P8.3, explorer_group_schema.go): no loader, its children are
+	// the folder's objects in that schema, re-parented. Schema is the schema
+	// and GroupOf the folder type it groups (groupedFolderTypes).
+	NodeSchemaGroup
+
 	NodeLoading
 	NodeError
 
@@ -132,6 +138,10 @@ type nodeData struct {
 	// Partitions folder.
 	Partitioned bool
 
+	// GroupOf is, on a NodeSchemaGroup, the type of the folder it groups
+	// (NodeTables, NodeSystemViews…). Zero (NodeServer) elsewhere.
+	GroupOf NodeType
+
 	// Extension is the extension owning the object (pgmo.Origin.Extension),
 	// "" for none. An extension member is shown, marked, not hidden
 	// (docs/db-rules.md).
@@ -142,6 +152,12 @@ type nodeData struct {
 	// rule, an invalid index (one no query uses). The row is drawn dimmed
 	// (see dimmed).
 	Disabled bool
+
+	// Filter is a folder's folder filter (explorer_filter.go), nil when
+	// unfiltered. Written on the UI goroutine only (applyNodeFilter), or on a
+	// loading goroutine before the node is published (restoreFilters); a
+	// fetch reads it from its snapshot.
+	Filter *nodeFilter
 
 	conn *db.ServerConn
 }

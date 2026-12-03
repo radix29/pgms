@@ -43,16 +43,17 @@ func loadDatabaseChildren(l loaderCtx, node *explorerNode) ([]*explorerNode, err
 // (*pgmo.Database).Tables.
 type lister[T any] func(*pgmo.Database, context.Context, pgmo.ObjectFilter) ([]T, error)
 
-// familyLoader lists one family's folder through list. When systemFolder is
+// familyLoader lists one family's folder through list, filter narrowed by
+// the folder's own filter (node.data.Filter). When systemFolder is
 // a folder type, the folder is the user half: the objects not in a system
 // schema, after a systemFolder node. When systemFolder is zero (NodeServer,
 // never a folder), every object is listed: the family has no system objects
 // worth a folder of their own, and a session's temporary ones stay in view.
 func familyLoader[T any](list lister[T], filter pgmo.ObjectFilter, systemFolder NodeType, toNode func(l loaderCtx, dbName string, it T) *explorerNode) childLoader {
 	return func(l loaderCtx, node *explorerNode) ([]*explorerNode, error) {
-		dbName := node.data.DBName
+		dbName, f := node.data.DBName, node.data.Filter.objectFilter(filter)
 		items, err := listChildren(
-			func() ([]T, error) { return list(l.database(dbName), l.ctx, filter) },
+			func() ([]T, error) { return list(l.database(dbName), l.ctx, f) },
 			func(it T) *explorerNode { return toNode(l, dbName, it) })
 		if err != nil || systemFolder == NodeServer {
 			return items, err
@@ -102,6 +103,7 @@ func schemasLoader(system bool) childLoader {
 	return familyLoader((*pgmo.Database).Schemas, f, sys, func(l loaderCtx, dbName string, s *pgmo.Schema) *explorerNode {
 		n := l.node(memberLabel(s.Name, s.Extension), NodeSchema, "", s.Name, dbName)
 		n.data.Extension = s.Extension
+		n.detail = schemaDetail(s)
 		return n
 	})
 }
@@ -117,6 +119,7 @@ func tablesLoader(system bool) childLoader {
 		}
 		n := l.schemaNode(NodeTable, dbName, t.Schema, t.Name, t.Extension)
 		n.data.Partitioned = t.IsPartitioned()
+		n.detail = tableDetail(t)
 		return n
 	})
 }
@@ -124,13 +127,17 @@ func tablesLoader(system bool) childLoader {
 func viewsLoader(system bool) childLoader {
 	f, sys := systemHalf(system, NodeSystemViews)
 	return familyLoader((*pgmo.Database).Views, f, sys, func(l loaderCtx, dbName string, v *pgmo.View) *explorerNode {
-		return l.schemaNode(NodeView, dbName, v.Schema, v.Name, v.Extension)
+		n := l.schemaNode(NodeView, dbName, v.Schema, v.Name, v.Extension)
+		n.detail = viewDetail(v)
+		return n
 	})
 }
 
 var loadMaterializedViewsChildren = familyLoader((*pgmo.Database).MaterializedViews, pgmo.ObjectFilter{}, NodeServer,
 	func(l loaderCtx, dbName string, v *pgmo.MaterializedView) *explorerNode {
-		return l.schemaNode(NodeMaterializedView, dbName, v.Schema, v.Name, v.Extension)
+		n := l.schemaNode(NodeMaterializedView, dbName, v.Schema, v.Name, v.Extension)
+		n.detail = materializedViewDetail(v)
+		return n
 	})
 
 // loadForeignTablesChildren leaves a foreign partition to its parent's
@@ -140,50 +147,66 @@ var loadForeignTablesChildren = familyLoader((*pgmo.Database).ForeignTables, pgm
 		if t.IsPartition {
 			return nil
 		}
-		return l.schemaNode(NodeForeignTable, dbName, t.Schema, t.Name, t.Extension)
+		n := l.schemaNode(NodeForeignTable, dbName, t.Schema, t.Name, t.Extension)
+		n.detail = foreignTableDetail(t)
+		return n
 	})
 
 func functionsLoader(system bool) childLoader {
 	f, sys := systemHalf(system, NodeSystemFunctions)
 	return familyLoader((*pgmo.Database).Functions, f, sys, func(l loaderCtx, dbName string, fn *pgmo.Function) *explorerNode {
-		return l.routineNode(NodeFunction, dbName, &fn.RoutineIdentity, fn.Extension)
+		n := l.routineNode(NodeFunction, dbName, &fn.RoutineIdentity, fn.Extension)
+		n.detail = functionDetail(fn)
+		return n
 	})
 }
 
 var loadProceduresChildren = familyLoader((*pgmo.Database).Procedures, pgmo.ObjectFilter{}, NodeServer,
 	func(l loaderCtx, dbName string, p *pgmo.Procedure) *explorerNode {
-		return l.routineNode(NodeProcedure, dbName, &p.RoutineIdentity, p.Extension)
+		n := l.routineNode(NodeProcedure, dbName, &p.RoutineIdentity, p.Extension)
+		n.detail = procedureDetail(p)
+		return n
 	})
 
 func aggregatesLoader(system bool) childLoader {
 	f, sys := systemHalf(system, NodeSystemAggregates)
 	return familyLoader((*pgmo.Database).Aggregates, f, sys, func(l loaderCtx, dbName string, a *pgmo.Aggregate) *explorerNode {
-		return l.routineNode(NodeAggregate, dbName, &a.RoutineIdentity, a.Extension)
+		n := l.routineNode(NodeAggregate, dbName, &a.RoutineIdentity, a.Extension)
+		n.detail = aggregateDetail(a)
+		return n
 	})
 }
 
 var loadSequencesChildren = familyLoader((*pgmo.Database).Sequences, pgmo.ObjectFilter{}, NodeServer,
 	func(l loaderCtx, dbName string, s *pgmo.Sequence) *explorerNode {
-		return l.schemaNode(NodeSequence, dbName, s.Schema, s.Name, s.Extension)
+		n := l.schemaNode(NodeSequence, dbName, s.Schema, s.Name, s.Extension)
+		n.detail = sequenceDetail(s)
+		return n
 	})
 
 func typesLoader(system bool) childLoader {
 	f, sys := systemHalf(system, NodeSystemDataTypes)
 	return familyLoader((*pgmo.Database).Types, f, sys, func(l loaderCtx, dbName string, t *pgmo.Type) *explorerNode {
-		return l.schemaNode(NodeDataType, dbName, t.Schema, t.Name, t.Extension)
+		n := l.schemaNode(NodeDataType, dbName, t.Schema, t.Name, t.Extension)
+		n.detail = typeDetail(t)
+		return n
 	})
 }
 
 func domainsLoader(system bool) childLoader {
 	f, sys := systemHalf(system, NodeSystemDomains)
 	return familyLoader((*pgmo.Database).Domains, f, sys, func(l loaderCtx, dbName string, d *pgmo.Domain) *explorerNode {
-		return l.schemaNode(NodeDomain, dbName, d.Schema, d.Name, d.Extension)
+		n := l.schemaNode(NodeDomain, dbName, d.Schema, d.Name, d.Extension)
+		n.detail = domainDetail(d)
+		return n
 	})
 }
 
 var loadExtensionsChildren = familyLoader((*pgmo.Database).Extensions, pgmo.ObjectFilter{}, NodeServer,
 	func(l loaderCtx, dbName string, e *pgmo.Extension) *explorerNode {
-		return l.node(e.Name, NodeExtension, "", e.Name, dbName)
+		n := l.node(e.Name, NodeExtension, "", e.Name, dbName)
+		n.detail = extensionDetail(e)
+		return n
 	})
 
 // loadEventTriggersChildren marks a disabled event trigger, which fires on
@@ -193,6 +216,7 @@ var loadEventTriggersChildren = familyLoader((*pgmo.Database).EventTriggers, pgm
 		disabled := t.Enabled == pgmo.TriggerDisabled
 		n := l.node(disabledLabel(memberLabel(t.Name, t.Extension), disabled), NodeEventTrigger, "", t.Name, dbName)
 		n.data.Extension, n.data.Disabled = t.Extension, disabled
+		n.detail = eventTriggerDetail(t)
 		return n
 	})
 
@@ -200,5 +224,6 @@ var loadForeignDataWrappersChildren = familyLoader((*pgmo.Database).ForeignDataW
 	func(l loaderCtx, dbName string, w *pgmo.ForeignDataWrapper) *explorerNode {
 		n := l.node(memberLabel(w.Name, w.Extension), NodeForeignDataWrapper, "", w.Name, dbName)
 		n.data.Extension = w.Extension
+		n.detail = foreignDataWrapperDetail(w)
 		return n
 	})

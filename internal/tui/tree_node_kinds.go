@@ -53,6 +53,30 @@ func hasChildren(t NodeType) bool {
 	return c == kindFolder || c == kindExpandable
 }
 
+// groupedFolderTypes are the folders Group by Schema regroups into one
+// NodeSchemaGroup per schema: every family whose objects are schema-scoped
+// and listed as schema.name, and its System folder. Schemas (the schemas
+// themselves), Extensions, Event Triggers, Foreign Data Wrappers and a
+// relation's folders stay flat.
+var groupedFolderTypes = map[NodeType]bool{
+	NodeTables:            true,
+	NodeSystemTables:      true,
+	NodeViews:             true,
+	NodeSystemViews:       true,
+	NodeMaterializedViews: true,
+	NodeForeignTables:     true,
+	NodeFunctions:         true,
+	NodeSystemFunctions:   true,
+	NodeProcedures:        true,
+	NodeAggregates:        true,
+	NodeSystemAggregates:  true,
+	NodeSequences:         true,
+	NodeDataTypes:         true,
+	NodeSystemDataTypes:   true,
+	NodeDomains:           true,
+	NodeSystemDomains:     true,
+}
+
 // nodeTypeName returns the node type's display name.
 func nodeTypeName(t NodeType) string { return kindOf(t).name }
 
@@ -123,6 +147,7 @@ var nodeKinds = [nodeTypeCount]nodeKind{
 	NodeRule:                {kindLeaf, "Rule", '📜', '§'},
 	NodeStatistics:          {kindFolder, "Statistics", 0, 0},
 	NodeStatistic:           {kindLeaf, "Statistic", '📊', '▥'},
+	NodeSchemaGroup:         {kindFolder, "Schema Group", 0, 0},
 	NodeLoading:             {kindPlaceholder, "Loading", '⏳', '…'},
 	NodeError:               {kindPlaceholder, "Error", '⚠', '✗'},
 }

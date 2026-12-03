@@ -68,6 +68,7 @@ func (a *App) propsDialog() *dialogs.PropertiesDialog {
 	return dialogOf(a, appless(dialogs.NewPropertiesDialog))
 }
 func (a *App) connectDialog() *ConnectDialog { return dialogOf(a, NewConnectDialog) }
+func (a *App) filterDialog() *FilterDialog   { return dialogOf(a, NewFilterDialog) }
 func (a *App) profileDialog() *ProfileDialog { return dialogOf(a, appless(NewProfileDialog)) }
 func (a *App) confirmDialog() *dialogs.ConfirmDialog {
 	return dialogOf(a, appless(dialogs.NewConfirmDialog))

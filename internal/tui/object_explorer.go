@@ -23,6 +23,20 @@ type explorerNode struct {
 	label string
 	data  nodeData
 
+	// detail is what Object Explorer Details shows of the object, filled by
+	// the loader that listed it (detail_browser_rows.go); nil for a folder.
+	// Read by the pane from the nodes its own re-run of the loader builds,
+	// never from the tree's.
+	detail *nodeDetail
+
+	// flat and groups are a groupedFolderTypes folder's Group by Schema
+	// state: flat is its loaded children in the loader's order, the source
+	// children is derived from, and groups the schema nodes last built from
+	// it, kept once retired so a rebuilt group comes back expanded. See
+	// applyGrouping.
+	flat   []*explorerNode
+	groups []*explorerNode
+
 	// load guards this node's in-flight fetch of its children (App.loadChildren):
 	// a result arriving after a newer fetch started drops itself, and the
 	// superseded fetch is cancelled outright. See latest.
@@ -32,7 +46,7 @@ type explorerNode struct {
 // snapshot returns a detached copy of n carrying only what a loader reads:
 // its label and its nodeData, by value. Every background fetch takes one
 // instead of the live node, because the UI goroutine may write n.data while
-// the fetch runs (the folder filter, P8.4, will), so reading it from the
+// the fetch runs (applyNodeFilter sets data.Filter), so reading it from the
 // fetch would be a data race. The live node still travels alongside as the
 // identity the posted callback keys off, but nothing dereferences it off the
 // UI goroutine.
@@ -49,12 +63,16 @@ func (n *explorerNode) snapshot() *explorerNode {
 // mechanics (IDs, the "Loading..." row, retiring a replaced subtree, putting
 // the selection back after a rebuild); ObjectExplorer supplies what a node
 // means and how its children load (gossms's object_explorer.go at
-// 765e0891e2a3, less what later phases bring: Group by Schema, the folder
-// filter, rename follow, Details drill-down).
+// 765e0891e2a3, less what later phases bring: rename follow).
 type ObjectExplorer struct {
 	app  *App
 	view *controls.TreeView
 	tree *controls.TreeModel[*explorerNode]
+
+	// drill is an Object Explorer Details double-click waiting for its
+	// folder's children to load (detail_browser_drill.go); a selection the
+	// user makes meanwhile drops it.
+	drill *drillHint
 }
 
 // NewObjectExplorer creates the explorer pane, empty until a connection adds
@@ -73,12 +91,20 @@ func NewObjectExplorer(app *App) *ObjectExplorer {
 	// A retired node's in-flight load is cancelled at once. The release
 	// cancels again: a load started since from a stale row expanded meanwhile.
 	oe.tree.OnRetire = func(n *explorerNode) { n.load.Abandon() }
+	// Their Details cache goes with them.
 	oe.tree.OnRelease = func(ns []*explorerNode) {
 		for _, n := range ns {
 			n.load.Abandon()
 		}
+		oe.app.detailBrowser.Forget(ns)
 	}
 	oe.view.SetTitle("Object Explorer")
+	// The mouse surface of Group by Schema (Alt+G, View menu): "[⋮]" for the
+	// flat list, "[Σ]" while grouped.
+	oe.view.SetTitleButton("⋮", "Σ",
+		func() bool { return app.groupBySchema },
+		func() { app.toggleGroupBySchema() })
+	oe.view.SetTitleButtonTip("Group by Schema (Alt+G)")
 	oe.view.SetCloseButton(app.hideExplorer)
 	oe.view.OnRightClick = oe.handleRightClick
 	return oe
@@ -130,6 +156,15 @@ func (oe *ObjectExplorer) Selected() *explorerNode {
 	return n
 }
 
+// NodeAt returns the node drawn at screen position (mx, my), or nil when that
+// position isn't over one (scrollbar, border and blank space below the last
+// node). Unlike Selected, it says what a press landed on, which drag-and-drop
+// arming needs.
+func (oe *ObjectExplorer) NodeAt(mx, my int) *explorerNode {
+	n, _ := oe.tree.NodeAt(mx, my)
+	return n
+}
+
 // selectedConn is the connection owning the selected node (or the node whose
 // "Loading..." row is selected), or nil.
 func (oe *ObjectExplorer) selectedConn() *db.ServerConn {
@@ -152,8 +187,9 @@ func (oe *ObjectExplorer) RefreshSelected() {
 	oe.Reload(n)
 }
 
-// Reload re-reads n's children if expanded. It is the one body behind every
-// Refresh, so what a Refresh releases or re-reads is done once, here.
+// Reload re-reads n's children if expanded, and n's Details. It is the one
+// body behind every Refresh, so what a Refresh releases or re-reads is done
+// once, here.
 //
 // n's children are replaced, not updated: the load makes new nodes. The old
 // ones are retired and released by controls.TreeModel.Reload, or every
@@ -166,6 +202,11 @@ func (oe *ObjectExplorer) RefreshSelected() {
 // cluster-scope set is re-probed off the UI goroutine. A database created
 // since the connect is known only after this.
 func (oe *ObjectExplorer) Reload(n *explorerNode) {
+	if n != nil && n.data.Type == NodeSchemaGroup {
+		// A schema group is a regrouping of its folder's children with no
+		// loader of its own: its Refresh (F5 included) is the folder's.
+		n = n.Parent
+	}
 	if n == nil || n.Retired() {
 		return
 	}
@@ -178,18 +219,27 @@ func (oe *ObjectExplorer) Reload(n *explorerNode) {
 			oe.app.safego("re-reading server capabilities", func() { sc.ProbeCapabilities(sc.Server.Context()) })
 		}
 	}
+	n.flat = nil
 	oe.tree.Reload(n)
+	oe.app.detailBrowser.Invalidate(oe.app, n)
 }
 
 // SetChildren installs the loaded children for a node, from the
 // background-load callback on the UI goroutine, and rebuilds. IDs are
 // allocated there (controls.TreeModel.SetChildren), not during the fetch,
-// since the allocation mutates shared state. A retired node takes nothing.
+// since the allocation mutates shared state. A retired node takes nothing. A
+// groupedFolderTypes folder keeps the list as its flat one and shows it
+// grouped or not (applyGrouping).
 func (oe *ObjectExplorer) SetChildren(n *explorerNode, children []*explorerNode) {
 	if !oe.tree.SetChildren(n, children) {
 		return
 	}
+	if groupedFolderTypes[n.data.Type] {
+		n.flat = children
+		oe.applyGrouping(n)
+	}
 	oe.rebuild()
+	oe.landDrill(n)
 }
 
 // sameObject reports whether a and b stand for the same object, how a node a
@@ -227,6 +277,9 @@ func (oe *ObjectExplorer) row(n *explorerNode, depth int) controls.TreeNode {
 			label = profile + " (" + label + ")"
 		}
 	}
+	if n.data.Filter.active() {
+		label += " (filtered)"
+	}
 	style := oe.app.cfg.IconStyle
 	icon := nodeIcon(n.data, style, n.Expanded)
 	return controls.TreeNode{
@@ -240,7 +293,12 @@ func (oe *ObjectExplorer) row(n *explorerNode, depth int) controls.TreeNode {
 
 // ---- TreeView callback adapters ----
 
-func (oe *ObjectExplorer) handleSelect(n *explorerNode) { oe.app.onNodeSelected(n) }
+// handleSelect is a selection the user made, which drops a pending Details
+// drill-down: they moved on.
+func (oe *ObjectExplorer) handleSelect(n *explorerNode) {
+	oe.drill = nil
+	oe.app.onNodeSelected(n)
+}
 
 // handleReselect is a selection the tree moved itself, off a node a rebuild
 // no longer shows.

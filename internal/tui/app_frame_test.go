@@ -51,7 +51,7 @@ func (a *App) testClickAt(x, y int) {
 }
 
 // The frame draws its regions where layoutAll put them: menu labels on row
-// 0, the explorer's titled border below, the empty panel area's text, and
+// 0, the explorer's titled border below, the Object Explorer Details panel, and
 // the status message on the last row.
 func TestFrameDrawsEveryRegion(t *testing.T) {
 	a := newFrameApp(100, 30)
@@ -65,8 +65,8 @@ func TestFrameDrawsEveryRegion(t *testing.T) {
 	if y := scr.RowOf("Object Explorer"); y != 1 {
 		t.Errorf("Object Explorer title on row %d, want 1", y)
 	}
-	if y := scr.RowOf("(no panels open)"); y < 1 || y >= 29 {
-		t.Errorf("empty panel text on row %d, want inside the content area", y)
+	if x, y, ok := scr.Find("Object Explorer Details"); !ok || y < 1 || y >= 29 || x < 30 {
+		t.Errorf("Object Explorer Details at (%d,%d), found %v; want in the panel area", x, y, ok)
 	}
 	if y := scr.RowOf("F1 Help"); y != 29 {
 		t.Errorf("status message on row %d, want 29 (the last)", y)

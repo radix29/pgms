@@ -52,13 +52,18 @@ func (a *App) buildMenus() []controls.Menu {
 		}},
 		{Label: "View", Items: []controls.MenuItem{
 			{Label: "Object Explorer", Action: func() { a.focusExplorer() }},
+			{Label: "Object Explorer Details", Action: func() { a.showObjectExplorerDetails() }},
 			{Label: "Next Panel", Shortcut: "Ctrl+Shift+Right", Action: func() { a.nextPanel() },
 				Enabled: func() bool { return a.panels.Count() > 1 }},
 			{Label: "Prev Panel", Shortcut: "Ctrl+Shift+Left", Action: func() { a.prevPanel() },
 				Enabled: func() bool { return a.panels.Count() > 1 }},
 			{Divider: true},
+			{Label: "Group by Schema", Shortcut: "Alt+G", Action: func() { a.toggleGroupBySchema() },
+				Checked: func() bool { return a.groupBySchema }},
+			{Divider: true},
 			{Label: "Refresh", Shortcut: "F5", Action: func() { a.refreshSelected() },
 				// Greyed while hidden: it would refresh a tree nobody sees.
+				// Group by Schema stays live — a view setting its ✓ shows.
 				Enabled: func() bool { return !a.explorerHidden() && a.explorer.Selected() != nil }},
 		}},
 		{Label: "Tools", Items: []controls.MenuItem{

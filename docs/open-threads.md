@@ -53,14 +53,19 @@ action, in gossms's position, its key added to `helpLines` in the same change
 (`TestHelpListsEveryMenuShortcut`):
 
 - **P8 Object Explorer** (the tree, Refresh/F5 and the icon style landed
-  with P8.1): the context menus' further items, the Group by Schema title
-  button and Alt+G (P8.3), the Object Explorer Details panel (then Ctrl+0 is
-  it) and the node drag into the editor (`App.drag`, `drawDragGhost`) (P8.4).
+  with P8.1, Group by Schema's View item, Alt+G and title button with
+  P8.3, the Filter pair with P8.4a, the node drag with P8.4b, the Object
+  Explorer Details panel and Ctrl+0 with P8.4c1): the context menus' further
+  items.
 - **P9 Query panel**: Ctrl+N/O/S, File > Open/Save/Save As/Export, the Query
   menu, Edit's editor items, Find/Replace (Ctrl+F, F3), Alt+Z, Alt+Shift+F,
   F5 execute; the Ctrl+Tab cycle's middle stop (results); the toolbar's
   buttons; `requestQuit`'s and `requestClosePanel`'s save and
   open-transaction prompts; `activeClipboardTarget`'s query-panel arms;
+  `dropExplorerNode`'s insert (gossms's `activeQueryPanel` arm: a drop on
+  the editor sets its cursor from the screen position and pastes
+  `explorerDragText`; on the panel outside the editor, "Drop into the query
+  editor to insert …");
   Options' indent pushed into open query editors; the status bar's
   "N servers connected" / "N tasks running" suffixes.
 - **Later**: Tools > Activity Monitor (P11), Background Tasks and the
@@ -112,11 +117,68 @@ The server-node Refresh re-probe and the selection's priming of
 - **Foreign Data Wrappers** lists the wrappers only; their foreign servers and
   user mappings (pgmo `ForeignServers`, `UserMappings`) have no node and no
   plan item. pgAdmin nests them under the wrapper.
-- **Settings** is a flat list of names (a pending restart marked); values,
-  sources and contexts are P8.5's grid.
-- **Context menus** are Refresh everywhere and Disconnect on the server: New
-  Query (P9), Properties (P8.5), New/Rename/Delete (P8.7), Filter (P8.4) and
-  Script As (P10) join in gossms's positions.
+- **Settings** is a flat list of names (a pending restart marked) in the
+  tree; Details lists values, units, sources and contexts (P8.4c1); editing
+  them is P8.5's grid.
+- **Context menus** are Refresh everywhere, Disconnect on the server and
+  the Filter pair on a filterable folder (P8.4a): New Query (P9), Properties
+  (P8.5), New/Rename/Delete (P8.7) and Script As (P10) join in gossms's
+  positions.
+
+## P8.3 Group by Schema: what waits for later phases
+
+- **Writes** (P8.7): `listingParent` (used by Details since P8.4c1) is
+  what a write's folder reload goes through (a group has no loader).
+  gossms's rename/Move-to-Schema follow (`followHint.reveal` opening the
+  group the object lands in) comes with the first rename.
+
+## P8.4 folder filter: what it does not offer
+
+- **A relation's folders** (Columns, Indexes, Triggers…) take no filter:
+  pgmo's part reads (`Table.Columns` and the rest) have no `ObjectFilter`,
+  and pgMS filters no rows itself (`docs/db-rules.md`). gossms filters a
+  table's Triggers client-side. A pgmo feature first, if wanted.
+- **No System or Extension Member row**: `ObjectFilter.System` and
+  `ExtensionMember` exist, but the System folders already split the first;
+  a True/False row (gossms's Is Memory Optimized kind) would carry the
+  second. Not in gossms, so not ported.
+- **No Creation Date**: PostgreSQL records none.
+- **Session only**, as gossms: nothing is saved to the config.
+
+## P8.4b node drag: what waits for P9
+
+- **The drop inserts nothing yet**: every drop outside Object Explorer says
+  "Drop target must be a query window to insert …" (P7.4 frame list, P9).
+- **A routine drops its name alone** (`app."Total"`), not its signature:
+  what follows in a query is the caller's to write, as in gossms. A
+  `DROP FUNCTION` needs the arguments when the name is overloaded.
+
+## P8.4c Details pane: what it leaves out
+
+- **Sizes only where P8.4c2 put them**: the Databases and Tables folders'
+  columns and a database's record. Materialized views, indexes, a table's
+  own record and a schema have none yet (pgmo has `Table.Size`,
+  `MaterializedView.Size`; no per-index or per-schema read).
+- **A partitioned table's size is its own, 0 B**: its rows are in its
+  partitions, which the Tables folder does not list (pgmo
+  `OPEN-THREADS.md` § databases: summing the tree is a pgmo feature first).
+- **A database's record reads its size on every fetch**: `SpaceByKind`
+  stats every file of the database, as `pg_database_size` does; on a
+  database of very many relations the record waits on it. The Databases
+  folder fans one `Database.Size` per row (8 at a time), not one read for
+  all.
+- **ROWS counts estimates** (`n_live_tup`/`n_dead_tup`), up to a second
+  late, TOAST chunks left out; a database never analyzed may show none.
+- **Delete** from the pane (gossms's Delete key on a row) is P8.7 with the
+  tree's.
+- **No Query Store** row or pane: PostgreSQL has none; `pg_stat_statements`
+  is P11.
+- **Multi-line values are flattened** to one line (a comment, a view's or
+  function's definition): the full text is Properties' (P8.5) and Script
+  As's (P10).
+- **A relation's part folders re-read the whole part list** for a record
+  (pgmo's part reads take no `ObjectFilter`, § P8.4 folder filter): one
+  table's columns, cheap, but not narrowed.
 
 ## gokit: two copies until gossms switches
 

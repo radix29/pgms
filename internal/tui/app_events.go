@@ -156,6 +156,15 @@ func (a *App) handleGlobalKey(ev *tcell.EventKey) (handled, quit bool) {
 			return true, false
 		}
 	case tcell.KeyRune:
+		// Alt+G is View > Group by Schema, whatever has focus — SSMS has no
+		// key for it; G for Group. Alt+Shift+G arrives as 'G' and counts
+		// too; Ctrl+Alt+G (AltGr on many layouts) does not.
+		if ev.Modifiers()&^tcell.ModShift == tcell.ModAlt {
+			if r := core.EvRune(ev); r == 'g' || r == 'G' {
+				a.toggleGroupBySchema()
+				return true, false
+			}
+		}
 		// Ctrl+0..9 jumps to panel N from the left, only while a panel has
 		// focus.
 		if a.focus == focusOnPanels && ev.Modifiers()&tcell.ModCtrl != 0 {
@@ -223,6 +232,15 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		return
 	}
 
+	// Object Explorer -> editor drag-and-drop: once armed, the drag takes every
+	// event ahead of the menu row, status row and splitter, or a drag crossing
+	// them pops a menu or Status History. Every Button1 event is swallowed so the
+	// drag stays on its node; any other button disarms it. The drop happens on
+	// release, in routeRelease.
+	if a.drag.Route(ev) {
+		return
+	}
+
 	// From the arming press to its release, events belong to the region that
 	// claimed it, wherever the pointer goes. A mid-gesture wheel tick is swallowed
 	// rather than routed to whatever the pointer is over.
@@ -265,6 +283,15 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			a.focusExplorer()
 		}
 		a.explorer.HandleMouse(ev)
+		// Armed from what the press hit (NodeAt), only on a fresh press. Selected()
+		// may be a node never touched (a press on the scrollbar, border or blank
+		// space leaves the selection), and arming from it drags the wrong object
+		// and kills the scrollbar drag.
+		if freshPress {
+			if n := a.explorer.NodeAt(mx, my); n != nil && isDraggableNode(n.data.Type) {
+				a.drag.Arm(n, mx, my)
+			}
+		}
 		return
 	}
 	a.gestureOwner.Arm(ev, ownerPanels)
@@ -311,6 +338,14 @@ func (a *App) routeRelease(ev *tcell.EventMouse) {
 		modalEv = core.ReleaseNowhere(ev)
 	}
 	a.modals.HandleMouse(modalEv)
+
+	// Complete a pending Object Explorer drop only if the drag started (moved
+	// past the threshold) and nothing modal opened mid-drag. Release disarms it
+	// either way; armed, it swallows all later mouse events.
+	if n, started := a.drag.Release(); started && a.modals.Top() == nil {
+		mx, my := ev.Position()
+		a.dropExplorerNode(n, mx, my)
+	}
 
 	// Under a dialog or context menu the layer beneath only resets its latches.
 	// Pointer motion arrives as ButtonNone too, so the real position would light

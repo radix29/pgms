@@ -8,6 +8,7 @@ import (
 // the server node's folders, the databases, roles, tablespaces and settings.
 // Everything here is read through the connection's own database, since
 // pg_database, pg_authid, pg_tablespace and pg_settings are shared catalogs.
+// Each listing folder reads with its folder filter (explorer_filter.go).
 
 // loadServerChildren is the server node's fixed folders.
 func loadServerChildren(l loaderCtx, _ *explorerNode) ([]*explorerNode, error) {
@@ -20,15 +21,17 @@ func loadServerChildren(l loaderCtx, _ *explorerNode) ([]*explorerNode, error) {
 // role's privileges, as pg_database is; a database nobody may connect to is
 // dimmed, and its expand says why rather than dialling.
 func databasesLoader(templates bool) childLoader {
-	return func(l loaderCtx, _ *explorerNode) ([]*explorerNode, error) {
+	return func(l loaderCtx, node *explorerNode) ([]*explorerNode, error) {
+		f := node.data.Filter.objectFilter(pgmo.ObjectFilter{})
 		dbs, err := listChildren(
-			func() ([]*pgmo.Database, error) { return l.sc.Server.Databases(l.ctx, pgmo.ObjectFilter{}) },
+			func() ([]*pgmo.Database, error) { return l.sc.Server.Databases(l.ctx, f) },
 			func(d *pgmo.Database) *explorerNode {
 				if d.IsTemplate != templates {
 					return nil
 				}
 				n := l.node(d.Name, NodeDatabase, "", d.Name, d.Name)
 				n.data.Disabled = !d.AllowConnections || d.IsInvalid()
+				n.detail = databaseDetail(d)
 				return n
 			})
 		if err != nil || templates {
@@ -49,10 +52,11 @@ func loadRolesChildren(l loaderCtx, _ *explorerNode) ([]*explorerNode, error) {
 // role; the login split is rolcanlogin, which ObjectFilter has no criterion
 // for.
 func rolesLoader(folder NodeType) childLoader {
-	return func(l loaderCtx, _ *explorerNode) ([]*explorerNode, error) {
+	return func(l loaderCtx, node *explorerNode) ([]*explorerNode, error) {
 		system := folder == NodeSystemRoles
+		f := node.data.Filter.objectFilter(pgmo.ObjectFilter{System: &system})
 		roles, err := listChildren(
-			func() ([]*pgmo.Role, error) { return l.sc.Server.Roles(l.ctx, pgmo.ObjectFilter{System: &system}) },
+			func() ([]*pgmo.Role, error) { return l.sc.Server.Roles(l.ctx, f) },
 			func(r *pgmo.Role) *explorerNode {
 				if folder == NodeLoginRoles && !r.CanLogin || folder == NodeGroupRoles && r.CanLogin {
 					return nil
@@ -61,7 +65,9 @@ func rolesLoader(folder NodeType) childLoader {
 				if r.CanLogin {
 					t = NodeLoginRole
 				}
-				return l.node(r.Name, t, "", r.Name, "")
+				n := l.node(r.Name, t, "", r.Name, "")
+				n.detail = roleDetail(r)
+				return n
 			})
 		if err != nil || folder != NodeGroupRoles {
 			return roles, err
@@ -70,23 +76,31 @@ func rolesLoader(folder NodeType) childLoader {
 	}
 }
 
-func loadTablespacesChildren(l loaderCtx, _ *explorerNode) ([]*explorerNode, error) {
+func loadTablespacesChildren(l loaderCtx, node *explorerNode) ([]*explorerNode, error) {
+	f := node.data.Filter.objectFilter(pgmo.ObjectFilter{})
 	return listChildren(
-		func() ([]*pgmo.Tablespace, error) { return l.sc.Server.Tablespaces(l.ctx, pgmo.ObjectFilter{}) },
-		func(ts *pgmo.Tablespace) *explorerNode { return l.node(ts.Name, NodeTablespace, "", ts.Name, "") })
+		func() ([]*pgmo.Tablespace, error) { return l.sc.Server.Tablespaces(l.ctx, f) },
+		func(ts *pgmo.Tablespace) *explorerNode {
+			n := l.node(ts.Name, NodeTablespace, "", ts.Name, "")
+			n.detail = tablespaceDetail(ts)
+			return n
+		})
 }
 
 // loadSettingsChildren lists the parameters the role may see, a changed one
 // waiting for a restart marked so: its value in pg_settings is still the old
 // one, and nothing else in the row would say.
-func loadSettingsChildren(l loaderCtx, _ *explorerNode) ([]*explorerNode, error) {
+func loadSettingsChildren(l loaderCtx, node *explorerNode) ([]*explorerNode, error) {
+	f := node.data.Filter.objectFilter(pgmo.ObjectFilter{})
 	return listChildren(
-		func() ([]*pgmo.Setting, error) { return l.sc.Server.Settings(l.ctx, pgmo.ObjectFilter{}) },
+		func() ([]*pgmo.Setting, error) { return l.sc.Server.Settings(l.ctx, f) },
 		func(s *pgmo.Setting) *explorerNode {
 			label := s.Name
 			if s.PendingRestart {
 				label += " (pending restart)"
 			}
-			return l.node(label, NodeSetting, "", s.Name, "")
+			n := l.node(label, NodeSetting, "", s.Name, "")
+			n.detail = settingDetail(s)
+			return n
 		})
 }

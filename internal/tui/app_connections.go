@@ -133,6 +133,8 @@ func (a *App) disconnect(sc *db.ServerConn) {
 	if i := slices.Index(a.connections, sc); i >= 0 {
 		a.connections = slices.Delete(a.connections, i, i+1)
 	}
+	// Before the tree drops the nodes: PurgeConn finds them by connection.
+	a.detailBrowser.PurgeConn(sc)
 	a.explorer.RemoveRootByConn(sc)
 	a.setStatus("Disconnected")
 }

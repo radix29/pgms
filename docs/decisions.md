@@ -418,3 +418,15 @@ An extension's members stay in the user folders, marked `[extension]`.
 Publications, Subscriptions, Replication and pg_cron wait for P14 (pgmo has
 no listing for them yet).
 
+
+## Object Explorer Details re-runs the tree's loaders (2026-12-03)
+
+goSSMS's Details runs its own query per family. pgMS has none: pgmo's
+listings already return every catalog field a Details row or record shows,
+so each tree loader attaches the row it builds (`nodeDetail`) and the pane
+re-runs that loader — a folder's own, an object's listing parent's narrowed
+by Name and Schema to that object (P8.4c1). One read path per family keeps
+the tree and the pane from disagreeing, and a record is as fresh as its
+fetch rather than the tree's last expand. What a listing does not read
+(sizes, tuple counts) comes from dedicated pgmo reads added with the columns
+that show it (P8.4c2), not by widening the listings.

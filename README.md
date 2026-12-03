@@ -15,7 +15,8 @@ installer, client libraries or separate drivers.
 - **Connect** to PostgreSQL 15 and later: saved connections with history and
   an encrypted password store, libpq service names, `~/.pgpass`, TLS modes
   (`sslmode`), connection strings and URIs.
-- **Object Explorer** with Group by Schema, filters, a Details pane and
+- **Object Explorer** with Group by Schema, filters, a Details pane (with
+  database and table sizes, and a database's space and row charts) and
   Properties dialogs for databases, roles, schemas, tables, views,
   materialized views, functions, procedures, sequences, types, extensions,
   tablespaces, foreign data wrappers, event triggers and server settings.

@@ -121,7 +121,9 @@ type (
 
 var loadColumnsChildren = partsLoader(columnsReader.Columns,
 	func(l loaderCtx, folder *explorerNode, c *pgmo.Column) *explorerNode {
-		return l.partNode(folder, columnLabel(c), NodeColumn, folder.data.Schema, c.Name)
+		n := l.partNode(folder, columnLabel(c), NodeColumn, folder.data.Schema, c.Name)
+		n.detail = columnDetail(c)
+		return n
 	})
 
 // columnLabel is a column node's label, gossms's: "name (type, null|not
@@ -143,7 +145,9 @@ var loadConstraintsChildren = partsLoader(constraintsReader.Constraints,
 		if c.Kind == pgmo.ConstraintNotNull {
 			return nil
 		}
-		return l.partNode(folder, constraintLabel(c), NodeConstraint, folder.data.Schema, c.Name)
+		n := l.partNode(folder, constraintLabel(c), NodeConstraint, folder.data.Schema, c.Name)
+		n.detail = constraintDetail(c)
+		return n
 	})
 
 // constraintKindNames are the constraint kinds as a label names them.
@@ -180,6 +184,7 @@ var loadIndexesChildren = partsLoader(indexesReader.Indexes,
 	func(l loaderCtx, folder *explorerNode, ix *pgmo.Index) *explorerNode {
 		n := l.partNode(folder, indexLabel(ix), NodeIndex, folder.data.Schema, ix.Name)
 		n.data.Disabled = !ix.Valid
+		n.detail = indexDetail(ix)
 		return n
 	})
 
@@ -203,6 +208,7 @@ var loadTriggersChildren = partsLoader(triggersReader.Triggers,
 		disabled := t.Enabled == pgmo.TriggerDisabled
 		n := l.partNode(folder, disabledLabel(t.Name, disabled), NodeTrigger, folder.data.Schema, t.Name)
 		n.data.Disabled = disabled
+		n.detail = triggerDetail(t)
 		return n
 	})
 
@@ -223,7 +229,9 @@ var loadPoliciesChildren = partsLoader((*pgmo.Table).Policies,
 		if !p.Permissive {
 			kind += ", Restrictive"
 		}
-		return l.partNode(folder, p.Name+" ("+kind+")", NodePolicy, folder.data.Schema, p.Name)
+		n := l.partNode(folder, p.Name+" ("+kind+")", NodePolicy, folder.data.Schema, p.Name)
+		n.detail = policyDetail(p)
+		return n
 	})
 
 // loadPartitionsChildren lists a partitioned table's partitions, labelled
@@ -239,6 +247,7 @@ var loadPartitionsChildren = partsLoader((*pgmo.Table).Children,
 		}
 		n := l.node(partitionLabel(c), t, c.Schema, c.Name, folder.data.DBName)
 		n.data.Partitioned = c.Kind == pgmo.RelationPartitionedTable
+		n.detail = partitionDetail(c)
 		return n
 	})
 
@@ -266,6 +275,7 @@ var loadRulesChildren = partsLoader(rulesReader.Rules,
 		disabled := r.Enabled == pgmo.TriggerDisabled
 		n := l.partNode(folder, disabledLabel(r.Name+" ("+kind+")", disabled), NodeRule, folder.data.Schema, r.Name)
 		n.data.Disabled = disabled
+		n.detail = ruleDetail(r)
 		return n
 	})
 
@@ -278,5 +288,7 @@ var loadStatisticsChildren = partsLoader(statsReader.StatisticsObjects,
 		if s.Schema != folder.data.Schema {
 			label = s.Schema + "." + s.Name
 		}
-		return l.partNode(folder, memberLabel(label, s.Extension), NodeStatistic, s.Schema, s.Name)
+		n := l.partNode(folder, memberLabel(label, s.Extension), NodeStatistic, s.Schema, s.Name)
+		n.detail = statisticDetail(s)
+		return n
 	})

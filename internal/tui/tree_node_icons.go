@@ -14,10 +14,14 @@ const variationSelector16 = rune(0xFE0F)
 // nodeIcon returns the icon glyph for a node, in the given icon style.
 // expanded only affects container ("folder") node types, which show a
 // different glyph open vs. closed. style == config.IconStyleNone always
-// returns 0 (no icon), which TreeView's Draw treats as "don't draw one".
+// returns 0 (no icon), which TreeView's Draw treats as "don't draw one". A
+// NodeSchemaGroup, a folder, is drawn with the schema glyph.
 func nodeIcon(d nodeData, style config.IconStyle, expanded bool) rune {
 	if style == config.IconStyleNone {
 		return 0
+	}
+	if d.Type == NodeSchemaGroup {
+		return objectIcon(NodeSchema, style)
 	}
 	if isContainerNode(d.Type) {
 		return folderIcon(style, expanded)

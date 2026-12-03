@@ -11,6 +11,7 @@ package tui
 import (
 	"fmt"
 	"log"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -38,9 +39,19 @@ type App struct {
 
 	explorer *ObjectExplorer
 
+	// detailBrowser is the always-present Object Explorer Details panel (see
+	// DetailBrowser.Closable), the first in panels. Its own field rather than
+	// found via panels: every selection change feeds it.
+	detailBrowser *DetailBrowser
+
 	// panels is the right-hand stack of tabs; the query panels in it are what
 	// EmergencySave keeps.
 	panels *layout.PanelManager
+
+	// drag is the Object Explorer node drag toward the query editor: armed by
+	// a Button1 press over a draggable node, started past the threshold,
+	// dropped on release (handleMouse, routeRelease, dropExplorerNode).
+	drag core.Drag[*explorerNode]
 
 	// buttonPress tracks whether Button1 is held, wherever the gesture
 	// started. The per-widget latches only catch a resend staying inside one
@@ -80,6 +91,19 @@ type App struct {
 	// connections is Object Explorer's connections, one root each, in the
 	// order they were made (app_connections.go).
 	connections []*db.ServerConn
+
+	// groupBySchema is View > Group by Schema (P8.3), off at startup and
+	// never saved: flat schema.name lists, goSSMS's default. Flipped by
+	// toggleGroupBySchema (View menu, Alt+G, the explorer's title button).
+	groupBySchema bool
+
+	// savedFilters remembers each filtered folder's nodeFilter by identity
+	// (filterKey), so a reconnect or a Refresh above it comes back filtered;
+	// session only. filterMu guards it: fetchChildren restores from it on the
+	// loading goroutine, applyNodeFilter writes from the UI goroutine.
+	savedFilters map[filterKey]*nodeFilter
+	filterMu     sync.Mutex
+
 	// saves is the background config saves (app_saves.go).
 	saves appSaves
 
@@ -266,6 +290,8 @@ func (a *App) buildUI() {
 	a.panels = layout.NewPanelManager()
 	a.panels.EmptyText = "(no panels open)"
 	a.panels.OnCloseTab = a.requestClosePanel
+	a.detailBrowser = a.newDetailBrowser()
+	a.panels.AddPanel(a.detailBrowser)
 
 	a.menuBar = controls.NewMenuBar()
 	a.menuBar.SetMenus(a.buildMenus())
@@ -352,6 +378,7 @@ func (a *App) draw() {
 	if !a.explorerHidden() {
 		a.explorer.DrawOverlay(s)
 	}
+	a.drawDragGhost(s, w)
 
 	// Modal dialogs, drawn bottom-to-top so a nested dialog paints over its
 	// parent. An open one has the keyboard, so an editor beneath it, still

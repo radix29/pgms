@@ -29,6 +29,9 @@ func TestEveryNodeTypeHasAKind(t *testing.T) {
 func TestEveryExpandableTypeHasALoader(t *testing.T) {
 	for nt := range nodeTypeCount {
 		_, ok := childLoaders[nt]
+		if nt == NodeSchemaGroup {
+			continue // children from regrouping its folder's (TestSchemaGroupNode)
+		}
 		if hasChildren(nt) && !ok {
 			t.Errorf("%s can have children but has no childLoaders entry", nodeTypeName(nt))
 		}

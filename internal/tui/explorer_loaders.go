@@ -129,6 +129,7 @@ func (a *App) fetchChildren(ctx context.Context, node *explorerNode) []*explorer
 		a.logStatus("fetchChildren [%s]: %v", nodeTypeName(node.data.Type), err)
 		return []*explorerNode{errExplorerNode(err)}
 	}
+	a.restoreFilters(sc, children)
 	return children
 }
 
@@ -153,15 +154,8 @@ func listChildren[T any](fetch func() ([]T, error), toNode func(T) *explorerNode
 // errExplorerNode builds an error note. It carries no id; the id is assigned
 // later by ObjectExplorer.SetChildren on the UI goroutine.
 //
-// A permission refusal is rendered as the server's own sentence ("permission
-// denied for database x") rather than the wrapped string pgmo returns
-// ("pgmo: database \"x\": … (SQLSTATE 42501)"). Only a refusal: any other
-// failure keeps its full text, because a truncated read reported as a
-// permissions problem sends the user after the wrong thing.
+// A permission refusal is rendered as the server's own sentence
+// (displayError).
 func errExplorerNode(err error) *explorerNode {
-	label := err.Error()
-	if pe, ok := pgmo.AsPgError(err); ok && pgmo.IsPermissionDenied(err) {
-		label = pe.Message
-	}
-	return &explorerNode{label: label, data: nodeData{Type: NodeError}}
+	return &explorerNode{label: displayError(err).Error(), data: nodeData{Type: NodeError}}
 }

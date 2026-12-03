@@ -42,6 +42,7 @@ func (a *App) showExplorer() {
 // takes no key or mouse event and gives the panels the whole width.
 func (a *App) hideExplorer() {
 	a.explorerSplit.SetCollapsed(layout.CollapseFirst)
+	a.drag.Cancel()
 	a.focusPanels()
 	a.layoutAll()
 }

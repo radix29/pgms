@@ -97,7 +97,7 @@ func TestDatabasesLoaderSplitsTemplates(t *testing.T) {
 		databaseRow("template0", true, false, -1),
 		databaseRow("template1", true, true, -1)))
 
-	user, err := databasesLoader(false)(l, nil)
+	user, err := databasesLoader(false)(l, l.folder(NodeDatabases, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestDatabasesLoaderSplitsTemplates(t *testing.T) {
 		}
 	}
 
-	templates, err := databasesLoader(true)(l, nil)
+	templates, err := databasesLoader(true)(l, l.folder(NodeDatabases, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,14 +200,14 @@ func TestRolesLoaderSplitsByLogin(t *testing.T) {
 	f, l := fakeLoader(t)
 	f.On("FROM pg_catalog.pg_roles r", rowsOf(roleTypes, roleRow("app", true), roleRow("readers", false)))
 
-	login, err := rolesLoader(NodeLoginRoles)(l, nil)
+	login, err := rolesLoader(NodeLoginRoles)(l, l.folder(NodeLoginRoles, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(login) != 1 || login[0].label != "app" || login[0].data.Type != NodeLoginRole {
 		t.Errorf("Login Roles = %v, want [app] as a login role", labels(login))
 	}
-	group, err := rolesLoader(NodeGroupRoles)(l, nil)
+	group, err := rolesLoader(NodeGroupRoles)(l, l.folder(NodeGroupRoles, ""))
 	if err != nil {
 		t.Fatal(err)
 	}

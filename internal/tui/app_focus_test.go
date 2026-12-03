@@ -15,9 +15,11 @@ type activePanel struct {
 
 func (p *activePanel) SetActive(v bool) { p.active = v }
 
+// addActivePanel adds a panel after the ones open (Object Explorer Details
+// is always the first) and makes it the active one.
 func addActivePanel(a *App, title string) *activePanel {
 	p := &activePanel{fakeQueryPanel: fakeQueryPanel{title: title}}
-	a.panels.AddPanel(p)
+	a.panels.SetActiveIndex(a.panels.AddPanel(p))
 	return p
 }
 
@@ -81,67 +83,77 @@ func TestHiddenExplorerStaysHiddenUntilAskedFor(t *testing.T) {
 }
 
 // Next/Prev Panel while Explorer has focus must not show the new panel as
-// focused; while a panel has focus, the new one is.
+// focused; while a panel has focus, the new one is. Panel 0 is Object
+// Explorer Details.
 func TestNextPrevPanelSyncActiveFocus(t *testing.T) {
 	a := newFrameApp(100, 30)
 	p1, p2 := addActivePanel(a, "Query 1"), addActivePanel(a, "Query 2")
+	a.jumpToPanel(1)
 
 	a.focusExplorer()
 	a.nextPanel()
-	if a.panels.ActiveIndex() != 1 || p2.active || a.focus != focusOnExplorer {
+	if a.panels.ActiveIndex() != 2 || p2.active || a.focus != focusOnExplorer {
 		t.Fatalf("nextPanel from Explorer: index %d, p2.active %v, focus %v",
 			a.panels.ActiveIndex(), p2.active, a.focus)
 	}
 	a.prevPanel()
-	if a.panels.ActiveIndex() != 0 || p1.active {
+	if a.panels.ActiveIndex() != 1 || p1.active {
 		t.Fatalf("prevPanel from Explorer: index %d, p1.active %v", a.panels.ActiveIndex(), p1.active)
 	}
 
 	a.focusPanels()
 	a.handleKey(key(tcell.KeyRight, tcell.ModCtrl|tcell.ModShift))
-	if a.panels.ActiveIndex() != 1 || !p2.active {
+	if a.panels.ActiveIndex() != 2 || !p2.active {
 		t.Fatalf("Ctrl+Shift+Right from the panels: index %d, p2.active %v", a.panels.ActiveIndex(), p2.active)
 	}
 }
 
 // Ctrl+0..9 jumps to that index from the left, only while a panel has focus;
-// out of range is a no-op.
+// out of range is a no-op. Ctrl+0 is Object Explorer Details.
 func TestJumpToPanelByDigit(t *testing.T) {
 	a := newFrameApp(100, 30)
 	addActivePanel(a, "Query 1")
 	p2 := addActivePanel(a, "Query 2")
+	a.jumpToPanel(0)
 
 	a.focusExplorer()
-	a.handleKey(tuikittest.Rune('1', tcell.ModCtrl))
+	a.handleKey(tuikittest.Rune('2', tcell.ModCtrl))
 	if a.panels.ActiveIndex() != 0 {
-		t.Fatal("Ctrl+1 switched panels while Explorer had focus")
+		t.Fatal("Ctrl+2 switched panels while Explorer had focus")
 	}
 	a.focusPanels()
-	a.handleKey(tuikittest.Rune('1', tcell.ModCtrl))
-	if a.panels.ActiveIndex() != 1 || !p2.active {
-		t.Fatalf("Ctrl+1: index %d, p2.active %v", a.panels.ActiveIndex(), p2.active)
+	a.handleKey(tuikittest.Rune('2', tcell.ModCtrl))
+	if a.panels.ActiveIndex() != 2 || !p2.active {
+		t.Fatalf("Ctrl+2: index %d, p2.active %v", a.panels.ActiveIndex(), p2.active)
 	}
 	a.handleKey(tuikittest.Rune('9', tcell.ModCtrl))
-	if a.panels.ActiveIndex() != 1 {
-		t.Fatalf("Ctrl+9 with two panels moved to %d", a.panels.ActiveIndex())
+	if a.panels.ActiveIndex() != 2 {
+		t.Fatalf("Ctrl+9 with three panels moved to %d", a.panels.ActiveIndex())
+	}
+	a.handleKey(tuikittest.Rune('0', tcell.ModCtrl))
+	if a.panels.ActivePanel() != a.detailBrowser || !a.detailBrowser.active {
+		t.Fatalf("Ctrl+0: active %v, want Object Explorer Details shown focused", a.panels.ActivePanel())
 	}
 }
 
-// Ctrl+W closes the active panel; one that reports itself not Closable stays.
+// Ctrl+W closes the active panel; one that reports itself not Closable
+// stays, Object Explorer Details among them.
 func TestCtrlWClosesTheActivePanel(t *testing.T) {
 	a := newFrameApp(100, 30)
 	addActivePanel(a, "Query 1")
 	a.panels.AddPanel(&pinnedPanel{fakeQueryPanel{title: "Pinned"}})
 	a.focusPanels()
 
+	for _, i := range []int{2, 0} {
+		a.jumpToPanel(i)
+		a.handleKey(key(tcell.KeyCtrlW))
+		if a.panels.Count() != 3 {
+			t.Fatalf("Ctrl+W closed panel %d, not closable: %d left", i, a.panels.Count())
+		}
+	}
 	a.jumpToPanel(1)
 	a.handleKey(key(tcell.KeyCtrlW))
-	if a.panels.Count() != 2 {
-		t.Fatalf("Ctrl+W closed the pinned panel: %d left", a.panels.Count())
-	}
-	a.jumpToPanel(0)
-	a.handleKey(key(tcell.KeyCtrlW))
-	if a.panels.Count() != 1 || a.panels.PanelAt(0).Title() != "Pinned" {
+	if a.panels.Count() != 2 || a.panels.PanelAt(1).Title() != "Pinned" {
 		t.Fatalf("Ctrl+W on Query 1: %d left", a.panels.Count())
 	}
 }
