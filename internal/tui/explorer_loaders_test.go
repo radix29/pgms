@@ -77,12 +77,16 @@ func TestDisabledDatabaseSaysWhy(t *testing.T) {
 var databaseTypes = []uint32{pgtype.OIDOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID,
 	pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID,
 	pgtype.BoolOID, pgtype.BoolOID, pgtype.Int4OID, pgtype.TextOID,
-	pgtype.TextArrayOID, pgtype.TextOID}
+	pgtype.TextArrayOID, pgtype.BoolOID,
+	pgtype.TextArrayOID, pgtype.TextArrayOID, pgtype.TextArrayOID, pgtype.BoolArrayOID,
+	pgtype.TextOID}
 
-// databaseRow is pg_database's row for name in pgmo's SELECT order.
+// databaseRow is pg_database's row for name in pgmo's SELECT order, its ACL
+// never set (PUBLIC's CONNECT).
 func databaseRow(name string, template, allowConn bool, connLimit int) []any {
 	return []any{uint32(16390), name, "postgres", "UTF8", "c", "C.UTF-8", "C.UTF-8", "", "", "",
-		template, allowConn, connLimit, "pg_default", nil, ""}
+		template, allowConn, connLimit, "pg_default", nil, true,
+		[]string{""}, []string{"postgres"}, []string{"CONNECT"}, []bool{false}, ""}
 }
 
 // The Databases folder lists the user databases after a Template Databases

@@ -224,6 +224,51 @@ func (oe *ObjectExplorer) Reload(n *explorerNode) {
 	oe.app.detailBrowser.Invalidate(oe.app, n)
 }
 
+// ReloadFolders reloads every node of sc's tree that match accepts, without
+// looking below one: the refresh after a write that changes how the tree
+// lists an object (gossms ffa8e8b6afc7, object_explorer.go). The match names
+// the folder by what it is (folderOf) rather than holding a node: a Refresh
+// above it while the write ran retires that node, and Reload of a retired
+// node does nothing. The folder, not the object's node, since the folder's
+// loader decides where and how the object is listed (a role that gained LOGIN
+// moves to Login Roles). A folder never loaded is not in the tree and needs
+// nothing: its next expand fetches the current list.
+func (oe *ObjectExplorer) ReloadFolders(sc *db.ServerConn, match func(nodeData) bool) {
+	for _, r := range oe.tree.Roots() {
+		if r.data.conn != sc {
+			continue
+		}
+		if match(r.data) {
+			oe.Reload(r)
+			return
+		}
+		var hits []*explorerNode
+		var walk func(*explorerNode)
+		walk = func(n *explorerNode) {
+			for _, c := range n.Children {
+				if match(c.data) {
+					hits = append(hits, c)
+					continue
+				}
+				walk(c)
+			}
+		}
+		walk(r)
+		for _, n := range hits {
+			oe.Reload(n)
+		}
+		return
+	}
+}
+
+// folderOf matches, for ReloadFolders, the folders of the given types that
+// belong to database dbName ("" for the cluster-wide ones).
+func folderOf(dbName string, types ...NodeType) func(nodeData) bool {
+	return func(d nodeData) bool {
+		return slices.Contains(types, d.Type) && d.DBName == dbName
+	}
+}
+
 // SetChildren installs the loaded children for a node, from the
 // background-load callback on the UI goroutine, and rebuilds. IDs are
 // allocated there (controls.TreeModel.SetChildren), not during the fetch,

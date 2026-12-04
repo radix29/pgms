@@ -120,10 +120,11 @@ The server-node Refresh re-probe and the selection's priming of
 - **Settings** is a flat list of names (a pending restart marked) in the
   tree; Details lists values, units, sources and contexts (P8.4c1); editing
   them is P8.5's grid.
-- **Context menus** are Refresh everywhere, Disconnect on the server and
-  the Filter pair on a filterable folder (P8.4a): New Query (P9), Properties
-  (P8.5), New/Rename/Delete (P8.7) and Script As (P10) join in gossms's
-  positions.
+- **Context menus** are Refresh everywhere, Disconnect on the server, the
+  Filter pair on a filterable folder (P8.4a) and Properties... on schemas,
+  sequences (P8.5a), databases, roles, tablespaces and extensions (P8.5b;
+  the other families with P8.5c–d): New Query (P9),
+  New/Rename/Delete (P8.7) and Script As (P10) join in gossms's positions.
 
 ## P8.3 Group by Schema: what waits for later phases
 
@@ -179,6 +180,68 @@ The server-node Refresh re-probe and the selection's priming of
 - **A relation's part folders re-read the whole part list** for a record
   (pgmo's part reads take no `ObjectFilter`, § P8.4 folder filter): one
   table's columns, cheap, but not narrowed.
+
+## P8.5a Properties framework: what it leaves out
+
+- **No page is gated** (P8.6): every page is editable and the server
+  refuses what the role may not do, with its own sentence on the message
+  line. gossms's `requires`/read-only banner, `pageReadOnlyReason` and
+  permission advice come with the gate.
+- **Script Changes has no query window to open** (P9): the script is copied
+  to the clipboard and shown read-only (`ScriptDialog`). P9 opens it in a
+  query window on the dialog's connection and database, as gossms's
+  `openQueryWithText`.
+- **No "blocked by session N" on the spinner**: gossms's `watchBlocking`
+  finds its own blocked requests by client process id; PostgreSQL has none
+  in `pg_stat_activity`, and pgMS cannot yet tell its own backends from
+  another pgMS's (a pgmo read of the pool's backend PIDs would). A write
+  waiting on a lock spins until Cancel.
+- **Not ported until a sheet needs it**: the renaming General page
+  (`propPage.renames`, `commitRename`, the header following a rename — no
+  sheet renames, P8.5b's included: Rename is the tree's, P8.7), planned
+  dialogs, page actions, apply notes. `showReloading` came with P8.5b.
+- **Properties is on the tree's context menu only**: not on a Details row's
+  menu, not on a key (gossms has neither key).
+- **REVOKE takes away only the connected role's grants** (a superuser's:
+  the owner's); a grant another grantor made stays and shows again after
+  Apply. The Grantor column names who made each; revoking "as" another
+  grantor needs `SET ROLE`, which pgMS does not offer.
+- **The grantee list is every role**, PUBLIC first: on a cluster of
+  thousands of roles the filter is the way in.
+- **The Comment editor expands tabs** (tuikit's editor normalises them), so
+  saving an edited comment that held a tab writes spaces.
+- **Rename and Move to Schema stay the tree's** (P8.7), as gossms's Schema
+  and Sequence Properties.
+
+## P8.5b Database, Role, Tablespace, Extension Properties: what they leave out
+
+- **No sheet renames** (P8.7's tree Rename): a database's rename also needs
+  no session in it, which pgMS's own pool holds.
+- **A database's default tablespace is shown, not changed**: `ALTER
+  DATABASE … SET TABLESPACE` needs no session in the database, and pgMS
+  holds one (its pool, the Details charts). P8.7's database actions
+  (offline-style "close pgMS's sessions first") are where it belongs.
+- **Database Parameters lists the database-wide defaults only**: the
+  role-in-database ones (`ALTER ROLE … IN DATABASE`) are on each role's
+  Parameters page; pgmo's `Database` does not read them.
+- **Membership grants and revokes as the connected role** (`GRANTED BY`
+  not offered): a membership another grantor also gave stays after a
+  revoke, and the row shows it again — as Privileges' REVOKE (§ P8.5a). From
+  16 a superuser's grant is recorded as the bootstrap superuser's, and so is
+  its revoke.
+- **Membership pages list every role**, held first: no filter row yet (the
+  Privileges page's filter is the pattern if a cluster's roles make it
+  long). Members leaves out predefined roles not already members; neither
+  offers `pg_database_owner`.
+- **A role's password state is not shown**: `rolpassword` is superuser-only
+  (`pg_authid`), so the page cannot say whether one is set; Remove the
+  password clears it either way.
+- **Extension owner is static**: PostgreSQL has no `ALTER EXTENSION …
+  OWNER`. The Version picker lists `pg_extension_update_paths` targets
+  (pgmo `Extension.UpdateTargets`), downgrades included where scripts give
+  one.
+- **Tablespace Options knows the four parameters of 15–18**; one a later
+  release adds is shown read-only until added to `tablespaceOptions`.
 
 ## gokit: two copies until gossms switches
 

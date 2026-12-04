@@ -430,3 +430,36 @@ the tree and the pane from disagreeing, and a record is as fresh as its
 fetch rather than the tree's last expand. What a listing does not read
 (sizes, tuple counts) comes from dedicated pgmo reads added with the columns
 that show it (P8.4c2), not by widening the listings.
+
+
+## Properties: privileges as grantee × privilege, Script Changes to the clipboard (2026-12-04)
+
+gossms's Permissions page cycles Grant / Grant With Grant / Deny per
+principal and permission. PostgreSQL has no DENY, and its ACL holds one item
+per grantee *and grantor*: pgMS's Privileges page (P8.5a) shows one cell per
+grantee and privilege — held if any grantor gave it, with the grant option if
+any gave that — and its Grantor column names them. Each grantee's changes
+become at most four statements (GRANT, GRANT … WITH GRANT OPTION, REVOKE
+GRANT OPTION FOR, REVOKE), never CASCADE: a revoke the server refuses
+(2BP01) says so rather than cascading by default (`db-rules.md`). The
+privileges a kind offers are pgmo's (`SecurableKind.Privileges`), so the
+page and the GRANT it sends cannot disagree.
+
+Script Changes runs the apply closures under `pgmo.WithScript`, as gossms.
+Until P9 brings a query window, the script goes to the clipboard and a
+read-only dialog titled with the database it runs in (PostgreSQL has no USE).
+Which pages reached the server before a failure comes from pgmo's
+`WithStatementObserver`, added for this (after gosmo's; inside
+`InTransaction` it reports only after COMMIT).
+
+## Properties: one Role sheet, no renaming page, folders reload after a write (2026-12-04)
+
+gossms has Login, Server Role, User and Database Role Properties. PostgreSQL
+has one kind of principal, so pgMS has one Role Properties for Login Roles
+and Group Roles alike (P8.5b), its memberships on two toggle-grid pages
+(Member Of, Members) rather than gossms's per-kind pages. No sheet edits the
+object's name: Rename stays the tree's (P8.7) for every family, so gossms's
+renaming General page (`propPage.renames`) is not ported. A write that moves
+or restyles the object in the tree — LOGIN, IS_TEMPLATE, ALLOW_CONNECTIONS —
+reloads its folders after Apply (`showReloading`, gossms's), never after
+Script Changes.

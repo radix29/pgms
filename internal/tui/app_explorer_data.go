@@ -111,9 +111,9 @@ func (a *App) showContextMenu(node *explorerNode, x, y int) {
 }
 
 // contextMenuItemsForNode is a node's context menu. P8.1 brings Refresh on
-// every node and Disconnect on the server's, P8.4 the folder filter; New
-// Query (P9), Properties (P8.5), New/Rename/Delete (P8.7) and Script As
-// (P10) join them in gossms's positions. Shared groups are spliced above
+// every node and Disconnect on the server's, P8.4 the folder filter, P8.5
+// Properties (last, after Refresh); New Query (P9), New/Rename/Delete (P8.7)
+// and Script As (P10) join them in gossms's positions. Shared groups are spliced above
 // Refresh (insertBeforeRefresh), as SSMS does; which types get one is
 // decided by its own predicate (filterProps), not here.
 func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
@@ -127,7 +127,37 @@ func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
 			refresh,
 		}
 	}
-	return insertBeforeRefresh(items, a.filterMenuItems(node))
+	items = insertBeforeRefresh(items, a.filterMenuItems(node))
+	if show := a.propertiesAction(node); show != nil {
+		// Last, after Refresh, as gossms's propertiesOnlyMenu and SSMS put it.
+		items = append(items, controls.MenuItem{Label: propertiesMenuLabel, Action: show})
+	}
+	return items
+}
+
+// propertiesMenuLabel is every node's Properties item.
+const propertiesMenuLabel = "Properties..."
+
+// propertiesAction opens node's Properties, or is nil for a node with none
+// yet. P8.5a: schemas and sequences; P8.5b: databases, roles, tablespaces and
+// extensions; P8.5c–d add the rest.
+func (a *App) propertiesAction(node *explorerNode) func() {
+	sc, d := resolveConn(node), node.data
+	switch d.Type {
+	case NodeDatabase:
+		return func() { a.showDatabasePropertiesFor(sc, d.Name) }
+	case NodeLoginRole, NodeGroupRole:
+		return func() { a.showRolePropertiesFor(sc, d.Name) }
+	case NodeTablespace:
+		return func() { a.showTablespacePropertiesFor(sc, d.Name) }
+	case NodeExtension:
+		return func() { a.showExtensionPropertiesFor(sc, d.DBName, d.Name) }
+	case NodeSchema:
+		return func() { a.showSchemaPropertiesFor(sc, d.DBName, d.Name) }
+	case NodeSequence:
+		return func() { a.showSequencePropertiesFor(sc, d.DBName, d.Schema, d.Name) }
+	}
+	return nil
 }
 
 // filterMenuItems is a filterable folder's Filter pair, or nil.

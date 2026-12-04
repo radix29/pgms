@@ -1,0 +1,304 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/radix29/pgmo"
+	"github.com/radix29/pgmo/pgmotest"
+	dbconn "github.com/radix29/pgms/internal/db"
+	"github.com/radix29/tuikit/propsheet"
+)
+
+// testPage is a one-row page whose apply runs write with the row's text. loads
+// counts its loads, so a test can tell a page that reloaded from one that kept
+// its edits; row is the row of its latest load.
+type testPage struct {
+	title string
+	loads atomic.Int32
+	row   *propsheet.TextRow
+	write func(ctx context.Context, text string) error
+}
+
+func (p *testPage) page() propPage {
+	return propPage{title: p.title, load: func(context.Context) (*propsheet.Form, propApply, error) {
+		p.loads.Add(1)
+		row := propsheet.Text("Value", "loaded", 20)
+		p.row = row
+		return propsheet.NewForm(row), func(ctx context.Context) error {
+			if !row.Dirty() {
+				return nil
+			}
+			return p.write(ctx, row.Value())
+		}, nil
+	}}
+}
+
+// commentOn writes text as schema s's comment through pgmo, so the statement
+// observer sees it as any page's write.
+func commentOn(sc *dbconn.ServerConn, s string) func(ctx context.Context, text string) error {
+	return func(ctx context.Context, text string) error {
+		return sc.Server.DatabaseRef(pgmotest.DefaultDatabase).SchemaRef(s).SetComment(ctx, text)
+	}
+}
+
+// openPages shows pages on a fake connection, loads every one and edits each
+// row, returning the dialog with every page dirty.
+func openPages(t *testing.T, pages ...*testPage) (*App, *PropDialog, *pgmotest.Fake) {
+	t.Helper()
+	a := newTestApp()
+	f := pgmotest.New(t)
+	sc := &dbconn.ServerConn{Server: f.Server()}
+	for _, p := range pages {
+		if p.write == nil {
+			p.write = commentOn(sc, p.title)
+		}
+	}
+	d := a.propDialog()
+	if !d.show(sc, pgmotest.DefaultDatabase, "Test Properties", "left", "right", func() []propPage {
+		out := make([]propPage, len(pages))
+		for i, p := range pages {
+			out[i] = p.page()
+		}
+		return out
+	}) {
+		t.Fatal("show refused an open connection")
+	}
+	for i, p := range pages {
+		d.SelectPage(i)
+		drainUntil(t, a, func() bool { return d.PageState(i) == propsheet.PageReady }, p.title+" to load")
+		p.row.Edit("edited " + p.title)
+	}
+	return a, d, f
+}
+
+func comments(f *pgmotest.Fake) []string {
+	var out []string
+	for _, q := range f.Queries() {
+		if strings.HasPrefix(q.Text, "COMMENT ON") {
+			out = append(out, q.Text)
+		}
+	}
+	return out
+}
+
+// Apply runs every dirty page in order, then reloads them all.
+func TestPropDialogApplyWritesEveryDirtyPage(t *testing.T) {
+	g, p := &testPage{title: "a"}, &testPage{title: "b"}
+	a, d, f := openPages(t, g, p)
+	d.runApply(false)
+	drainUntil(t, a, func() bool { return !d.Applying() && a.statusText == "Properties saved" }, "the apply to finish")
+	if got := comments(f); len(got) != 2 || !strings.Contains(got[0], "SCHEMA a") || !strings.Contains(got[1], "SCHEMA b") {
+		t.Fatalf("sent %q, want a's comment then b's", got)
+	}
+	drainUntil(t, a, func() bool { return d.PageState(d.CurrentPage()) == propsheet.PageReady && !d.Dirty() }, "the reload")
+	if d.Message() != "" {
+		t.Errorf("message %q after a clean apply", d.Message())
+	}
+}
+
+// A failed Apply reloads the pages whose statements reached the server — one
+// that completed, and the failing one if it wrote before failing — and leaves
+// the others with their edits and the server's error on the message line.
+func TestPropDialogFailedApplyReloadsOnlyWhatLanded(t *testing.T) {
+	boom := errors.New("boom")
+	for _, tc := range []struct {
+		name            string
+		failWrites      bool // the failing page writes a statement first
+		wantFailedDirty bool
+	}{
+		{"failing page wrote nothing", false, true},
+		{"failing page wrote first", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			landed, failing, untouched := &testPage{title: "a"}, &testPage{title: "b"}, &testPage{title: "c"}
+			a, d, _ := openPages(t, landed, failing, untouched)
+			ok := landed.write
+			failing.write = func(ctx context.Context, text string) error {
+				if tc.failWrites {
+					if err := ok(ctx, text); err != nil {
+						return err
+					}
+				}
+				return boom
+			}
+			loads := [3]int32{landed.loads.Load(), failing.loads.Load(), untouched.loads.Load()}
+			d.runApply(false)
+			drainUntil(t, a, func() bool { return !d.Applying() && d.Message() != "" }, "the apply to fail")
+			if d.Message() != "boom" {
+				t.Errorf("message %q, want the error", d.Message())
+			}
+			if st := d.PageState(0); st == propsheet.PageReady && d.PageForm(0).Dirty() {
+				t.Error("the page that landed kept its edits: the next Apply re-sends them")
+			}
+			if got := d.PageForm(1) != nil && d.PageForm(1).Dirty(); got != tc.wantFailedDirty {
+				t.Errorf("failing page dirty = %v, want %v", got, tc.wantFailedDirty)
+			}
+			if !d.PageForm(2).Dirty() || untouched.loads.Load() != loads[2] {
+				t.Error("a page after the failure lost its edits")
+			}
+		})
+	}
+}
+
+// Script Changes runs the same applies under WithScript: the statements land in
+// the script dialog and on the clipboard, nothing is sent, and every edit stays.
+func TestPropDialogScriptChangesSendsNothing(t *testing.T) {
+	a, d, f := openPages(t, &testPage{title: "a"})
+	d.runScript()
+	sd, built := builtDialog[*ScriptDialog](a)
+	drainUntil(t, a, func() bool { sd, built = builtDialog[*ScriptDialog](a); return built && sd.Visible() }, "the script dialog")
+	if got := strings.Join(sd.Rows(), "\n"); !strings.Contains(got, "COMMENT ON SCHEMA a IS 'edited a';") {
+		t.Errorf("script %q", got)
+	}
+	if got := comments(f); len(got) != 0 {
+		t.Errorf("Script Changes sent %q", got)
+	}
+	if !d.Dirty() {
+		t.Error("Script Changes dropped the edits")
+	}
+	if !strings.Contains(sd.Title(), "database "+pgmotest.DefaultDatabase) {
+		t.Errorf("title %q does not name the database the script runs in", sd.Title())
+	}
+}
+
+// Nothing dirty: no statement, and Script Changes says so.
+func TestPropDialogScriptChangesWithNothingToScript(t *testing.T) {
+	a, d, _ := openPages(t, &testPage{title: "a"})
+	d.PageForm(0).Revert()
+	d.runScript()
+	if d.Message() != "No changes to script." {
+		t.Errorf("message %q", d.Message())
+	}
+	if _, built := builtDialog[*ScriptDialog](a); built {
+		t.Error("an empty script opened the script dialog")
+	}
+}
+
+// A closed connection is refused before any page loads.
+func TestPropDialogRefusesAClosedConnection(t *testing.T) {
+	a := newTestApp()
+	if a.propDialog().show(nil, "", "T", "", "", func() []propPage { t.Fatal("pages built"); return nil }) {
+		t.Error("show accepted no connection")
+	}
+	if a.statusText != notConnectedMessage {
+		t.Errorf("status %q", a.statusText)
+	}
+}
+
+// committed: a scripted run commits nothing; a real one every step before the
+// stop, and the stopping step only if it wrote.
+func TestApplyProgressCommitted(t *testing.T) {
+	p := applyProgress{stopped: 2, wrote: true}
+	for i, want := range []bool{true, true, true, false} {
+		if p.committed(i) != want {
+			t.Errorf("committed(%d) = %v", i, !want)
+		}
+	}
+	p.wrote = false
+	if p.committed(2) {
+		t.Error("a failing step that wrote nothing counted as committed")
+	}
+	if (applyProgress{stopped: 3, scripted: true}).committed(0) {
+		t.Error("a scripted step counted as committed")
+	}
+}
+
+// runApplySteps learns from pgmo's statement observer which step wrote.
+func TestRunApplyStepsSeesWhatWrote(t *testing.T) {
+	f := pgmotest.New(t)
+	sc := &dbconn.ServerConn{Server: f.Server()}
+	write := commentOn(sc, "x")
+	boom := errors.New("boom")
+	p, err := runApplySteps(t.Context(), []propApply{
+		func(ctx context.Context) error { return write(ctx, "1") },
+		nil,
+		func(ctx context.Context) error { _ = write(ctx, "2"); return boom },
+	})
+	if !errors.Is(err, boom) || p.completed != 1 || p.stopped != 2 || !p.wrote {
+		t.Errorf("progress %+v, err %v", p, err)
+	}
+	ctx, _ := pgmo.WithScript(t.Context())
+	if p, _ := runApplySteps(ctx, []propApply{func(ctx context.Context) error { return write(ctx, "3") }}); !p.scripted || p.committed(0) {
+		t.Errorf("scripted progress %+v", p)
+	}
+}
+
+func TestPropCancelledMessage(t *testing.T) {
+	ctx, _ := pgmo.WithScript(t.Context())
+	if got := propCancelledMessage(ctx, 1, 2); got != "Script Changes cancelled." {
+		t.Errorf("scripted: %q", got)
+	}
+	if got := propCancelledMessage(t.Context(), 0, 2); !strings.Contains(got, "may already have been saved") {
+		t.Errorf("none completed: %q", got)
+	}
+	if got := propCancelledMessage(t.Context(), 1, 2); !strings.Contains(got, "1 of 2") {
+		t.Errorf("one completed: %q", got)
+	}
+}
+
+// Every family with a sheet has Properties..., last after Refresh, opening
+// that sheet with its pages on the database the node belongs to ("" for a
+// cluster-wide object); every other node has none yet.
+func TestPropertiesMenuItem(t *testing.T) {
+	a := newTestApp()
+	f := pgmotest.New(t)
+	// General's read is refused: the test is about what opens, not its rows.
+	sc := &dbconn.ServerConn{Server: f.Server()}
+	f.On("SELECT", pgmotest.Fail(errors.New("not answered here")))
+	f.Database("db").On("SELECT", pgmotest.Fail(errors.New("not answered here")))
+	for _, tc := range []struct {
+		data     nodeData
+		title    string
+		database string
+		pages    []string
+	}{
+		{nodeData{Type: NodeSchema, Name: "app", DBName: "db"}, "Schema Properties", "db",
+			[]string{"General", "Privileges", "Default Privileges", "Comment"}},
+		{nodeData{Type: NodeSequence, Schema: "app", Name: "s", DBName: "db"}, "Sequence Properties", "db",
+			[]string{"General", "Privileges", "Comment"}},
+		{nodeData{Type: NodeDatabase, Name: "db", DBName: "db"}, "Database Properties", "",
+			[]string{"General", "Options", "Parameters", "Privileges", "Default Privileges", "Comment"}},
+		{nodeData{Type: NodeLoginRole, Name: "alice"}, "Role Properties", "",
+			[]string{"General", "Member Of", "Members", "Parameters", "Comment"}},
+		{nodeData{Type: NodeGroupRole, Name: "staff"}, "Role Properties", "",
+			[]string{"General", "Member Of", "Members", "Parameters", "Comment"}},
+		{nodeData{Type: NodeTablespace, Name: "fast"}, "Tablespace Properties", "",
+			[]string{"General", "Options", "Privileges", "Comment"}},
+		{nodeData{Type: NodeExtension, Name: "hstore", DBName: "db"}, "Extension Properties", "db",
+			[]string{"General", "Members", "Comment"}},
+	} {
+		tc.data.conn = sc
+		items := a.contextMenuItemsForNode(&explorerNode{label: "x", data: tc.data})
+		if got := menuLabels(items); len(got) < 2 || got[len(got)-2] != "Refresh" || got[len(got)-1] != propertiesMenuLabel {
+			t.Fatalf("%s menu = %v, want Refresh then %s last", tc.title, got, propertiesMenuLabel)
+		}
+		items[len(items)-1].Action()
+		d := a.propDialog()
+		if !d.Visible() || d.Title() != tc.title {
+			t.Fatalf("Properties opened %q (visible %v), want %q", d.Title(), d.Visible(), tc.title)
+		}
+		var titles []string
+		for _, p := range d.pages {
+			titles = append(titles, p.title)
+		}
+		if !slices.Equal(titles, tc.pages) {
+			t.Errorf("%s pages %q, want %q", tc.title, titles, tc.pages)
+		}
+		if d.database != tc.database {
+			t.Errorf("%s reads database %q, want %q", tc.title, d.database, tc.database)
+		}
+		drainUntil(t, a, func() bool { return d.PageState(0) == propsheet.PageError }, "General's load")
+		d.Dismiss()
+	}
+	for _, nt := range []NodeType{NodeTable, NodeSchemas, NodeSequences, NodeDatabases, NodeRoles, NodeSetting} {
+		n := &explorerNode{label: "x", data: nodeData{Type: nt, conn: sc}}
+		if slices.Contains(menuLabels(a.contextMenuItemsForNode(n)), propertiesMenuLabel) {
+			t.Errorf("%s offers Properties before its sheet exists", nodeTypeName(nt))
+		}
+	}
+}
