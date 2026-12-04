@@ -150,6 +150,7 @@ pgms/
 │       ├── explorer_relations.go # a table's, view's, materialized view's and foreign table's folders (Columns, Constraints, Indexes, Triggers, Policies, Partitions, Rules, Statistics) and their loaders
 │       ├── explorer_server.go # cluster-scope loaders: server folders, Databases (Template Databases first), Roles (Login/Group/System), Tablespaces, Settings
 │       ├── filter_dialog.go # Filter Settings: a Name (and Schema) row per filterable property, operator dropdown and value field, a value refused when it folds to no name
+│       ├── index_props.go   # Index Properties (a table's or materialized view's index): General (method, key, uniqueness, predicate, its CREATE INDEX read-only), Storage (tablespace, ALTER INDEX … SET (…)), Comment; definitionRow
 │       ├── help_dialog.go   # F1 help: the keyboard and mouse reference (helpLines) in a tuikit TextDialog
 │       ├── latest.go        # latest: alias of tuikit's loop.Latest, the latest-only load lifecycle
 │       ├── menu.go          # the menu bar (buildMenus), Edit's Undo/Redo, About pgMS
@@ -159,19 +160,22 @@ pgms/
 │       ├── prop_comment.go  # the Comment page every sheet shows (COMMENT ON; clearing removes it)
 │       ├── prop_dialog.go   # PropDialog: the Properties dialog over tuikit's propsheet.PropertySheet — propPage, show, page loads (latest per page, repair on panic), requireConn
 │       ├── prop_grid_helpers.go # helpers Properties pages share: redrawGrid/resetGrid, autoAlignFormGrids, the Owner picker's stand-in
-│       ├── prop_parameters.go # the Parameters page Database and Role share: ALTER … SET defaults in a list editor (a role's per-database ones under a Database column)
+│       ├── prop_parameters.go # the Parameters list editor: ALTER DATABASE/ROLE … SET defaults (a role's per-database ones under a Database column), a routine's SET clauses, a relation's or index's storage parameters (literal values, under a Storage page's lead rows)
 │       ├── prop_privileges.go # the Privileges page: grantees (PUBLIC, every role) over the privileges a securable kind accepts, cells cycling Grant / Grant With Grant / (none), one GRANT or REVOKE per change kind and grantee
 │       ├── profile_dialog.go # names a saved connection for the command line and sets its operation ceiling (Connect's Profile...)
 │       ├── role_membership.go # Role Properties' Member Of and Members pages: a toggle grid of Granted/Admin (+ Inherit/Set on 16+) per other role, one GRANT or REVOKE per change
 │       ├── role_props.go    # Role Properties: General (attributes, connection limit, password and its expiry), the membership pages, Parameters, Comment
+│       ├── routine_props.go # Function and Procedure Properties: General (owner; a procedure's SECURITY DEFINER), a function's Options (ALTER FUNCTION's attributes), Parameters (SET clauses), Definition (read-only), Privileges (EXECUTE), Comment; the overload found by argument types (routineKey)
 │       ├── safego.go        # safego/safegoRepair/fanOut over tuikit's loop.Runner: a background panic becomes a log entry and a status message
 │       ├── schema_props.go  # Schema Properties: General (owner), Privileges, Default Privileges (read-only), Comment; Properties... on the context menu (propertiesAction, app_explorer_data.go)
 │       ├── sequence_props.go # Sequence Properties: General (owner, every ALTER SEQUENCE option, Restart with, bounds following AS), Privileges, Comment
+│       ├── table_props.go   # Table Properties: General (owner, row-level security), Columns and Constraints (read-only grid + detail), Storage (size, tablespace, storage parameters; storageForm, shared), Privileges, Comment
 │       ├── tablespace_props.go # Tablespace Properties: General (owner, location, size), Options (the four planner/I/O parameters), Privileges, Comment
 │       ├── status_history_dialog.go # every status message this session, newest first (click the status bar)
 │       ├── tree_node.go     # NodeType (the tree's node kinds), nodeData (the PostgreSQL payload of a node), nodeKey
 │       ├── tree_node_icons.go # nodeIcon: a node's glyph per icon style, folder open/closed, dimmed
-│       └── tree_node_kinds.go # nodeKinds: one row per NodeType (folder/object/expandable, display name, glyphs)
+│       ├── tree_node_kinds.go # nodeKinds: one row per NodeType (folder/object/expandable, display name, glyphs)
+│       └── view_props.go    # View Properties (General: owner, check option, security_barrier/invoker; Definition; Columns; Privileges; Comment) and Materialized View Properties (General, Definition, Columns, Storage, Privileges, Comment)
 └── docs/                    # PLAN, testing (lab), verification, ui-rules, db-rules, decisions, open-threads, cli; ico/, release/
 ```
 

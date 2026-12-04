@@ -122,8 +122,9 @@ The server-node Refresh re-probe and the selection's priming of
   them is P8.5's grid.
 - **Context menus** are Refresh everywhere, Disconnect on the server, the
   Filter pair on a filterable folder (P8.4a) and Properties... on schemas,
-  sequences (P8.5a), databases, roles, tablespaces and extensions (P8.5b;
-  the other families with P8.5c–d): New Query (P9),
+  sequences (P8.5a), databases, roles, tablespaces and extensions (P8.5b),
+  tables, views, materialized views, indexes, functions and procedures
+  (P8.5c; the server's settings with P8.5d): New Query (P9),
   New/Rename/Delete (P8.7) and Script As (P10) join in gossms's positions.
 
 ## P8.3 Group by Schema: what waits for later phases
@@ -242,6 +243,32 @@ The server-node Refresh re-probe and the selection's priming of
   one.
 - **Tablespace Options knows the four parameters of 15–18**; one a later
   release adds is shown read-only until added to `tablespaceOptions`.
+
+## P8.5c Table, Index, View, Function Properties: what they leave out
+
+- **Columns and Constraints are read-only**: adding, altering, dropping or
+  commenting a column or a constraint, and VALIDATE CONSTRAINT, are the
+  tree's (P8.7) or New Table's. pgmo has every write (`AlterColumn`,
+  `AddConstraint`, `ValidateConstraint`, `SetColumnComment`…).
+- **No column privileges editor**: a column's own grants are shown in the
+  Columns detail (`GRANT SELECT (col)`), not edited; the Privileges page is
+  the table's.
+- **No persistence change** (`ALTER TABLE … SET LOGGED/UNLOGGED`): it
+  rewrites the table; not in pgmo yet.
+- **A definition is not edited**: a view's query, a function's or
+  procedure's body are shown read-only; CREATE OR REPLACE is Script As's
+  (P10). A routine's arguments, a function's return type and an index's key
+  cannot be altered by PostgreSQL at all.
+- **No per-index size and no Fragmentation page**: pgmo has no per-index
+  size read (§ P8.4c); gossms's Fragmentation is pgstattuple's
+  (`Database.BTreeIndexStats`), a page to add.
+- **A foreign table has no sheet**, nor its indexes (it has none), its
+  triggers, rules, policies, statistics, aggregates, types, domains: their
+  sheets are not in P8.5's list.
+- **The Storage page's tablespace list is read when the page loads**; a
+  tablespace created meanwhile appears after F5. pg_global is never offered.
+- **Leakproof** is offered to every role; the server refuses it but to a
+  superuser (P8.6's gate).
 
 ## gokit: two copies until gossms switches
 

@@ -271,6 +271,20 @@ func TestPropertiesMenuItem(t *testing.T) {
 			[]string{"General", "Options", "Privileges", "Comment"}},
 		{nodeData{Type: NodeExtension, Name: "hstore", DBName: "db"}, "Extension Properties", "db",
 			[]string{"General", "Members", "Comment"}},
+		{nodeData{Type: NodeTable, Schema: "app", Name: "t", DBName: "db"}, "Table Properties", "db",
+			[]string{"General", "Columns", "Constraints", "Storage", "Privileges", "Comment"}},
+		{nodeData{Type: NodeView, Schema: "app", Name: "v", DBName: "db"}, "View Properties", "db",
+			[]string{"General", "Definition", "Columns", "Privileges", "Comment"}},
+		{nodeData{Type: NodeMaterializedView, Schema: "app", Name: "mv", DBName: "db"}, "Materialized View Properties", "db",
+			[]string{"General", "Definition", "Columns", "Storage", "Privileges", "Comment"}},
+		{nodeData{Type: NodeIndex, Schema: "app", Name: "i", Table: "t", Relation: NodeTable, DBName: "db"}, "Index Properties", "db",
+			[]string{"General", "Storage", "Comment"}},
+		{nodeData{Type: NodeIndex, Schema: "app", Name: "i", Table: "mv", Relation: NodeMaterializedView, DBName: "db"}, "Index Properties", "db",
+			[]string{"General", "Storage", "Comment"}},
+		{nodeData{Type: NodeFunction, Schema: "app", Name: "f", Args: "integer", DBName: "db"}, "Function Properties", "db",
+			[]string{"General", "Options", "Parameters", "Definition", "Privileges", "Comment"}},
+		{nodeData{Type: NodeProcedure, Schema: "app", Name: "p", DBName: "db"}, "Procedure Properties", "db",
+			[]string{"General", "Parameters", "Definition", "Privileges", "Comment"}},
 	} {
 		tc.data.conn = sc
 		items := a.contextMenuItemsForNode(&explorerNode{label: "x", data: tc.data})
@@ -295,8 +309,11 @@ func TestPropertiesMenuItem(t *testing.T) {
 		drainUntil(t, a, func() bool { return d.PageState(0) == propsheet.PageError }, "General's load")
 		d.Dismiss()
 	}
-	for _, nt := range []NodeType{NodeTable, NodeSchemas, NodeSequences, NodeDatabases, NodeRoles, NodeSetting} {
-		n := &explorerNode{label: "x", data: nodeData{Type: nt, conn: sc}}
+	for _, data := range []nodeData{{Type: NodeTrigger}, {Type: NodeSchemas}, {Type: NodeSequences}, {Type: NodeDatabases},
+		{Type: NodeRoles}, {Type: NodeSetting}, {Type: NodeColumn}, {Type: NodeIndex, Relation: NodeForeignTable}} {
+		nt := data.Type
+		data.conn = sc
+		n := &explorerNode{label: "x", data: data}
 		if slices.Contains(menuLabels(a.contextMenuItemsForNode(n)), propertiesMenuLabel) {
 			t.Errorf("%s offers Properties before its sheet exists", nodeTypeName(nt))
 		}

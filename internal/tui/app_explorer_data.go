@@ -140,7 +140,8 @@ const propertiesMenuLabel = "Properties..."
 
 // propertiesAction opens node's Properties, or is nil for a node with none
 // yet. P8.5a: schemas and sequences; P8.5b: databases, roles, tablespaces and
-// extensions; P8.5c–d add the rest.
+// extensions; P8.5c: tables, views, materialized views, indexes, functions and
+// procedures; P8.5d the server's settings.
 func (a *App) propertiesAction(node *explorerNode) func() {
 	sc, d := resolveConn(node), node.data
 	switch d.Type {
@@ -156,6 +157,27 @@ func (a *App) propertiesAction(node *explorerNode) func() {
 		return func() { a.showSchemaPropertiesFor(sc, d.DBName, d.Name) }
 	case NodeSequence:
 		return func() { a.showSequencePropertiesFor(sc, d.DBName, d.Schema, d.Name) }
+	case NodeTable:
+		return func() { a.showTablePropertiesFor(sc, d.DBName, d.Schema, d.Name) }
+	case NodeView:
+		return func() { a.showViewPropertiesFor(sc, d.DBName, d.Schema, d.Name) }
+	case NodeMaterializedView:
+		return func() { a.showMatviewPropertiesFor(sc, d.DBName, d.Schema, d.Name) }
+	case NodeIndex:
+		// A table's or a materialized view's; a foreign table has none.
+		if d.Relation != NodeTable && d.Relation != NodeMaterializedView {
+			return nil
+		}
+		r := indexRelation{sc: sc, dbName: d.DBName, schema: d.Schema, rel: d.Table, matview: d.Relation == NodeMaterializedView}
+		return func() { a.showIndexPropertiesFor(r, d.Name) }
+	case NodeFunction:
+		return func() {
+			a.showFunctionPropertiesFor(routineKey{sc: sc, dbName: d.DBName, schema: d.Schema, name: d.Name, args: d.Args})
+		}
+	case NodeProcedure:
+		return func() {
+			a.showProcedurePropertiesFor(routineKey{sc: sc, dbName: d.DBName, schema: d.Schema, name: d.Name, args: d.Args})
+		}
 	}
 	return nil
 }

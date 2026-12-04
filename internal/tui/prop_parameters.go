@@ -20,6 +20,10 @@ import (
 // A value is typed as SHOW prints it and written back as
 // pgmo.ParameterSetting.Values splits a stored one: a list-quoted parameter
 // (search_path) one element each, any other one literal the server parses.
+//
+// P8.5c reuses the page for a routine's SET clauses (ALTER FUNCTION … SET)
+// and for a relation's storage parameters (ALTER TABLE … SET (…)): no storage
+// parameter is list-quoted, so Values hands each value back whole.
 
 // paramEdit is one parameter default as loaded and as the page now says.
 type paramEdit struct {
@@ -60,6 +64,12 @@ type paramsSpec struct {
 	set   func(ctx context.Context, scope, name string, values ...string) error
 	reset func(ctx context.Context, scope, name string) error
 	note  string
+
+	// heading is the grid's section title; "" for "Parameter defaults".
+	heading string
+	// lead are rows shown above the grid (a Storage page's size and
+	// tablespace), which the caller's own apply writes.
+	lead []propsheet.Row
 }
 
 // sameParamName compares parameter names as the server does
@@ -165,13 +175,17 @@ func parametersForm(spec paramsSpec) (*propsheet.Form, propApply) {
 		Revert: edits.Revert,
 	})
 
-	rows := []propsheet.Row{
-		propsheet.Section("Parameter defaults"),
+	heading := spec.heading
+	if heading == "" {
+		heading = "Parameter defaults"
+	}
+	rows := append(slices.Clone(spec.lead),
+		propsheet.Section(heading),
 		list.GridRow(),
 		propsheet.Section("Selected parameter"),
 		selected,
 		value,
-	}
+	)
 	addRemove := list.AddRemoveRows()
 	if addScope != nil {
 		// The scope picker beside the name it adds: after the section heading.
