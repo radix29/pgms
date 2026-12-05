@@ -103,7 +103,7 @@ func pageSchemaGeneral(sc *db.ServerConn, dbName, schema string) propPage {
 				}
 				return sc.Server.DatabaseRef(dbName).SchemaRef(schema).SetOwner(ctx, to)
 			}
-			return f, apply, nil
+			return ownerGated(sc, f, apply, s.Owner)
 		},
 	}
 }
@@ -133,7 +133,7 @@ func pageSchemaPrivileges(sc *db.ServerConn, dbName, schema string) propPage {
 			sec := d.SchemaRef(schema).Securable()
 			f, apply := buildPrivilegesForm(roles, pgmo.SecurableSchema.Privileges(), s.Privileges, s.PrivilegesDefault,
 				func(ctx context.Context, c pgmo.PrivilegeChange) error { return d.ApplyPrivileges(ctx, sec, c) })
-			return f, apply, nil
+			return privilegesGated(sc, f, apply, s.Owner, s.Privileges)
 		},
 	}
 }
@@ -202,7 +202,7 @@ func pageSchemaComment(sc *db.ServerConn, dbName, schema string) propPage {
 			f, apply := commentForm(s.Comment, func(ctx context.Context, text string) error {
 				return sc.Server.DatabaseRef(dbName).SchemaRef(schema).SetComment(ctx, text)
 			})
-			return f, apply, nil
+			return ownerGated(sc, f, apply, s.Owner)
 		},
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/radix29/pgmo"
 	"github.com/radix29/pgmo/pgsql"
 	"github.com/radix29/pgms/internal/db"
+	"github.com/radix29/pgms/internal/tui/gate"
 	"github.com/radix29/tuikit/propsheet"
 )
 
@@ -179,7 +180,7 @@ func pageFunctionGeneral(k routineKey) propPage {
 				}
 				return ref.SetOwner(ctx, to)
 			}
-			return form, apply, nil
+			return ownerGated(k.sc, form, apply, f.Owner)
 		},
 	}
 }
@@ -272,6 +273,17 @@ func functionChanges(r functionOptionRows) pgmo.FunctionChanges {
 	return c
 }
 
+// leakproofRow is the Leakproof row over the function's flag: read-only while
+// it is clear and the gate withholds LEAKPROOF (a superuser's alone), since
+// the owner may clear it but not set it.
+func leakproofRow(leakproof bool, f gate.Facts) *propsheet.CheckRow {
+	row := propsheet.Check("Leakproof", leakproof)
+	if !leakproof && !gate.RightsAllow(f, gate.Target{}, gate.LeakproofRights()...) {
+		row.SetReadOnly(true)
+	}
+	return row
+}
+
 func pageFunctionOptions(k routineKey) propPage {
 	return propPage{
 		title: "Options",
@@ -285,7 +297,7 @@ func pageFunctionOptions(k routineKey) propPage {
 			r.parallel, r.parallels = enumSelect("Parallel", parallelSafeties, f.Parallel)
 			r.strict = propsheet.Check("Strict", f.Strict)
 			r.definer = propsheet.Check("Security definer", f.SecurityDefiner)
-			r.leak = propsheet.Check("Leakproof", f.Leakproof)
+			r.leak = leakproofRow(f.Leakproof, gate.FactsOf(k.sc))
 			r.cost = propsheet.Text("Cost", formatEstimate(f.Cost), 16)
 			positiveNumber(r.cost)
 			rows := []propsheet.Row{
@@ -311,7 +323,7 @@ func pageFunctionOptions(k routineKey) propPage {
 			rows = append(rows, propsheet.Note("Cost is in cpu_operator_cost units, per row for a set-returning function; Rows is the rows it is expected to return."))
 			ref := functionRef(k, f)
 			apply := func(ctx context.Context) error { return ref.Alter(ctx, functionChanges(r)) }
-			return propsheet.NewForm(rows...), apply, nil
+			return ownerGated(k.sc, propsheet.NewForm(rows...), apply, f.Owner)
 		},
 	}
 }
@@ -345,7 +357,7 @@ func pageFunctionParameters(k routineKey) propPage {
 			}
 			ref := functionRef(k, f)
 			form, apply := routineParametersForm(f.Settings, ref.SetParameter, ref.ResetParameter)
-			return form, apply, nil
+			return ownerGated(k.sc, form, apply, f.Owner)
 		},
 	}
 }
@@ -377,11 +389,11 @@ func pageFunctionDefinition(k routineKey) propPage {
 
 // routinePrivilegesPage is a routine's Privileges page (EXECUTE).
 func routinePrivilegesPage(k routineKey, kind pgmo.SecurableKind,
-	read func(ctx context.Context) (grants []pgmo.PrivilegeGrant, aclDefault bool, sec pgmo.Securable, err error)) propPage {
+	read func(ctx context.Context) (owner string, grants []pgmo.PrivilegeGrant, aclDefault bool, sec pgmo.Securable, err error)) propPage {
 	return propPage{
 		title: "Privileges",
 		load: func(ctx context.Context) (*propsheet.Form, propApply, error) {
-			grants, aclDefault, sec, err := read(ctx)
+			owner, grants, aclDefault, sec, err := read(ctx)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -392,18 +404,18 @@ func routinePrivilegesPage(k routineKey, kind pgmo.SecurableKind,
 			d := k.sc.Server.DatabaseRef(k.dbName)
 			f, apply := buildPrivilegesForm(roles, kind.Privileges(), grants, aclDefault,
 				func(ctx context.Context, c pgmo.PrivilegeChange) error { return d.ApplyPrivileges(ctx, sec, c) })
-			return f, apply, nil
+			return privilegesGated(k.sc, f, apply, owner, grants)
 		},
 	}
 }
 
 func pageFunctionPrivileges(k routineKey) propPage {
-	return routinePrivilegesPage(k, pgmo.SecurableFunction, func(ctx context.Context) ([]pgmo.PrivilegeGrant, bool, pgmo.Securable, error) {
+	return routinePrivilegesPage(k, pgmo.SecurableFunction, func(ctx context.Context) (string, []pgmo.PrivilegeGrant, bool, pgmo.Securable, error) {
 		f, err := findFunction(ctx, k)
 		if err != nil {
-			return nil, false, pgmo.Securable{}, err
+			return "", nil, false, pgmo.Securable{}, err
 		}
-		return f.Privileges, f.PrivilegesDefault, functionRef(k, f).Securable(), nil
+		return f.Owner, f.Privileges, f.PrivilegesDefault, functionRef(k, f).Securable(), nil
 	})
 }
 
@@ -416,7 +428,7 @@ func pageFunctionComment(k routineKey) propPage {
 				return nil, nil, err
 			}
 			form, apply := commentForm(f.Comment, functionRef(k, f).SetComment)
-			return form, apply, nil
+			return ownerGated(k.sc, form, apply, f.Owner)
 		},
 	}
 }
@@ -464,7 +476,7 @@ func pageProcedureGeneral(k routineKey) propPage {
 				}
 				return nil
 			}
-			return propsheet.NewForm(rows...), apply, nil
+			return ownerGated(k.sc, propsheet.NewForm(rows...), apply, p.Owner)
 		},
 	}
 }
@@ -479,7 +491,7 @@ func pageProcedureParameters(k routineKey) propPage {
 			}
 			ref := procedureRef(k, p)
 			form, apply := routineParametersForm(p.Settings, ref.SetParameter, ref.ResetParameter)
-			return form, apply, nil
+			return ownerGated(k.sc, form, apply, p.Owner)
 		},
 	}
 }
@@ -502,12 +514,12 @@ func pageProcedureDefinition(k routineKey) propPage {
 }
 
 func pageProcedurePrivileges(k routineKey) propPage {
-	return routinePrivilegesPage(k, pgmo.SecurableProcedure, func(ctx context.Context) ([]pgmo.PrivilegeGrant, bool, pgmo.Securable, error) {
+	return routinePrivilegesPage(k, pgmo.SecurableProcedure, func(ctx context.Context) (string, []pgmo.PrivilegeGrant, bool, pgmo.Securable, error) {
 		p, err := findProcedure(ctx, k)
 		if err != nil {
-			return nil, false, pgmo.Securable{}, err
+			return "", nil, false, pgmo.Securable{}, err
 		}
-		return p.Privileges, p.PrivilegesDefault, procedureRef(k, p).Securable(), nil
+		return p.Owner, p.Privileges, p.PrivilegesDefault, procedureRef(k, p).Securable(), nil
 	})
 }
 
@@ -520,7 +532,7 @@ func pageProcedureComment(k routineKey) propPage {
 				return nil, nil, err
 			}
 			form, apply := commentForm(p.Comment, procedureRef(k, p).SetComment)
-			return form, apply, nil
+			return ownerGated(k.sc, form, apply, p.Owner)
 		},
 	}
 }

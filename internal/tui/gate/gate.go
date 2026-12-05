@@ -1,0 +1,125 @@
+package gate
+
+import (
+	"github.com/radix29/pgmo"
+	"github.com/radix29/pgms/internal/db"
+)
+
+// gate.go holds the types the rule reads: [Right], what an action needs;
+// [Facts], what the probe learned of the connected role; [Target], the object
+// the action is aimed at. The rule is in allows.go, wording in text.go, the
+// named sets in sets.go, menu wrappers in menu.go.
+
+// kind is what a Right asks about.
+type kind int
+
+const (
+	kindSuperuser kind = iota + 1
+	kindAttribute
+	kindOwner
+	kindGrantOption
+	kindSelf
+	kindRoleManage
+	kindRoleAlter
+	kindRoleGrantor
+)
+
+// Right is one thing that permits an action. Any one of a set suffices
+// (RightsAllow); a statement needing two at once asks AllowsAll.
+//
+// Every right was checked live on pg15 and pg18 against the statement it
+// stands for, as a throwaway role holding it and one not: a right that
+// withholds where the server allows hides a working action.
+type Right struct {
+	kind kind
+	// attr is a kindAttribute's role attribute, as the server spells it.
+	attr string
+}
+
+// The rights the application gates on.
+var (
+	// Superuser is the SUPERUSER attribute alone: LEAKPROOF, and granting
+	// SUPERUSER. Every other right is held by a superuser as well, so a set
+	// never needs to list it.
+	Superuser = Right{kind: kindSuperuser}
+
+	// CreateDB, CreateRole, Replication and BypassRLS are the connected
+	// role's own attributes. From 16, ALTER ROLE grants CREATEDB,
+	// REPLICATION and BYPASSRLS only to a role holding the attribute itself
+	// ("Only roles with the CREATEDB attribute may change the CREATEDB
+	// attribute").
+	CreateDB    = Right{kind: kindAttribute, attr: "CREATEDB"}
+	CreateRole  = Right{kind: kindAttribute, attr: "CREATEROLE"}
+	Replication = Right{kind: kindAttribute, attr: "REPLICATION"}
+	BypassRLS   = Right{kind: kindAttribute, attr: "BYPASSRLS"}
+
+	// Ownership is holding the privileges of Target.Owner — the owner itself
+	// or an inheriting member of it. ALTER, COMMENT ON and GRANT on an object
+	// need it ("must be owner of table t"); a NOINHERIT member is refused.
+	// No privilege grants it.
+	Ownership = Right{kind: kindOwner}
+
+	// GrantOption is holding some privilege on the object WITH GRANT
+	// OPTION, through a role whose privileges the connected role holds: a
+	// non-owner may then GRANT and REVOKE what it holds (Target.Grants).
+	GrantOption = Right{kind: kindGrantOption}
+
+	// Self is the target role being the connected role: it may change its
+	// own password and its own ALTER ROLE … SET defaults, and nothing else of
+	// itself, without CREATEROLE.
+	Self = Right{kind: kindSelf}
+
+	// RoleManage is what COMMENT ON ROLE and ALTER ROLE … SET need on
+	// another role: CREATEROLE, and from 16 ADMIN OPTION on that role as
+	// well. A superuser role is a superuser's alone.
+	RoleManage = Right{kind: kindRoleManage}
+
+	// RoleAlter is what ALTER ROLE … WITH needs (the attributes, connection
+	// limit, password, expiry): RoleManage, and before 16 a target without
+	// REPLICATION too ("must be superuser to alter replication roles").
+	RoleAlter = Right{kind: kindRoleAlter}
+
+	// RoleGrantor is what GRANT and REVOKE of Target.Role need: ADMIN
+	// OPTION on it, or before 16 CREATEROLE. A superuser role is granted by a
+	// superuser alone, ADMIN OPTION notwithstanding.
+	RoleGrantor = Right{kind: kindRoleGrantor}
+)
+
+// Facts is what the gate knows of the connected role: the cluster-scope
+// capabilities (nil or unprobed: nothing known) and the server's version,
+// which moves the role rules at 16.
+type Facts struct {
+	Caps    *pgmo.Capabilities
+	Version pgmo.ServerVersion
+}
+
+// FactsOf is sc's facts, from the cache: no query, so the UI goroutine may
+// ask. A nil connection knows nothing.
+func FactsOf(sc *db.ServerConn) Facts {
+	if sc == nil || sc.Server == nil {
+		return Facts{}
+	}
+	return Facts{Caps: sc.Capabilities(), Version: sc.Server.Version()}
+}
+
+// Target is the object an action is aimed at: the fields a right reads. A
+// field left empty is "nothing to measure", which a right reading it answers
+// by allowing.
+type Target struct {
+	// Owner is the object's owning role (Ownership).
+	Owner string
+
+	// Grants are the object's ACL as read (GrantOption). A NULL ACL is the
+	// owner's alone, which Ownership already answers for.
+	Grants []pgmo.PrivilegeGrant
+
+	// Role is the role the action is aimed at (Self, RoleManage, RoleAlter,
+	// RoleGrantor), RoleSuperuser and RoleReplication its attributes.
+	Role                           string
+	RoleSuperuser, RoleReplication bool
+}
+
+// RoleTarget is the Target for an action aimed at role r.
+func RoleTarget(r *pgmo.Role) Target {
+	return Target{Role: r.Name, RoleSuperuser: r.Superuser, RoleReplication: r.Replication}
+}

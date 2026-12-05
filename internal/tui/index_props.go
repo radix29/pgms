@@ -37,38 +37,46 @@ func (r indexRelation) noun() string {
 	return "Table"
 }
 
-// indexes reads the relation's indexes (both reads need a loaded handle),
-// and whether it is a partitioned table, whose indexes hold no data.
-func (r indexRelation) indexes(ctx context.Context) ([]*pgmo.Index, bool, error) {
+// indexParent is what an index page needs of its relation: whether it is a
+// partitioned table, whose indexes hold no data, and its owner, whose
+// privileges an index write needs (an index has its table's owner).
+type indexParent struct {
+	partitioned bool
+	owner       string
+}
+
+// indexes reads the relation's indexes (both reads need a loaded handle) and
+// what the pages need of the relation.
+func (r indexRelation) indexes(ctx context.Context) ([]*pgmo.Index, indexParent, error) {
 	d := r.sc.Server.DatabaseRef(r.dbName)
 	if r.matview {
 		m, err := d.MaterializedViewByName(ctx, r.schema, r.rel)
 		if err != nil {
-			return nil, false, err
+			return nil, indexParent{}, err
 		}
 		idxs, err := m.Indexes(ctx)
-		return idxs, false, err
+		return idxs, indexParent{owner: m.Owner}, err
 	}
 	t, err := d.TableByName(ctx, r.schema, r.rel)
 	if err != nil {
-		return nil, false, err
+		return nil, indexParent{}, err
 	}
 	idxs, err := t.Indexes(ctx)
-	return idxs, t.IsPartitioned(), err
+	return idxs, indexParent{partitioned: t.IsPartitioned(), owner: t.Owner}, err
 }
 
-// find reads the index name, and whether its relation is partitioned.
-func (r indexRelation) find(ctx context.Context, name string) (*pgmo.Index, bool, error) {
-	idxs, partitioned, err := r.indexes(ctx)
+// find reads the index name, and what the pages need of its relation.
+func (r indexRelation) find(ctx context.Context, name string) (*pgmo.Index, indexParent, error) {
+	idxs, parent, err := r.indexes(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, indexParent{}, err
 	}
 	for _, i := range idxs {
 		if i.Name == name {
-			return i, partitioned, nil
+			return i, parent, nil
 		}
 	}
-	return nil, false, fmt.Errorf("index %s: %w", pgsql.QualifiedName(r.schema, name), pgmo.ErrNotFound)
+	return nil, indexParent{}, fmt.Errorf("index %s: %w", pgsql.QualifiedName(r.schema, name), pgmo.ErrNotFound)
 }
 
 // indexWrites are the index writes of the relation, through a handle.
@@ -166,7 +174,7 @@ func pageIndexStorage(r indexRelation, name string) propPage {
 	return propPage{
 		title: "Storage",
 		load: func(ctx context.Context) (*propsheet.Form, propApply, error) {
-			i, partitioned, err := r.find(ctx, name)
+			i, parent, err := r.find(ctx, name)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -184,7 +192,7 @@ func pageIndexStorage(r indexRelation, name string) propPage {
 				tablespace:    i.Tablespace,
 				dbTablespace:  d.Tablespace,
 				tablespaces:   names,
-				partitioned:   partitioned,
+				partitioned:   parent.partitioned,
 				options:       i.Options,
 				setTablespace: func(ctx context.Context, ts string) error { return w.SetIndexTablespace(ctx, name, ts) },
 				setOption: func(ctx context.Context, n, v string) error {
@@ -194,7 +202,7 @@ func pageIndexStorage(r indexRelation, name string) propPage {
 				note: "ALTER INDEX … SET (…): fillfactor, deduplicate_items (btree), fastupdate (gin), pages_per_range (brin)… " +
 					"as the method takes them. A new fillfactor applies to pages written from now on; REINDEX rewrites the rest.",
 			})
-			return f, apply, nil
+			return ownerGated(r.sc, f, apply, parent.owner)
 		},
 	}
 }
@@ -203,7 +211,7 @@ func pageIndexComment(r indexRelation, name string) propPage {
 	return propPage{
 		title: "Comment",
 		load: func(ctx context.Context) (*propsheet.Form, propApply, error) {
-			i, _, err := r.find(ctx, name)
+			i, parent, err := r.find(ctx, name)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -211,7 +219,7 @@ func pageIndexComment(r indexRelation, name string) propPage {
 			f, apply := commentForm(i.Comment, func(ctx context.Context, text string) error {
 				return w.SetIndexComment(ctx, name, text)
 			})
-			return f, apply, nil
+			return ownerGated(r.sc, f, apply, parent.owner)
 		},
 	}
 }

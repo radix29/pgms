@@ -162,7 +162,7 @@ func pageTableGeneral(sc *db.ServerConn, dbName, schema, name string) propPage {
 				}
 				return nil
 			}
-			return propsheet.NewForm(rows...), apply, nil
+			return ownerGated(sc, propsheet.NewForm(rows...), apply, t.Owner)
 		},
 	}
 }
@@ -564,7 +564,7 @@ func pageTableStorage(sc *db.ServerConn, dbName, schema, name string) propPage {
 				resetOption: func(ctx context.Context, n string) error { return ref.ResetOptions(ctx, n) },
 				note:        relationStorageNote,
 			})
-			return f, apply, nil
+			return ownerGated(sc, f, apply, t.Owner)
 		},
 	}
 }
@@ -580,14 +580,14 @@ func tablePrivilegeCatalog(sc *db.ServerConn) []pgmo.Privilege {
 }
 
 // relationPrivilegesPage is the Privileges page of a table, view or
-// materialized view: read gives the relation's ACL, sec the handle GRANT
-// goes through.
+// materialized view: read gives the relation's owner and ACL, sec the handle
+// GRANT goes through.
 func relationPrivilegesPage(sc *db.ServerConn, dbName string, sec pgmo.Securable,
-	read func(ctx context.Context) ([]pgmo.PrivilegeGrant, bool, error)) propPage {
+	read func(ctx context.Context) (owner string, grants []pgmo.PrivilegeGrant, aclDefault bool, err error)) propPage {
 	return propPage{
 		title: "Privileges",
 		load: func(ctx context.Context) (*propsheet.Form, propApply, error) {
-			grants, aclDefault, err := read(ctx)
+			owner, grants, aclDefault, err := read(ctx)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -598,19 +598,19 @@ func relationPrivilegesPage(sc *db.ServerConn, dbName string, sec pgmo.Securable
 			d := sc.Server.DatabaseRef(dbName)
 			f, apply := buildPrivilegesForm(roles, tablePrivilegeCatalog(sc), grants, aclDefault,
 				func(ctx context.Context, c pgmo.PrivilegeChange) error { return d.ApplyPrivileges(ctx, sec, c) })
-			return f, apply, nil
+			return privilegesGated(sc, f, apply, owner, grants)
 		},
 	}
 }
 
 func pageTablePrivileges(sc *db.ServerConn, dbName, schema, name string) propPage {
 	sec := sc.Server.DatabaseRef(dbName).TableRef(schema, name).Securable()
-	return relationPrivilegesPage(sc, dbName, sec, func(ctx context.Context) ([]pgmo.PrivilegeGrant, bool, error) {
+	return relationPrivilegesPage(sc, dbName, sec, func(ctx context.Context) (string, []pgmo.PrivilegeGrant, bool, error) {
 		t, err := findTable(ctx, sc, dbName, schema, name)
 		if err != nil {
-			return nil, false, err
+			return "", nil, false, err
 		}
-		return t.Privileges, t.PrivilegesDefault, nil
+		return t.Owner, t.Privileges, t.PrivilegesDefault, nil
 	})
 }
 
@@ -625,7 +625,7 @@ func pageTableComment(sc *db.ServerConn, dbName, schema, name string) propPage {
 			f, apply := commentForm(t.Comment, func(ctx context.Context, text string) error {
 				return sc.Server.DatabaseRef(dbName).TableRef(schema, name).SetComment(ctx, text)
 			})
-			return f, apply, nil
+			return ownerGated(sc, f, apply, t.Owner)
 		},
 	}
 }

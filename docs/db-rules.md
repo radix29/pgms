@@ -7,24 +7,57 @@ where the mechanism is the same.
 
 ## Permission gating
 
-Target design (P8.6), carried over from goSSMS:
+`internal/tui/gate` (P8.6), carried over from goSSMS's and rewritten for
+PostgreSQL's rules:
 
-- **The gate fails open.** An action is withheld only when the server
-  answered "no" to every right that would permit it; an unprobed connection
-  or a failed probe leaves it offered (the server still refuses).
-- **One function decides**: the Properties banner and the menus use the same
-  `gate.RightsAllow`, never a second copy.
-- **Gate on Object Explorer's connection**, never a panel's own dial.
-- **Rights are what the server checks.** In PostgreSQL that is: role
-  attributes (`rolsuper`, `rolcreatedb`, `rolcreaterole`, `rolreplication`,
-  `rolbypassrls`), membership in predefined roles (`pg_monitor`,
-  `pg_read_all_stats`, `pg_signal_backend`, `pg_read_server_files`,
-  `pg_maintain` on 17+), object ownership (most `ALTER`/`DROP` need it, or
-  membership in the owning role) and privileges (`has_table_privilege`,
-  `has_schema_privilege`, `has_database_privilege`, `has_function_privilege`,
-  …). Ownership is a right of its own: a privilege never grants `ALTER`.
-- **A superuser bypasses every check** except `pg_hba.conf` and RLS `FORCE`
-  for table owners; the probe records it once.
+- **The gate fails open.** An action is withheld only when the probe
+  answered and every right that would permit it reads "no"; an unprobed
+  connection, a failed probe, and a role created since the probe (absent
+  from `Capabilities.Roles`) leave it offered — the server still refuses.
+  A superuser is offered everything.
+- **One function decides**: `gate.RightsAllow`. The Properties banner
+  (`gated` in `prop_dialog.go`), a row made read-only (role attributes,
+  Leakproof) and the menus (`gate.Item`, P8.7) all ask it; never a second
+  copy.
+- **Gate on Object Explorer's connection**, never a panel's own dial: its
+  probe is the one `ServerConn.Capabilities` caches (Connect and a
+  server-node Refresh).
+- **A page is gated inside its load**, not before it as goSSMS's
+  `requires`: ownership needs the owner the load reads. A gated page keeps
+  its rows but is read-only under the banner and returns no apply.
+- **Rights are what the server checks** — each checked live on pg15 and
+  pg18 as a throwaway role holding it and one not (`gate/gate.go`,
+  `gate/sets.go`). A right that withholds where the server allows hides a
+  working action; one that offers what the server refuses only costs the
+  server's error.
+  - **Ownership** = holding the owner's privileges
+    (`pg_has_role(…, 'USAGE')`): the owner or an *inheriting* member. A
+    NOINHERIT member is refused "must be owner". ALTER, COMMENT ON, an
+    index's writes (its table's owner), ALTER DATABASE (CONNECTION LIMIT,
+    IS_TEMPLATE, ALLOW_CONNECTIONS, SET) all need it. No privilege grants it.
+  - **GRANT/REVOKE**: ownership, or a privilege held WITH GRANT OPTION
+    through a role whose privileges one holds (the grant is recorded as by
+    the grant-option holder). PUBLIC cannot hold a grant option.
+  - **Roles, before 16**: CREATEROLE manages (ALTER, COMMENT, SET) and
+    grants every non-superuser role; ALTER ROLE … WITH on a role with
+    REPLICATION is a superuser's ("must be superuser to alter replication
+    roles"), COMMENT and SET on it are not. REPLICATION and BYPASSRLS are
+    granted by a superuser alone.
+  - **Roles, from 16**: ALTER, COMMENT and SET need CREATEROLE *and*
+    ADMIN OPTION on the role; GRANT/REVOKE of a role needs ADMIN OPTION
+    alone (CREATEROLE no longer suffices). CREATEDB, REPLICATION and
+    BYPASSRLS are granted only by a role holding the attribute itself.
+  - **Both**: a superuser role is a superuser's to alter, comment on or
+    grant, ADMIN OPTION notwithstanding. A role changes its own password and
+    its own `ALTER ROLE … [IN DATABASE …] SET` without CREATEROLE — not its
+    attributes, VALID UNTIL, connection limit or comment.
+  - **LEAKPROOF** is set by a superuser alone; the owner may clear it.
+  - **ALTER SYSTEM** per parameter is the server's own answer
+    (`has_parameter_privilege`, pgmo's `Setting.CanAlterSystem`), read with
+    the setting: a row it refuses is read-only.
+- **PostgreSQL has no DENY**: what a role may do is the sum of what it
+  holds, so nothing in the gate withholds against a grant (goSSMS's
+  `ObjectDenial` has no counterpart).
 
 ## SQL and filters
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/radix29/pgmo"
 	"github.com/radix29/pgmo/pgmotest"
+	"github.com/radix29/pgms/internal/tui/gate"
 	"github.com/radix29/tuikit/propsheet"
 )
 
@@ -116,5 +117,19 @@ func TestRoutineParametersFormSplitsLists(t *testing.T) {
 	want := []string{`ALTER FUNCTION app.f() SET search_path = 'app', 'Odd S'`}
 	if got := writesIn(f, "app"); !slices.Equal(got, want) {
 		t.Errorf("sent %q, want %q", got, want)
+	}
+}
+
+// Leakproof is set by a superuser alone; its owner may clear it.
+func TestLeakproofRow(t *testing.T) {
+	f := gate.FactsOf(probedConn(t, pgmo.PostgreSQL16))
+	if !leakproofRow(false, f).ReadOnly() {
+		t.Error("a non-superuser may set LEAKPROOF")
+	}
+	if leakproofRow(true, f).ReadOnly() {
+		t.Error("the owner may not clear LEAKPROOF")
+	}
+	if leakproofRow(false, gate.Facts{}).ReadOnly() {
+		t.Error("unprobed: LEAKPROOF withheld")
 	}
 }

@@ -321,3 +321,78 @@ func TestPropertiesMenuItem(t *testing.T) {
 		}
 	}
 }
+
+// probedConn is a connection over a fake probed as the non-superuser "app",
+// holding its own privileges and grp's (an inheriting member), not other's,
+// with ADMIN OPTION on managed and CREATEROLE.
+func probedConn(t *testing.T, version pgmo.ServerVersion) *dbconn.ServerConn {
+	t.Helper()
+	f := pgmotest.New(t)
+	f.Version = version
+	f.On("pg_has_role", pgmotest.Rows([]any{"app", false, true, false, false, false, []string{}, []string{},
+		[]string{"app", "grp", "other", "managed"}, []bool{true, true, false, false}, []bool{false, false, false, true}}))
+	sc := &dbconn.ServerConn{Server: f.Server()}
+	sc.ProbeCapabilities(t.Context())
+	if !sc.Capabilities().Probed() {
+		t.Fatal("the probe did not land")
+	}
+	return sc
+}
+
+// formHasNote reports whether f has a Note row containing text.
+func formHasNote(f *propsheet.Form, text string) bool {
+	for _, r := range f.Rows() {
+		if n, ok := r.(*propsheet.NoteRow); ok && strings.Contains(n.Text(), text) {
+			return true
+		}
+	}
+	return false
+}
+
+// A page whose writes need the owner's privileges comes up read-only, under
+// the banner and with no apply, for a role not holding them; editable for the
+// owner, an inheriting member of it, an owner the probe never saw, and on an
+// unprobed connection. A page with nothing to write is left alone.
+func TestOwnerGatedPage(t *testing.T) {
+	sc := probedConn(t, 160000)
+	unprobed := &dbconn.ServerConn{Server: pgmotest.New(t).Server()}
+	noop := func(context.Context) error { return nil }
+	for _, tc := range []struct {
+		sc       *dbconn.ServerConn
+		owner    string
+		readOnly bool
+	}{
+		{sc, "other", true},
+		{sc, "app", false},
+		{sc, "grp", false},
+		{sc, "created_since", false},
+		{unprobed, "other", false},
+	} {
+		form, apply, err := ownerGated(tc.sc, propsheet.NewForm(propsheet.Text("Value", "x", 10)), noop, tc.owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		banner := formHasNote(form, "Read-only: this role cannot change these settings. Requires the privileges of its owner ("+tc.owner+")")
+		if form.ReadOnly() != tc.readOnly || (apply == nil) != tc.readOnly || banner != tc.readOnly {
+			t.Errorf("owner %s: read-only %v, apply %v, banner %v; want read-only %v",
+				tc.owner, form.ReadOnly(), apply != nil, banner, tc.readOnly)
+		}
+	}
+	form, _, _ := ownerGated(sc, propsheet.NewForm(), nil, "other")
+	if form.ReadOnly() || len(form.Rows()) != 0 {
+		t.Error("a page with nothing to write was gated")
+	}
+}
+
+// The Privileges page is also offered on a grant option the role holds.
+func TestPrivilegesGatedPage(t *testing.T) {
+	sc := probedConn(t, 160000)
+	noop := func(context.Context) error { return nil }
+	held := []pgmo.PrivilegeGrant{{Grantee: "grp", Privilege: pgmo.PrivilegeUsage, Grantable: true}}
+	if _, apply, _ := privilegesGated(sc, propsheet.NewForm(), noop, "other", held); apply == nil {
+		t.Error("withheld from a holder of a grant option")
+	}
+	if _, apply, _ := privilegesGated(sc, propsheet.NewForm(), noop, "other", nil); apply != nil {
+		t.Error("offered to a role with neither ownership nor a grant option")
+	}
+}

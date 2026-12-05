@@ -463,3 +463,19 @@ renaming General page (`propPage.renames`) is not ported. A write that moves
 or restyles the object in the tree — LOGIN, IS_TEMPLATE, ALLOW_CONNECTIONS —
 reloads its folders after Apply (`showReloading`, gossms's), never after
 Script Changes.
+
+## Permission gate: PostgreSQL's rules, gated inside the load, no DENY (2026-12-05)
+
+The gate (P8.6, `internal/tui/gate`) keeps goSSMS's shape — `Right`, one
+`RightsAllow`, fail open, `Item` for menus, `RequiresText` for the banner —
+but its rights are PostgreSQL's: ownership (the owner's privileges,
+inherited), a grant option, CREATEROLE/ADMIN OPTION on a role (moved at 16),
+the role's own attributes, SUPERUSER. Ownership needs to know which roles'
+privileges the connected role holds, so pgmo's `Capabilities` gained
+`Roles` (every role's `pg_has_role` USAGE and ADMIN answers, one read with
+the existing probe) rather than a per-object probe. A page is gated inside its
+load, where the owner is known, not before it as goSSMS's `requires`; the
+gated page keeps its rows, read-only, under the banner. PostgreSQL has no
+DENY, so goSSMS's `ObjectDenial`, `Site` and the per-scope DENY arms have no
+counterpart. Every rule was checked live on pg15 and pg18
+(`docs/db-rules.md` § Permission gating).

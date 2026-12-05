@@ -126,7 +126,7 @@ func pageViewGeneral(sc *db.ServerConn, dbName, schema, name string) propPage {
 				}
 				return ref.Alter(ctx, viewChanges(r))
 			}
-			return propsheet.NewForm(rows...), apply, nil
+			return ownerGated(sc, propsheet.NewForm(rows...), apply, v.Owner)
 		},
 	}
 }
@@ -171,12 +171,12 @@ func pageViewColumns(sc *db.ServerConn, dbName, schema, name string) propPage {
 
 func pageViewPrivileges(sc *db.ServerConn, dbName, schema, name string) propPage {
 	sec := sc.Server.DatabaseRef(dbName).ViewRef(schema, name).Securable()
-	return relationPrivilegesPage(sc, dbName, sec, func(ctx context.Context) ([]pgmo.PrivilegeGrant, bool, error) {
+	return relationPrivilegesPage(sc, dbName, sec, func(ctx context.Context) (string, []pgmo.PrivilegeGrant, bool, error) {
 		v, err := findView(ctx, sc, dbName, schema, name)
 		if err != nil {
-			return nil, false, err
+			return "", nil, false, err
 		}
-		return v.Privileges, v.PrivilegesDefault, nil
+		return v.Owner, v.Privileges, v.PrivilegesDefault, nil
 	})
 }
 
@@ -191,7 +191,7 @@ func pageViewComment(sc *db.ServerConn, dbName, schema, name string) propPage {
 			f, apply := commentForm(v.Comment, func(ctx context.Context, text string) error {
 				return sc.Server.DatabaseRef(dbName).ViewRef(schema, name).SetComment(ctx, text)
 			})
-			return f, apply, nil
+			return ownerGated(sc, f, apply, v.Owner)
 		},
 	}
 }
@@ -258,7 +258,7 @@ func pageMatviewGeneral(sc *db.ServerConn, dbName, schema, name string) propPage
 				}
 				return sc.Server.DatabaseRef(dbName).MaterializedViewRef(schema, name).SetOwner(ctx, to)
 			}
-			return f, apply, nil
+			return ownerGated(sc, f, apply, m.Owner)
 		},
 	}
 }
@@ -328,19 +328,19 @@ func pageMatviewStorage(sc *db.ServerConn, dbName, schema, name string) propPage
 				resetOption: func(ctx context.Context, n string) error { return ref.ResetOptions(ctx, n) },
 				note:        relationStorageNote,
 			})
-			return f, apply, nil
+			return ownerGated(sc, f, apply, m.Owner)
 		},
 	}
 }
 
 func pageMatviewPrivileges(sc *db.ServerConn, dbName, schema, name string) propPage {
 	sec := sc.Server.DatabaseRef(dbName).MaterializedViewRef(schema, name).Securable()
-	return relationPrivilegesPage(sc, dbName, sec, func(ctx context.Context) ([]pgmo.PrivilegeGrant, bool, error) {
+	return relationPrivilegesPage(sc, dbName, sec, func(ctx context.Context) (string, []pgmo.PrivilegeGrant, bool, error) {
 		m, err := findMatview(ctx, sc, dbName, schema, name)
 		if err != nil {
-			return nil, false, err
+			return "", nil, false, err
 		}
-		return m.Privileges, m.PrivilegesDefault, nil
+		return m.Owner, m.Privileges, m.PrivilegesDefault, nil
 	})
 }
 
@@ -355,7 +355,7 @@ func pageMatviewComment(sc *db.ServerConn, dbName, schema, name string) propPage
 			f, apply := commentForm(m.Comment, func(ctx context.Context, text string) error {
 				return sc.Server.DatabaseRef(dbName).MaterializedViewRef(schema, name).SetComment(ctx, text)
 			})
-			return f, apply, nil
+			return ownerGated(sc, f, apply, m.Owner)
 		},
 	}
 }

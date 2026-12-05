@@ -49,6 +49,7 @@ func testSettings(f *pgmotest.Fake) []*settingEdit {
 	mk := func(name, value string, typ pgmo.SettingType, ctx pgmo.SettingContext) *pgmo.Setting {
 		st := srv.SettingRef(name)
 		st.Value, st.Type, st.Context, st.Source = value, typ, ctx, "default"
+		st.CanAlterSystem = true // as a superuser reads it
 		return st
 	}
 	work := mk("work_mem", "4096", pgmo.SettingInteger, pgmo.ContextUser)
@@ -217,6 +218,36 @@ func TestSettingsFormEditability(t *testing.T) {
 	}
 }
 
+// A parameter the role may not ALTER SYSTEM (has_parameter_privilege false)
+// is shown, not edited, while one granted to it stays editable; with none
+// granted the page says so.
+func TestSettingsFormWithoutAlterSystem(t *testing.T) {
+	f := pgmotest.New(t)
+	edits := testSettings(f)
+	edits[3].st.CanAlterSystem = false // work_mem
+	form, _ := settingsForm(f.Server(), edits, &settingsPlace{})
+	value, reset := settingValueRow(t, form), settingResetRow(t, form)
+	selectSetting(form, 3)
+	if !value.ReadOnly() || !reset.ReadOnly() {
+		t.Errorf("work_mem not granted: value read-only %v, reset read-only %v; want both", value.ReadOnly(), reset.ReadOnly())
+	}
+	selectSetting(form, 1)
+	if value.ReadOnly() {
+		t.Error("fsync granted: value read-only")
+	}
+	if formHasNote(form, "ALTER SYSTEM none") {
+		t.Error("the none-granted note shown while one is granted")
+	}
+
+	for _, e := range edits {
+		e.st.CanAlterSystem = false
+	}
+	form, _ = settingsForm(f.Server(), edits, &settingsPlace{})
+	if !formHasNote(form, "ALTER SYSTEM none") {
+		t.Error("no note with no parameter granted")
+	}
+}
+
 // The sheet opened from a setting's node selects it; a filter matching
 // nothing leaves no parameter to edit, so typing there changes nothing; a
 // reload keeps the filter and the selection.
@@ -372,7 +403,7 @@ func TestSettingsPagesWithoutFileSettings(t *testing.T) {
 	f := pgmotest.New(t)
 	f.On("pg_file_settings", pgmotest.Fail(&pgconn.PgError{Code: "42501", Message: "permission denied for view pg_file_settings"}))
 	f.On("FROM pg_catalog.pg_settings s", pgmotest.Rows([]any{"work_mem", "4096", "kB", "Resource Usage / Memory", "d", "",
-		"user", "integer", "default", "64", "2147483647", []string{}, "4096", "4096", "", int64(0), false, false}))
+		"user", "integer", "default", "64", "2147483647", []string{}, "4096", "4096", "", int64(0), false, true}))
 	sc := &dbconn.ServerConn{Server: f.Server()}
 	form, _, err := pageSettings(sc, "").load(t.Context())
 	if err != nil {

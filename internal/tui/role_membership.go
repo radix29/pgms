@@ -7,6 +7,7 @@ import (
 
 	"github.com/radix29/pgmo"
 	"github.com/radix29/pgms/internal/db"
+	"github.com/radix29/pgms/internal/tui/gate"
 	"github.com/radix29/tuikit/propsheet"
 )
 
@@ -326,7 +327,17 @@ func pageRoleMembership(sc *db.ServerConn, name string, memberOf bool) propPage 
 				}
 				return nil
 			}
-			return f, apply, nil
+			// Members grants this role; Member Of, each row's role.
+			if !memberOf {
+				return gated(sc, f, apply, gate.RoleTarget(role), gate.RoleGrantRights()...)
+			}
+			var targets []gate.Target
+			for _, r := range roles {
+				if r.Name != name {
+					targets = append(targets, gate.RoleTarget(r))
+				}
+			}
+			return gatedBy(f, apply, gate.ReadOnlyReasonAny(gate.FactsOf(sc), targets, gate.RoleGrantRights()...))
 		},
 	}
 }

@@ -1,0 +1,299 @@
+package gate
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/radix29/pgmo"
+	"github.com/radix29/pgmo/pgmotest"
+	"github.com/radix29/pgms/internal/db"
+	"github.com/radix29/tuikit/controls"
+)
+
+// caps is a probed non-superuser "app" with the given attributes and
+// role access; "app" holds its own privileges.
+func caps(roles map[string]pgmo.RoleAccess, attrs ...string) *pgmo.Capabilities {
+	c := &pgmo.Capabilities{Role: "app", PredefinedRoles: map[string]bool{}, Roles: map[string]pgmo.RoleAccess{"app": {Privileges: true}}}
+	for k, v := range roles {
+		c.Roles[k] = v
+	}
+	for _, a := range attrs {
+		switch a {
+		case "CREATEDB":
+			c.CreateDB = true
+		case "CREATEROLE":
+			c.CreateRole = true
+		case "REPLICATION":
+			c.Replication = true
+		case "BYPASSRLS":
+			c.BypassRLS = true
+		case "SUPERUSER":
+			c.Superuser = true
+		}
+	}
+	return c
+}
+
+const (
+	v15 = pgmo.ServerVersion(150000)
+	v16 = pgmo.ServerVersion(160000)
+)
+
+// Nothing is withheld when nothing is known, nor from a superuser, nor by an
+// empty set.
+func TestRightsAllowFailsOpen(t *testing.T) {
+	every := []Right{Superuser, CreateDB, CreateRole, Replication, BypassRLS, Ownership, GrantOption, Self, RoleManage, RoleAlter, RoleGrantor}
+	target := Target{Owner: "other", Role: "su", RoleSuperuser: true, RoleReplication: true}
+	for _, f := range []Facts{
+		{},
+		{Caps: &pgmo.Capabilities{}, Version: v16}, // zero: not probed
+		{Caps: caps(map[string]pgmo.RoleAccess{"other": {}, "su": {}}, "SUPERUSER"), Version: v16},
+	} {
+		for _, r := range every {
+			if !RightsAllow(f, target, r) {
+				t.Errorf("%+v withheld by %+v", f.Caps, r)
+			}
+		}
+	}
+	if !RightsAllow(Facts{Caps: caps(nil), Version: v16}, target) {
+		t.Error("an empty set withheld")
+	}
+}
+
+// Ownership is the owner's privileges: its own, an inheriting member's; not a
+// NOINHERIT member's. An owner the probe never saw, or none, is offered.
+func TestOwnership(t *testing.T) {
+	f := Facts{Caps: caps(map[string]pgmo.RoleAccess{"grp": {Privileges: true}, "other": {}, "admin": {Admin: true}}), Version: v16}
+	for owner, want := range map[string]bool{"app": true, "grp": true, "other": false, "admin": false, "created_since": true, "": true} {
+		if got := RightsAllow(f, Target{Owner: owner}, OwnerRights()...); got != want {
+			t.Errorf("owner %q: %v, want %v", owner, got, want)
+		}
+	}
+}
+
+// A grant option held through a role whose privileges the role holds permits
+// the Privileges page; one held by a role it does not inherit, a plain
+// privilege, or PUBLIC's does not; an unknown grantee does.
+func TestGrantOption(t *testing.T) {
+	f := Facts{Caps: caps(map[string]pgmo.RoleAccess{"grp": {Privileges: true}, "other": {}}), Version: v16}
+	for _, tc := range []struct {
+		g    pgmo.PrivilegeGrant
+		want bool
+	}{
+		{pgmo.PrivilegeGrant{Grantee: "app", Grantable: true}, true},
+		{pgmo.PrivilegeGrant{Grantee: "grp", Grantable: true}, true},
+		{pgmo.PrivilegeGrant{Grantee: "new", Grantable: true}, true},
+		{pgmo.PrivilegeGrant{Grantee: "other", Grantable: true}, false},
+		{pgmo.PrivilegeGrant{Grantee: "app"}, false},
+		{pgmo.PrivilegeGrant{Grantee: "", Grantable: true}, false},
+	} {
+		got := RightsAllow(f, Target{Owner: "other", Grants: []pgmo.PrivilegeGrant{tc.g}}, PrivilegeRights()...)
+		if got != tc.want {
+			t.Errorf("%+v: %v, want %v", tc.g, got, tc.want)
+		}
+	}
+	if !RightsAllow(f, Target{Owner: "grp"}, PrivilegeRights()...) {
+		t.Error("the owner's member refused the Privileges page")
+	}
+}
+
+// The role rules, by version, as checked live on pg15 and pg18.
+func TestRoleRights(t *testing.T) {
+	admin := map[string]pgmo.RoleAccess{"managed": {Admin: true}, "plain": {}, "su": {Admin: true}}
+	managed, plain := Target{Role: "managed"}, Target{Role: "plain"}
+	su := Target{Role: "su", RoleSuperuser: true}
+	repl := Target{Role: "plain", RoleReplication: true}
+	self := Target{Role: "app"}
+	created := Target{Role: "created_since"}
+	for _, tc := range []struct {
+		name  string
+		f     Facts
+		t     Target
+		right Right
+		want  bool
+	}{
+		// 15: CREATEROLE manages every non-superuser role.
+		{"15 manage plain", Facts{caps(admin, "CREATEROLE"), v15}, plain, RoleManage, true},
+		{"15 manage su", Facts{caps(admin, "CREATEROLE"), v15}, su, RoleManage, false},
+		{"15 manage no createrole", Facts{caps(admin), v15}, managed, RoleManage, false},
+		{"15 alter replication role", Facts{caps(admin, "CREATEROLE"), v15}, repl, RoleAlter, false},
+		{"15 manage replication role", Facts{caps(admin, "CREATEROLE"), v15}, repl, RoleManage, true},
+		{"15 grant by createrole", Facts{caps(admin, "CREATEROLE"), v15}, plain, RoleGrantor, true},
+		{"15 grant by admin", Facts{caps(admin), v15}, managed, RoleGrantor, true},
+		{"15 grant nothing", Facts{caps(admin), v15}, plain, RoleGrantor, false},
+		{"15 grant su", Facts{caps(admin, "CREATEROLE"), v15}, su, RoleGrantor, false},
+		// 16: CREATEROLE and ADMIN OPTION on the role.
+		{"16 manage admin", Facts{caps(admin, "CREATEROLE"), v16}, managed, RoleManage, true},
+		{"16 manage no admin", Facts{caps(admin, "CREATEROLE"), v16}, plain, RoleManage, false},
+		{"16 manage admin no createrole", Facts{caps(admin), v16}, managed, RoleManage, false},
+		{"16 manage created since", Facts{caps(admin, "CREATEROLE"), v16}, created, RoleManage, true},
+		{"16 alter replication role", Facts{caps(admin, "CREATEROLE"), v16}, Target{Role: "managed", RoleReplication: true}, RoleAlter, true},
+		{"16 manage su", Facts{caps(admin, "CREATEROLE"), v16}, su, RoleManage, false},
+		{"16 grant by createrole", Facts{caps(admin, "CREATEROLE"), v16}, plain, RoleGrantor, false},
+		{"16 grant by admin", Facts{caps(admin), v16}, managed, RoleGrantor, true},
+		{"16 grant created since", Facts{caps(admin), v16}, created, RoleGrantor, true},
+		{"16 grant su", Facts{caps(admin), v16}, su, RoleGrantor, false},
+		// Self.
+		{"self", Facts{caps(admin), v16}, self, Self, true},
+		{"not self", Facts{caps(admin), v16}, plain, Self, false},
+	} {
+		if got := RightsAllow(tc.f, tc.t, tc.right); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The role sets: a role may change its own password and defaults, not its
+// comment or attributes.
+func TestRoleSets(t *testing.T) {
+	f := Facts{Caps: caps(nil), Version: v16}
+	self := Target{Role: "app"}
+	if !RightsAllow(f, self, RoleGeneralRights()...) || !RightsAllow(f, self, RoleParameterRights()...) {
+		t.Error("own General or Parameters withheld")
+	}
+	if RightsAllow(f, self, RoleCommentRights()...) {
+		t.Error("own Comment offered without CREATEROLE")
+	}
+	if AllowsAll(f, self, RoleAttributeRights("LOGIN", v16)...) {
+		t.Error("own LOGIN offered without CREATEROLE")
+	}
+}
+
+// Each attribute's groups, by version and by what the role holds itself.
+func TestRoleAttributeRights(t *testing.T) {
+	roles := map[string]pgmo.RoleAccess{"managed": {Admin: true}}
+	managed := Target{Role: "managed"}
+	for _, tc := range []struct {
+		attr  string
+		v     pgmo.ServerVersion
+		attrs []string
+		want  bool
+	}{
+		{"LOGIN", v15, []string{"CREATEROLE"}, true},
+		{"LOGIN", v16, []string{"CREATEROLE"}, true},
+		{"LOGIN", v16, nil, false},
+		{"SUPERUSER", v16, []string{"CREATEROLE", "CREATEDB", "REPLICATION", "BYPASSRLS"}, false},
+		{"SUPERUSER", v16, []string{"SUPERUSER"}, true},
+		{"CREATEDB", v15, []string{"CREATEROLE"}, true},
+		{"CREATEDB", v16, []string{"CREATEROLE"}, false},
+		{"CREATEDB", v16, []string{"CREATEROLE", "CREATEDB"}, true},
+		{"CREATEDB", v16, []string{"CREATEDB"}, false},
+		{"REPLICATION", v15, []string{"CREATEROLE", "REPLICATION"}, false},
+		{"REPLICATION", v16, []string{"CREATEROLE"}, false},
+		{"REPLICATION", v16, []string{"CREATEROLE", "REPLICATION"}, true},
+		{"BYPASSRLS", v15, []string{"CREATEROLE", "BYPASSRLS"}, false},
+		{"BYPASSRLS", v16, []string{"CREATEROLE", "BYPASSRLS"}, true},
+		{"BYPASSRLS", v16, []string{"CREATEROLE"}, false},
+		{"CREATEROLE", v16, []string{"CREATEROLE"}, true},
+	} {
+		f := Facts{Caps: caps(roles, tc.attrs...), Version: tc.v}
+		if got := AllowsAll(f, managed, RoleAttributeRights(tc.attr, tc.v)...); got != tc.want {
+			t.Errorf("%s on %d holding %v: %v, want %v", tc.attr, tc.v, tc.attrs, got, tc.want)
+		}
+	}
+}
+
+// Each attribute right reads its own attribute.
+func TestAttributeRightsReadTheirField(t *testing.T) {
+	for _, tc := range []struct {
+		r    Right
+		attr string
+	}{{CreateDB, "CREATEDB"}, {CreateRole, "CREATEROLE"}, {Replication, "REPLICATION"}, {BypassRLS, "BYPASSRLS"}} {
+		for _, held := range []string{"CREATEDB", "CREATEROLE", "REPLICATION", "BYPASSRLS"} {
+			f := Facts{Caps: caps(nil, held), Version: v16}
+			if got := RightsAllow(f, Target{}, tc.r); got != (held == tc.attr) {
+				t.Errorf("%s holding %s: %v", tc.attr, held, got)
+			}
+		}
+	}
+	f := Facts{Caps: caps(nil, "CREATEDB", "CREATEROLE", "REPLICATION", "BYPASSRLS"), Version: v16}
+	if RightsAllow(f, Target{}, LeakproofRights()...) {
+		t.Error("LEAKPROOF offered to a non-superuser")
+	}
+}
+
+// AllowsAny passes when one target does; none passing withholds; no target
+// withholds nothing.
+func TestAllowsAny(t *testing.T) {
+	f := Facts{Caps: caps(map[string]pgmo.RoleAccess{"a": {}, "b": {Admin: true}}), Version: v16}
+	if !AllowsAny(f, []Target{{Role: "a"}, {Role: "b"}}, RoleGrantRights()...) {
+		t.Error("withheld with b grantable")
+	}
+	if AllowsAny(f, []Target{{Role: "a"}}, RoleGrantRights()...) {
+		t.Error("offered with nothing grantable")
+	}
+	if !AllowsAny(f, nil, RoleGrantRights()...) {
+		t.Error("no targets withheld")
+	}
+	if ReadOnlyReasonAny(f, []Target{{Role: "b"}}, RoleGrantRights()...) != "" {
+		t.Error("a reason while allowed")
+	}
+	if got := ReadOnlyReasonAny(f, []Target{{Role: "a"}}, RoleGrantRights()...); got != ReadOnlyPrefix+"Requires ADMIN OPTION on a role or SUPERUSER." {
+		t.Errorf("reason %q", got)
+	}
+}
+
+// The sentence names what would permit the action, SUPERUSER last.
+func TestRequiresText(t *testing.T) {
+	f16 := Facts{Caps: caps(nil), Version: v16}
+	f15 := Facts{Caps: caps(nil), Version: v15}
+	for _, tc := range []struct {
+		f      Facts
+		t      Target
+		rights []Right
+		want   string
+	}{
+		{f16, Target{Owner: "grp"}, OwnerRights(), "Requires the privileges of its owner (grp) or SUPERUSER."},
+		{f16, Target{Owner: "grp"}, PrivilegeRights(), "Requires the privileges of its owner (grp), a privilege on it WITH GRANT OPTION or SUPERUSER."},
+		{f16, Target{Role: "r"}, RoleGeneralRights(), "Requires CREATEROLE with ADMIN OPTION on r or SUPERUSER."},
+		{f15, Target{Role: "r"}, RoleGeneralRights(), "Requires CREATEROLE or SUPERUSER."},
+		{f15, Target{Role: "r", RoleReplication: true}, RoleGeneralRights(), "Requires SUPERUSER."},
+		{f16, Target{Role: "r", RoleSuperuser: true}, RoleCommentRights(), "Requires SUPERUSER."},
+		{f15, Target{Role: "r"}, RoleGrantRights(), "Requires ADMIN OPTION on r or CREATEROLE or SUPERUSER."},
+		{f16, Target{}, []Right{CreateDB, Superuser}, "Requires the CREATEDB attribute or SUPERUSER."},
+	} {
+		if got := RequiresText(tc.f, tc.t, tc.rights...); got != tc.want {
+			t.Errorf("RequiresText = %q, want %q", got, tc.want)
+		}
+	}
+	f16 = Facts{Caps: caps(map[string]pgmo.RoleAccess{"grp": {}}), Version: v16}
+	if got := ReadOnlyReason(f16, Target{Owner: "grp"}, OwnerRights()...); !strings.HasPrefix(got, ReadOnlyPrefix) {
+		t.Errorf("ReadOnlyReason = %q", got)
+	}
+	if got := ReadOnlyReason(f16, Target{Owner: "app"}, OwnerRights()...); got != "" {
+		t.Errorf("ReadOnlyReason for the owner = %q", got)
+	}
+}
+
+// Item ANDs the gate into the item's own predicate, with a note shown only
+// when the gate is why it is grey.
+func TestItem(t *testing.T) {
+	sc := &db.ServerConn{} // unprobed: offered
+	item := Item(controls.MenuItem{Label: "Drop"}, sc, Target{Owner: "other"}, OwnerRights()...)
+	if !item.Enabled() {
+		t.Error("an unprobed connection withheld the item")
+	}
+	if item.Note != "needs ownership" || !item.NoteWhen() {
+		t.Errorf("note %q", item.Note)
+	}
+	off := Item(controls.MenuItem{Label: "Drop", Enabled: func() bool { return false }}, sc, Target{}, OwnerRights()...)
+	if off.Enabled() || off.NoteWhen() {
+		t.Error("the item's own predicate lost, or the note blamed the gate")
+	}
+	if same := Item(controls.MenuItem{Label: "x"}, sc, Target{}); same.Enabled != nil || same.Note != "" {
+		t.Error("an item with no rights was changed")
+	}
+
+	// Probed as "app", owning nothing of "other"'s.
+	f := pgmotest.New(t)
+	f.On("pg_has_role", pgmotest.Rows([]any{"app", false, false, false, false, false, []string{}, []string{},
+		[]string{"app", "other"}, []bool{true, false}, []bool{false, false}}))
+	probed := &db.ServerConn{Server: f.Server()}
+	probed.ProbeCapabilities(t.Context())
+	if Item(controls.MenuItem{Label: "Drop"}, probed, Target{Owner: "other"}, OwnerRights()...).Enabled() {
+		t.Error("offered to a role not holding the owner's privileges")
+	}
+	if !Item(controls.MenuItem{Label: "Drop"}, probed, Target{Owner: "app"}, OwnerRights()...).Enabled() {
+		t.Error("withheld from the owner")
+	}
+}

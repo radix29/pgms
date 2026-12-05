@@ -201,7 +201,7 @@ func pageSequenceGeneral(sc *db.ServerConn, dbName, schema, name string) propPag
 				}
 				return nil
 			}
-			return f, apply, nil
+			return ownerGated(sc, f, apply, s.Owner)
 		},
 	}
 }
@@ -277,7 +277,7 @@ func pageSequencePrivileges(sc *db.ServerConn, dbName, schema, name string) prop
 			sec := d.SequenceRef(schema, name).Securable()
 			f, apply := buildPrivilegesForm(roles, pgmo.SecurableSequence.Privileges(), s.Privileges, s.PrivilegesDefault,
 				func(ctx context.Context, c pgmo.PrivilegeChange) error { return d.ApplyPrivileges(ctx, sec, c) })
-			return f, apply, nil
+			return privilegesGated(sc, f, apply, s.Owner, s.Privileges)
 		},
 	}
 }
@@ -293,7 +293,7 @@ func pageSequenceComment(sc *db.ServerConn, dbName, schema, name string) propPag
 			f, apply := commentForm(s.Comment, func(ctx context.Context, text string) error {
 				return sc.Server.DatabaseRef(dbName).SequenceRef(schema, name).SetComment(ctx, text)
 			})
-			return f, apply, nil
+			return ownerGated(sc, f, apply, s.Owner)
 		},
 	}
 }

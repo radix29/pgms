@@ -10,6 +10,7 @@ import (
 
 	"github.com/radix29/pgmo"
 	"github.com/radix29/pgms/internal/db"
+	"github.com/radix29/pgms/internal/tui/gate"
 	"github.com/radix29/tuikit/propsheet"
 )
 
@@ -109,6 +110,24 @@ func (r roleRows) attributes() pgmo.RoleAttributes {
 	return a
 }
 
+// gate makes each attribute row the gate's (P8.6): a role allowed the page
+// (its own, for the password) may still be refused an attribute, and that
+// row is read-only.
+func (r roleRows) gate(f gate.Facts, t gate.Target, v pgmo.ServerVersion) {
+	for _, a := range []struct {
+		row  interface{ SetReadOnly(bool) }
+		attr string
+	}{
+		{r.login, "LOGIN"}, {r.superuser, "SUPERUSER"}, {r.createDB, "CREATEDB"}, {r.createRole, "CREATEROLE"},
+		{r.inherit, "INHERIT"}, {r.replication, "REPLICATION"}, {r.bypassRLS, "BYPASSRLS"},
+		{r.connLimit, "CONNECTION LIMIT"}, {r.validUntil, "VALID UNTIL"},
+	} {
+		if !gate.AllowsAll(f, t, gate.RoleAttributeRights(a.attr, v)...) {
+			a.row.SetReadOnly(true)
+		}
+	}
+}
+
 // passwordError is the Password section's refusal, or nil.
 func (r roleRows) passwordError() error {
 	pw := r.password.Value()
@@ -167,9 +186,15 @@ func pageRoleGeneral(sc *db.ServerConn, name string) propPage {
 			r.password.SetValidate(func(string) error { return r.passwordError() })
 			r.confirm.SetValidate(func(string) error { return r.passwordError() })
 
+			v := sc.Server.Version()
+			target := gate.RoleTarget(role)
+			r.gate(gate.FactsOf(sc), target, v)
+
 			inheritNote := "Inherit: the role uses the privileges of the roles it is a member of without SET ROLE."
-			if sc.Server.Version() >= pgmo.PostgreSQL16 {
+			grantNote := " Only a superuser grants Superuser, Replication and Bypass row-level security, or alters a role with Replication."
+			if v >= pgmo.PostgreSQL16 {
 				inheritNote = "Inherit is the default of each membership's INHERIT option granted to this role later; the Member Of page sets it per membership."
+				grantNote = " Only a superuser grants Superuser; Create databases, Replication and Bypass row-level security only a role holding them itself."
 			}
 			rows := append(head,
 				propsheet.Section("Attributes"),
@@ -181,7 +206,7 @@ func pageRoleGeneral(sc *db.ServerConn, name string) propPage {
 				r.replication,
 				r.bypassRLS,
 				r.connLimit,
-				propsheet.Note(inheritNote+" Only a superuser grants Superuser, Replication and Bypass row-level security."),
+				propsheet.Note(inheritNote+grantNote),
 				propsheet.Section("Password"),
 				r.password,
 				r.confirm,
@@ -210,7 +235,7 @@ func pageRoleGeneral(sc *db.ServerConn, name string) propPage {
 				}
 				return nil
 			}
-			return f, apply, nil
+			return gated(sc, f, apply, target, gate.RoleGeneralRights()...)
 		},
 	}
 }
@@ -254,7 +279,7 @@ func pageRoleParameters(sc *db.ServerConn, name string) propPage {
 				note: "ALTER ROLE … SET: the defaults every session of this role gets; one for a database (IN DATABASE) " +
 					"outranks the role's own, which outranks the database's. Sessions already connected keep theirs.",
 			})
-			return f, apply, nil
+			return gated(sc, f, apply, gate.RoleTarget(role), gate.RoleParameterRights()...)
 		},
 	}
 }
@@ -270,7 +295,7 @@ func pageRoleComment(sc *db.ServerConn, name string) propPage {
 			f, apply := commentForm(role.Comment, func(ctx context.Context, text string) error {
 				return sc.Server.RoleRef(name).SetComment(ctx, text)
 			})
-			return f, apply, nil
+			return gated(sc, f, apply, gate.RoleTarget(role), gate.RoleCommentRights()...)
 		},
 	}
 }

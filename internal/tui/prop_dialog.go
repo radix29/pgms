@@ -7,6 +7,7 @@ import (
 
 	"github.com/radix29/pgmo"
 	"github.com/radix29/pgms/internal/db"
+	"github.com/radix29/pgms/internal/tui/gate"
 	"github.com/radix29/tuikit/propsheet"
 )
 
@@ -16,8 +17,10 @@ import (
 // page list, the per-page load state and the buttons. The apply pipeline and
 // Script Changes are prop_apply.go's.
 //
-// Not ported yet: a page's requires and the read-only banner (P8.6's gate),
-// the renaming page (no sheet renames: Rename is the tree's, P8.7), the planned
+// The read-only banner (P8.6) is gated inside each page's load (gated), not
+// before it as gossms's requires: ownership needs the owner the load reads.
+//
+// Not ported yet: the renaming page (no sheet renames: Rename is the tree's, P8.7), the planned
 // dialogs and page actions (no sheet needs them). showReloading came with
 // P8.5b's Role and Database sheets.
 
@@ -39,6 +42,38 @@ type propApply func(ctx context.Context) error
 type propPage struct {
 	title string
 	load  func(ctx context.Context) (*propsheet.Form, propApply, error)
+}
+
+// gated is a page load's result under the gate (P8.6): f and apply as built
+// while the connected role may make the page's writes on t — any one of
+// rights — and otherwise f read-only under the gate's banner, with no apply.
+// The probe is read from its cache, so this costs no query.
+func gated(sc *db.ServerConn, f *propsheet.Form, apply propApply, t gate.Target, rights ...gate.Right) (*propsheet.Form, propApply, error) {
+	return gatedBy(f, apply, gate.ReadOnlyReason(gate.FactsOf(sc), t, rights...))
+}
+
+// gatedBy is gated over the gate's answer: reason, "" for a page that may be
+// written. A page with nothing to write (apply nil) is never gated.
+func gatedBy(f *propsheet.Form, apply propApply, reason string) (*propsheet.Form, propApply, error) {
+	if apply == nil || reason == "" {
+		return f, apply, nil
+	}
+	f.Prepend(propsheet.Note(reason))
+	f.SetReadOnly(true)
+	return f, nil, nil
+}
+
+// ownerGated is gated for a page whose writes need the object's owner's
+// privileges (gate.OwnerRights): most General, Options, Storage and Comment
+// pages.
+func ownerGated(sc *db.ServerConn, f *propsheet.Form, apply propApply, owner string) (*propsheet.Form, propApply, error) {
+	return gated(sc, f, apply, gate.Target{Owner: owner}, gate.OwnerRights()...)
+}
+
+// privilegesGated is gated for a Privileges page: the owner's privileges, or
+// a grant option in grants (gate.PrivilegeRights).
+func privilegesGated(sc *db.ServerConn, f *propsheet.Form, apply propApply, owner string, grants []pgmo.PrivilegeGrant) (*propsheet.Form, propApply, error) {
+	return gated(sc, f, apply, gate.Target{Owner: owner, Grants: grants}, gate.PrivilegeRights()...)
 }
 
 // errPageLoadPanicked is a page whose loader panicked: the page says so rather

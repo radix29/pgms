@@ -1,0 +1,128 @@
+package gate
+
+import (
+	"github.com/radix29/pgmo"
+	"github.com/radix29/pgms/internal/db"
+)
+
+// allows.go is the rule itself: whether any one of a set of rights permits an
+// action on a target.
+
+// Allows reports whether an action on t needing any one of rights may still be
+// offered on sc, from the cached probe: no query, so menus may ask it while
+// they draw.
+func Allows(sc *db.ServerConn, t Target, rights ...Right) bool {
+	return RightsAllow(FactsOf(sc), t, rights...)
+}
+
+// RightsAllow is the whole of the rule, in one place: whether an action on t
+// needing any one of rights may still be offered, given f.
+//
+// The test is "not refused", never "known to hold": the action is withheld
+// only when the probe answered and every right reads "no". An empty set
+// withholds nothing.
+func RightsAllow(f Facts, t Target, rights ...Right) bool {
+	if len(rights) == 0 || !f.Caps.Probed() || f.Caps.IsSuperuser() {
+		return true
+	}
+	for _, r := range rights {
+		if f.permits(r, t) {
+			return true
+		}
+	}
+	return false
+}
+
+// AllowsAll is RightsAllow for an action needing a right from *each* of
+// groups: every group is any-of and every group must pass. For a statement
+// refused with either half missing — from 16, ALTER ROLE … CREATEDB needs
+// RoleAlter on the role and CREATEDB of one's own.
+func AllowsAll(f Facts, t Target, groups ...[]Right) bool {
+	for _, g := range groups {
+		if !RightsAllow(f, t, g...) {
+			return false
+		}
+	}
+	return true
+}
+
+// AllowsAny reports whether rights permit the action on at least one of
+// targets — a page whose rows are each another target (Member Of, each row a
+// role to be granted). No targets withholds nothing.
+func AllowsAny(f Facts, targets []Target, rights ...Right) bool {
+	if len(targets) == 0 {
+		return true
+	}
+	for _, t := range targets {
+		if RightsAllow(f, t, rights...) {
+			return true
+		}
+	}
+	return false
+}
+
+// permits reports whether r permits the action on t for a probed
+// non-superuser. Unknown answers (a role created since the probe) permit.
+func (f Facts) permits(r Right, t Target) bool {
+	c := f.Caps
+	v16 := f.Version >= pgmo.PostgreSQL16
+	switch r.kind {
+	case kindAttribute:
+		switch r.attr {
+		case "CREATEDB":
+			return c.CreateDB
+		case "CREATEROLE":
+			return c.CreateRole
+		case "REPLICATION":
+			return c.Replication
+		case "BYPASSRLS":
+			return c.BypassRLS
+		}
+	case kindOwner:
+		return holds(c, t.Owner)
+	case kindGrantOption:
+		for _, g := range t.Grants {
+			// PUBLIC cannot hold a grant option.
+			if g.Grantable && !g.IsPublic() && holds(c, g.Grantee) {
+				return true
+			}
+		}
+	case kindSelf:
+		// A probed role always has a name, so no target role never matches.
+		return t.Role == c.Role
+	case kindRoleManage:
+		return f.manages(t, v16)
+	case kindRoleAlter:
+		return f.manages(t, v16) && (v16 || !t.RoleReplication)
+	case kindRoleGrantor:
+		if t.RoleSuperuser {
+			return false
+		}
+		if !v16 && c.CreateRole {
+			return true
+		}
+		admin, known := c.AdminOf(t.Role)
+		return admin || !known || t.Role == ""
+	}
+	return false
+}
+
+// manages is RoleManage: CREATEROLE, and from 16 ADMIN OPTION on the role;
+// never a superuser role.
+func (f Facts) manages(t Target, v16 bool) bool {
+	if t.RoleSuperuser || !f.Caps.CreateRole {
+		return false
+	}
+	if !v16 || t.Role == "" {
+		return true
+	}
+	admin, known := f.Caps.AdminOf(t.Role)
+	return admin || !known
+}
+
+// holds reports whether c holds role's privileges, unknown (a role created
+// since the probe, or none named: "" is no role's name) counting as held.
+func holds(c *pgmo.Capabilities, role string) bool {
+	held, known := c.HoldsPrivilegesOf(role)
+	return held || !known
+}

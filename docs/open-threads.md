@@ -89,15 +89,16 @@ P9's results and editor as in gossms.
 - The Delete confirmation and History labels name a connection by
   `connectionLabel`; the dedup key stays `GeneratedName`.
 
-## P7.6 capability probe: what P8.6 wires up
+## P7.6 capability probe: what is not read yet
 
-`internal/db` probes and caches (`PLAN.md` P7.6); nothing reads it yet.
+`internal/db` probes and caches (`PLAN.md` P7.6); the gate (P8.6) reads the
+cluster scope (`Capabilities`). The server-node Refresh re-probe and the
+selection's priming of `DatabasePrivileges` landed with P8.1.
 
-The server-node Refresh re-probe and the selection's priming of
-`DatabasePrivileges` landed with P8.1. Left for P8.6:
-
-- `gate` (ARCHITECTURE.md § Package map) reads `Capabilities().Probed()`
-  and `known` before withholding anything (`docs/db-rules.md`).
+- **`DatabasePrivileges` gates nothing yet**: no action offered today needs
+  CREATE, CONNECT or TEMPORARY on a database. New Schema (CREATE on the
+  database, P8.7) is the first; a gate right for it reads `known` before
+  withholding (`docs/db-rules.md`).
 - A database created through pgMS is unknown — offered — until a
   server-node Refresh: `DatabasePrivileges` does not re-probe for a name it did not see.
 
@@ -184,10 +185,6 @@ The server-node Refresh re-probe and the selection's priming of
 
 ## P8.5a Properties framework: what it leaves out
 
-- **No page is gated** (P8.6): every page is editable and the server
-  refuses what the role may not do, with its own sentence on the message
-  line. gossms's `requires`/read-only banner, `pageReadOnlyReason` and
-  permission advice come with the gate.
 - **Script Changes has no query window to open** (P9): the script is copied
   to the clipboard and shown read-only (`ScriptDialog`). P9 opens it in a
   query window on the dialog's connection and database, as gossms's
@@ -267,8 +264,6 @@ The server-node Refresh re-probe and the selection's priming of
   sheets are not in P8.5's list.
 - **The Storage page's tablespace list is read when the page loads**; a
   tablespace created meanwhile appears after F5. pg_global is never offered.
-- **Leakproof** is offered to every role; the server refuses it but to a
-  superuser (P8.6's gate).
 
 ## P8.5d Server Settings: what it leaves out
 
@@ -295,6 +290,31 @@ The server-node Refresh re-probe and the selection's priming of
 - **The server node has no Properties** (gossms's Server Properties:
   General, Memory, Connections…). Its facts are Details'; its parameters
   this sheet's.
+
+## P8.6 permission gate: what it leaves out
+
+- **No menu item is gated yet**: no write action is on a menu until P8.7
+  (New/Rename/Delete). `gate.Item` is there for them, tested.
+- **Member Of is gated as a page**: offered while the role may grant any
+  other role (ADMIN OPTION on one, or CREATEROLE before 16); a row for a
+  group it may not grant stays editable and the server refuses it. tuikit's
+  `ToggleGridRow` has no per-row lock.
+- **A role created since the probe is unknown, so offered**, as is an object
+  it owns; a server-node Refresh re-probes. Grants made since likewise reach
+  the gate only after a Refresh.
+- **The banner says "this role"**: it is `current_user`, which a `role=`
+  custom property (SET ROLE at login) makes differ from the user the tree's
+  root names.
+- **ALTER SYSTEM by a non-superuser**: a role granted ALTER SYSTEM on a
+  parameter may write it, but Apply's `pg_reload_conf()` needs EXECUTE on it
+  (revoked from PUBLIC), so the reload fails after the write landed; the
+  gate does not ask about the reload.
+- **Parameters pages are gated as a whole**: a database owner or a role's
+  own defaults cover user-context parameters; a superuser-context one
+  (`log_statement`) is refused by the server, not withheld.
+- **Owner changes are gated on ownership only**: the server also wants
+  membership (from 16, SET) in the new owner, and CREATEDB for a database;
+  it refuses the change if those are missing.
 
 ## gokit: two copies until gossms switches
 

@@ -91,7 +91,7 @@ func pageTablespaceGeneral(sc *db.ServerConn, name string) propPage {
 				}
 				return sc.Server.TablespaceRef(name).SetOwner(ctx, to)
 			}
-			return f, apply, nil
+			return ownerGated(sc, f, apply, t.Owner)
 		},
 	}
 }
@@ -192,7 +192,7 @@ func pageTablespaceOptions(sc *db.ServerConn, name string) propPage {
 				}
 				return nil
 			}
-			return f, apply, nil
+			return ownerGated(sc, f, apply, t.Owner)
 		},
 	}
 }
@@ -212,7 +212,7 @@ func pageTablespacePrivileges(sc *db.ServerConn, name string) propPage {
 			sec := sc.Server.TablespaceRef(name).Securable()
 			f, apply := buildPrivilegesForm(roles, pgmo.SecurableTablespace.Privileges(), t.Privileges, t.PrivilegesDefault,
 				func(ctx context.Context, c pgmo.PrivilegeChange) error { return sc.Server.ApplyPrivileges(ctx, sec, c) })
-			return f, apply, nil
+			return privilegesGated(sc, f, apply, t.Owner, t.Privileges)
 		},
 	}
 }
@@ -228,7 +228,7 @@ func pageTablespaceComment(sc *db.ServerConn, name string) propPage {
 			f, apply := commentForm(t.Comment, func(ctx context.Context, text string) error {
 				return sc.Server.TablespaceRef(name).SetComment(ctx, text)
 			})
-			return f, apply, nil
+			return ownerGated(sc, f, apply, t.Owner)
 		},
 	}
 }

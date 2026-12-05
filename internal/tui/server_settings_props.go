@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -69,9 +70,13 @@ func (e *settingEdit) change() string {
 	return ""
 }
 
-// fixed reports a parameter no ALTER SYSTEM can change: one set when the
-// server was built or initialised.
-func (e *settingEdit) fixed() bool { return e.st.Context == pgmo.ContextInternal }
+// fixed reports a parameter this page cannot change: one set when the server
+// was built or initialised, or one the connected role may not ALTER SYSTEM
+// (P8.6's gate, per row: the server's own answer, has_parameter_privilege,
+// read with the setting — a superuser, or a role granted ALTER SYSTEM on it).
+func (e *settingEdit) fixed() bool {
+	return e.st.Context == pgmo.ContextInternal || !e.st.CanAlterSystem
+}
 
 // settingColumns are the Details pane's, the pending change beside Value where
 // it is seen without scrolling.
@@ -444,6 +449,9 @@ func settingsForm(srv *pgmo.Server, edits []*settingEdit, place *settingsPlace) 
 		propsheet.Section("Settings (pg_settings)"),
 		filter,
 		gridRow,
+	}
+	if len(edits) > 0 && !slices.ContainsFunc(edits, func(e *settingEdit) bool { return e.st.CanAlterSystem }) {
+		rows = append(rows, propsheet.Note("Read-only: this role may ALTER SYSTEM none of these parameters. It needs SUPERUSER, or ALTER SYSTEM granted on a parameter."))
 	}
 	if pending > 0 {
 		rows = append(rows, propsheet.Note(fmt.Sprintf("%d changed in the configuration files wait for a server restart (Pending Restart): Value is still the running one, New value the files'. Apply the running value to undo the change.", pending)))

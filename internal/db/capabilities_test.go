@@ -39,7 +39,7 @@ var errReset = errors.New("connection reset by peer")
 
 // capabilitiesAnswer is the cluster-scope read (pgmo's capabilitiesQuery, in
 // its SELECT order: role, five attributes, the defined and the held
-// predefined roles).
+// predefined roles, the role names with their usage and admin answers).
 func (s *capTestScript) capabilitiesAnswer(q pgmotest.Query) pgmotest.Result {
 	s.mu.Lock()
 	s.srvReads++
@@ -57,7 +57,8 @@ func (s *capTestScript) capabilitiesAnswer(q pgmotest.Query) pgmotest.Result {
 		held = append(held, "pg_monitor")
 	}
 	return pgmotest.Result{Rows: [][]any{{"app", false, false, true, false, false,
-		[]string{"pg_monitor", "pg_signal_backend"}, held}}}
+		[]string{"pg_monitor", "pg_signal_backend"}, held,
+		[]string{"app"}, []bool{true}, []bool{false}}}}
 }
 
 // privilegesAnswer is the database privileges read (pgmo's

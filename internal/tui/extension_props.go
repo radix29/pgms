@@ -147,7 +147,7 @@ func pageExtensionGeneral(sc *db.ServerConn, dbName, name string) propPage {
 				}
 				return nil
 			}
-			return f, apply, nil
+			return ownerGated(sc, f, apply, e.Owner)
 		},
 	}
 }
@@ -193,7 +193,7 @@ func pageExtensionComment(sc *db.ServerConn, dbName, name string) propPage {
 			f, apply := commentForm(e.Comment, func(ctx context.Context, text string) error {
 				return sc.Server.DatabaseRef(dbName).ExtensionRef(name).SetComment(ctx, text)
 			})
-			return f, apply, nil
+			return ownerGated(sc, f, apply, e.Owner)
 		},
 	}
 }

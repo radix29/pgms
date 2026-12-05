@@ -1,11 +1,13 @@
 package tui
 
 import (
+	"maps"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/radix29/pgmo"
+	"github.com/radix29/pgms/internal/tui/gate"
 	"github.com/radix29/tuikit/propsheet"
 )
 
@@ -254,4 +256,53 @@ func TestFollowMembershipToggles(t *testing.T) {
 	if got := grid.Values()[0]; !slices.Equal(got, []bool{true, true}) {
 		t.Errorf("15, after Admin: %v, want granted with admin", got)
 	}
+}
+
+// The General page's rows follow the gate: on 16 a CREATEROLE role with ADMIN
+// OPTION on the role may change LOGIN and the limit but not CREATEDB, which
+// it lacks itself, nor SUPERUSER; on its own role (no ADMIN OPTION on
+// itself) nothing but the password.
+func TestRoleRowsGate(t *testing.T) {
+	sc := probedConn(t, pgmo.PostgreSQL16)
+	f := gate.FactsOf(sc)
+	readOnly := func(r roleRows) map[string]bool {
+		return map[string]bool{
+			"login": r.login.ReadOnly(), "superuser": r.superuser.ReadOnly(), "createdb": r.createDB.ReadOnly(),
+			"createrole": r.createRole.ReadOnly(), "inherit": r.inherit.ReadOnly(), "replication": r.replication.ReadOnly(),
+			"bypassrls": r.bypassRLS.ReadOnly(), "connlimit": r.connLimit.ReadOnly(), "validuntil": r.validUntil.ReadOnly(),
+			"password": r.password.ReadOnly(),
+		}
+	}
+	managed := testRoleRows()
+	managed.gate(f, gate.Target{Role: "managed"}, pgmo.PostgreSQL16)
+	want := map[string]bool{"superuser": true, "createdb": true, "replication": true, "bypassrls": true}
+	if got := readOnly(managed); !maps.Equal(got, withFalse(got, want)) {
+		t.Errorf("managed role: read-only %v, want %v", got, want)
+	}
+	self := testRoleRows()
+	self.gate(f, gate.Target{Role: "app"}, pgmo.PostgreSQL16)
+	for k, ro := range readOnly(self) {
+		if ro != (k != "password") {
+			t.Errorf("own role: %s read-only %v", k, ro)
+		}
+	}
+	// Unprobed: every row offered.
+	open := testRoleRows()
+	open.gate(gate.Facts{}, gate.Target{Role: "x"}, pgmo.PostgreSQL16)
+	for k, ro := range readOnly(open) {
+		if ro {
+			t.Errorf("unprobed: %s read-only", k)
+		}
+	}
+}
+
+// withFalse is want with every key of got it lacks set false.
+func withFalse(got, want map[string]bool) map[string]bool {
+	out := maps.Clone(want)
+	for k := range got {
+		if _, ok := out[k]; !ok {
+			out[k] = false
+		}
+	}
+	return out
 }

@@ -116,7 +116,7 @@ func pageDatabaseGeneral(sc *db.ServerConn, name string) propPage {
 				}
 				return sc.Server.DatabaseRef(name).SetOwner(ctx, to)
 			}
-			return f, apply, nil
+			return ownerGated(sc, f, apply, d.Owner)
 		},
 	}
 }
@@ -194,7 +194,7 @@ func pageDatabaseOptions(sc *db.ServerConn, name string) propPage {
 				}
 				return sc.Server.DatabaseRef(name).Alter(ctx, ch)
 			}
-			return f, apply, nil
+			return ownerGated(sc, f, apply, d.Owner)
 		},
 	}
 }
@@ -217,7 +217,7 @@ func pageDatabaseParameters(sc *db.ServerConn, name string) propPage {
 				note: "ALTER DATABASE … SET: the defaults every session starting in this database gets, under a role's own " +
 					"(ALTER ROLE … IN DATABASE) and a session's SET. Sessions already connected keep theirs.",
 			})
-			return f, apply, nil
+			return ownerGated(sc, f, apply, d.Owner)
 		},
 	}
 }
@@ -237,7 +237,7 @@ func pageDatabasePrivileges(sc *db.ServerConn, name string) propPage {
 			sec := sc.Server.DatabaseRef(name).Securable()
 			f, apply := buildPrivilegesForm(roles, pgmo.SecurableDatabase.Privileges(), d.Privileges, d.PrivilegesDefault,
 				func(ctx context.Context, c pgmo.PrivilegeChange) error { return sc.Server.ApplyPrivileges(ctx, sec, c) })
-			return f, apply, nil
+			return privilegesGated(sc, f, apply, d.Owner, d.Privileges)
 		},
 	}
 }
@@ -296,7 +296,7 @@ func pageDatabaseComment(sc *db.ServerConn, name string) propPage {
 			f, apply := commentForm(d.Comment, func(ctx context.Context, text string) error {
 				return sc.Server.DatabaseRef(name).SetComment(ctx, text)
 			})
-			return f, apply, nil
+			return ownerGated(sc, f, apply, d.Owner)
 		},
 	}
 }
