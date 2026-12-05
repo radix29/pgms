@@ -37,6 +37,12 @@ func everyDialog(a *App) []Dialog {
 		a.promptDialog(),
 		a.confirmTypedDialog(),
 		a.progressDialog(),
+		a.newSchemaDialog(),
+		a.newSequenceDialog(),
+		a.newRoleDialog(),
+		a.newDatabaseDialog(),
+		a.newTablespaceDialog(),
+		a.newExtensionDialog(),
 	}
 }
 

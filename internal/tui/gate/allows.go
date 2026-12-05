@@ -83,11 +83,18 @@ func (f Facts) permits(r Right, t Target) bool {
 	case kindRelationOwner:
 		return holds(c, t.RelationOwner)
 	case kindDatabaseCreate:
-		if t.Database == "" || f.Database == nil {
+		if f.Database == nil {
 			return true
 		}
+		// No database named is one never read: unknown, so offered.
 		p, known := f.Database(t.Database)
 		return p.Create || !known
+	case kindSchemaCreate:
+		for _, g := range t.Grants {
+			if g.Privilege == pgmo.PrivilegeCreate && (g.IsPublic() || holds(c, g.Grantee)) {
+				return true
+			}
+		}
 	case kindGrantOption:
 		for _, g := range t.Grants {
 			// PUBLIC cannot hold a grant option.

@@ -331,7 +331,7 @@ func TestFilterMenuItems(t *testing.T) {
 		}
 	}
 	root := a.explorer.tree.Roots()[0]
-	if got, want := menuLabels(a.contextMenuItemsForNode(root)), []string{"Disconnect", "-", "Refresh"}; !slices.Equal(got, want) {
+	if got, want := menuLabels(a.contextMenuItemsForNode(root)), []string{"Disconnect", "-", "New Database...", "-", "Refresh"}; !slices.Equal(got, want) {
 		t.Errorf("server menu = %v, want %v", got, want)
 	}
 }

@@ -101,3 +101,41 @@ func DatabaseRenameRights() [][]Right { return [][]Right{{Ownership}, {CreateDB}
 // whatever it holds ("current user cannot be renamed"), which is the
 // caller's to withhold.
 func RoleDropRights() []Right { return []Right{RoleManage} }
+
+// The rights each New dialog's CREATE needs (P8.7b), checked live on pg15
+// and pg18 as a role holding each and one not:
+//
+//   - CREATE SCHEMA: CREATE on the database. AUTHORIZATION another role
+//     also takes membership in it (from 16, its SET option): the server's
+//     to refuse.
+//   - CREATE SEQUENCE (and every object created in a schema): CREATE on
+//     the schema (SchemaCreate, Target.Grants the schema's ACL).
+//   - CREATE ROLE: CREATEROLE; each attribute as RoleAttributeRights says
+//     for a role not yet existing (15: CREATEDB with CREATEROLE alone,
+//     SUPERUSER, REPLICATION and BYPASSRLS a superuser's; 16: CREATEDB,
+//     REPLICATION and BYPASSRLS held oneself). IN ROLE r is RoleGrantor on
+//     r (16: ADMIN OPTION on r; 15: CREATEROLE). ROLE and ADMIN, which make
+//     other roles members of the new one, need nothing more.
+//   - CREATE DATABASE: CREATEDB. OWNER another role takes membership in it
+//     (16: SET), the server's to refuse.
+//   - CREATE TABLESPACE: a superuser.
+//   - CREATE EXTENSION: CREATE on the database for a trusted extension, a
+//     superuser for any other.
+
+// SchemaCreateRights are what permits CREATE SCHEMA, and installing a
+// trusted extension: CREATE on the database (Target.Database).
+func SchemaCreateRights() []Right { return []Right{DatabaseCreate} }
+
+// InSchemaCreateRights are what permits creating an object in a schema:
+// CREATE on it (Target.Grants its ACL).
+func InSchemaCreateRights() []Right { return []Right{SchemaCreate} }
+
+// RoleCreateRights are what permits CREATE ROLE at all.
+func RoleCreateRights() []Right { return []Right{CreateRole} }
+
+// DatabaseCreateRights are what permits CREATE DATABASE.
+func DatabaseCreateRights() []Right { return []Right{CreateDB} }
+
+// TablespaceCreateRights are what permits CREATE TABLESPACE, and installing
+// an untrusted extension.
+func TablespaceCreateRights() []Right { return []Right{Superuser} }

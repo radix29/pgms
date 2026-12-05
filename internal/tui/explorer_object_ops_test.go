@@ -391,6 +391,9 @@ func TestRenameFoldsTheTypedName(t *testing.T) {
 		p.HandleKey(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModNone))
 		if c.want == "" {
 			drainUntil(t, a, func() bool { return !p.Visible() }, "the prompt to close")
+			if a.progressDialog().Running() {
+				t.Error("an unchanged name started a rename")
+			}
 			if got := writes(f); len(got) != 0 {
 				t.Errorf("unchanged name sent %q", got)
 			}
@@ -399,6 +402,9 @@ func TestRenameFoldsTheTypedName(t *testing.T) {
 		waitWrites(t, a, f, 1)
 		if got := writes(f); !slices.Equal(got, []string{c.want}) {
 			t.Errorf("typed %q sent %q, want %q", c.typed, got, c.want)
+		}
+		if a.explorer.follow == nil {
+			t.Error("the rename left no follow for the selection")
 		}
 	}
 	// "" folds to nothing: refused on the prompt.
@@ -494,6 +500,57 @@ func TestObjectOpsRefuseWhatTheMenuWithholds(t *testing.T) {
 	for _, q := range f.Queries() {
 		if !strings.Contains(q.Text, "server_version_num") { // the connect's own read
 			t.Errorf("an action on a system object sent %q", q.Text)
+		}
+	}
+}
+
+// A rebuild between the Reload and its load landing moves the selection off
+// the retired node to the folder; the follow waits there and still lands on
+// the renamed object.
+func TestRenameFollowsFromWhereARebuildParkedIt(t *testing.T) {
+	st := newSelectionTree(t)
+	st.selectNode(t, st.bob)
+	oe := st.a.explorer
+	oe.Follow(st.bob, renamedKey(st.bob.data, "robert"))
+	oe.Reload(st.login)
+	oe.rebuild()
+	if got := oe.Selected(); got == st.bob {
+		t.Fatal("setup: the rebuild left the selection on the retired node")
+	}
+	oe.SetChildren(st.login, []*explorerNode{testRole(st.sc, "alice"), testRole(st.sc, "robert")})
+	if got := oe.Selected(); got == nil || got.data.Name != "robert" {
+		t.Fatalf("selection on %+v, want robert", got)
+	}
+}
+
+// The folder's load ends the hint even when the object is not in it (renamed
+// again elsewhere): a later reload must not jump the selection.
+func TestFollowEndsWithItsFolderLoad(t *testing.T) {
+	st := newSelectionTree(t)
+	st.selectNode(t, st.bob)
+	oe := st.a.explorer
+	oe.Follow(st.bob, renamedKey(st.bob.data, "robert"))
+	st.reload(st.login, testRole(st.sc, "alice"))
+	if oe.follow != nil {
+		t.Error("the hint outlived the load of its folder")
+	}
+}
+
+// The dialogs name an object as SQL writes it: a part after its relation, a
+// routine with its arguments, a quoted name quoted.
+func TestObjectDataNameIsSQLsOwn(t *testing.T) {
+	for _, c := range []struct {
+		d    nodeData
+		want string
+	}{
+		{nodeData{Type: NodeColumn, Schema: "app", Table: "Order", Name: "Total"}, `app."Order"."Total"`},
+		{nodeData{Type: NodeTrigger, Schema: "app", Table: "t", Name: "tr"}, `app.t.tr`},
+		{nodeData{Type: NodeFunction, Schema: "app", Name: "f", Args: "integer, text"}, `app.f(integer, text)`},
+		{nodeData{Type: NodeTable, Schema: "app", Name: "Orders"}, `app."Orders"`},
+		{nodeData{Type: NodeGroupRole, Name: "Readers"}, `"Readers"`},
+	} {
+		if got := objectDataName(c.d); got != c.want {
+			t.Errorf("%s: %q, want %q", nodeTypeName(c.d.Type), got, c.want)
 		}
 	}
 }

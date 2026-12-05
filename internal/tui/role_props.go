@@ -128,13 +128,14 @@ func (r roleRows) gate(f gate.Facts, t gate.Target, v pgmo.ServerVersion) {
 	}
 }
 
-// passwordError is the Password section's refusal, or nil.
+// passwordError is the Password section's refusal, or nil. New Role has no
+// Remove the password row (clearPassword nil).
 func (r roleRows) passwordError() error {
 	pw := r.password.Value()
 	switch {
 	case pw != r.confirm.Value():
 		return errors.New("the password and its confirmation differ")
-	case pw != "" && r.clearPassword.Checked():
+	case pw != "" && r.clearPassword != nil && r.clearPassword.Checked():
 		return errors.New("type a new password or remove it, not both")
 	case strings.ContainsRune(pw, 0):
 		return errors.New("a password cannot hold a NUL character")

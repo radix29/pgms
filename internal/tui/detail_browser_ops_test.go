@@ -136,7 +136,8 @@ func TestTheDetailPaneOffersNothingWithoutObjects(t *testing.T) {
 	a := newTestApp()
 	sc, _ := opFake(t)
 	pane := newOpsPane(a, sc, paneTables())
-	pane.currentNode = &explorerNode{label: "other"}
+	// Another folder on the same connection: its rows are not these.
+	pane.currentNode = &explorerNode{label: "Views", data: nodeData{Type: NodeViews, DBName: pgmotest.DefaultDatabase, conn: sc}}
 	if items := a.detailMenuItems(pane); len(items) != 0 {
 		t.Errorf("another node's rows offered %v", menuLabels(items))
 	}

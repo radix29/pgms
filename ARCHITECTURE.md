@@ -147,6 +147,7 @@ pgms/
 │       ├── explorer_filter.go # the folder filter's model: filterProps per folder type, nodeFilter → pgmo.ObjectFilter (objectFilter, server-side only), savedFilters by IdentityKey/database/type, applyNodeFilter
 │       ├── explorer_group_schema.go # Group by Schema (Alt+G, View menu, the explorer's title button): a grouped folder's flat list re-parented under one NodeSchemaGroup per schema, in place, no query; listingParent
 │       ├── explorer_loaders.go # childLoaders: NodeType → loader registry, fetchChildren, loaderCtx (node/folder builders, DatabaseRef), listChildren, errExplorerNode
+│       ├── explorer_new_menu.go # a folder's New <object>... item (P8.7b): newObjectEntries (folder type → dialog, the gate's rights; a Sequences schema group too), showNewObject re-asking the gate
 │       ├── explorer_object_actions.go # the Delete, Rename and Move to Schema flows: confirm (typed for a database, CASCADE unticked), Script (pgmo.WithScript), run behind the progress dialog, reload the listing folder, the selection following a rename/move
 │       ├── explorer_object_menu.go # the Rename / Move to Schema / Delete menu group: objectWithheld (system, extension member, template, the connected database or role), objectGate (the gate's target and right groups per action), objectDataName
 │       ├── explorer_object_ops.go # objectOps: per node type, the noun, pgmo's Drop/Rename/SetSchema, the CASCADE checkbox, warnings, typed/solo
@@ -158,6 +159,14 @@ pgms/
 │       ├── help_dialog.go   # F1 help: the keyboard and mouse reference (helpLines) in a tuikit TextDialog
 │       ├── latest.go        # latest: alias of tuikit's loop.Latest, the latest-only load lifecycle
 │       ├── menu.go          # the menu bar (buildMenus), Edit's Undo/Redo, About pgMS
+│       ├── new_database_dialog.go # New Database: General (name, owner, template, tablespace, strategy, encoding and locale), Options (connections, Is template) — one CREATE DATABASE — Privileges, Comment
+│       ├── new_extension_dialog.go # New Extension: an extension the database has not installed, its version, schema and CASCADE (the control file's facts shown), Comment; an untrusted one refused to a non-superuser
+│       ├── new_object_dialog.go # newObjectDialog[P]: the shell every New dialog is built on — one prefetch building every page, OK/Apply/Script Changes running each page's apply in order, a half-done create reported (createFailed); dbFolderDialog for a database's folder
+│       ├── new_object_pages.go # what the New dialogs share: the typed name (FoldIdent, 63 bytes, taken), the Owner picker, the Privileges and Comment pages run after the CREATE
+│       ├── new_role_dialog.go # New Role: General (attributes gated per right, password, expiry), Member Of (IN ROLE, gated), Members (ROLE / ADMIN) — one CREATE ROLE — Comment
+│       ├── new_schema_dialog.go # New Schema: General (name, AUTHORIZATION owner), Privileges, Comment
+│       ├── new_sequence_dialog.go # New Sequence: General (name, schema — refused without CREATE on it — UNLOGGED, every CREATE SEQUENCE option, bounds checked as the server works them out), Privileges, Comment
+│       ├── new_tablespace_dialog.go # New Tablespace: General (name, owner, location), Options (the four planner/I/O parameters), Privileges, Comment
 │       ├── object_explorer.go # Object Explorer pane: explorerNode, the TreeView driven by a controls.TreeModel (rows, Reload, SetChildren, selection survival by nodeKey), roots per connection, node paths
 │       ├── options_dialog.go # Tools > Options (icons, color theme, cell/text lengths, indent, fetch rows, IntelliSense, export) and applyColorTheme
 │       ├── prop_apply.go    # the Properties OK/Apply/Script Changes pipeline: dirty pages' applies in order, pgmo's statement observer telling which reached the server (those reload), Details staleness; ScriptDialog (the script, copied to the clipboard, until P9's query window)

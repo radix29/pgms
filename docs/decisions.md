@@ -497,3 +497,22 @@ the user after a privilege that cannot help. The rights are PostgreSQL's
 `DatabaseCreate` (ALTER SCHEMA … RENAME TO). pgmo gained the drops, renames
 and moves it lacked (aggregates, statistics objects, rules, foreign data
 wrappers, foreign tables) and a partition's owner.
+
+## New dialogs: one shell, typed names folded, PUBLIC's defaults shown, the CREATE first (2026-12-05)
+
+P8.7b ports goSSMS's `newObjectDialog`: one prefetch builds every page, and
+OK/Apply/Script Changes run each page's apply in order — the CREATE (with
+every option it takes, so one statement where PostgreSQL allows: CREATE ROLE
+… IN ROLE/ROLE/ADMIN, CREATE DATABASE … WITH, CREATE TABLESPACE … WITH),
+then the grants and the comment on the created object. A failure after the
+CREATE counts the object as created and names the page that did not land.
+The name is typed as SQL writes one, folded by `pgsql.FoldIdent` as Rename's
+is, and refused over 63 bytes rather than truncated by the server. A field
+left at the server's or the template's default is left out of the statement,
+so Script Changes shows what was chosen. The Privileges page starts PUBLIC
+at its kind's defaults (pgmo's `SecurableKind.PublicDefaults`: CONNECT and
+TEMPORARY on a database, EXECUTE on a routine, USAGE on a type), so
+revoking PUBLIC's CONNECT is unticking it. The menus gate on the CREATE's
+rights (`docs/db-rules.md` § Permission gating); what only the dialog can
+know (a schema's ACL, an extension's trust, joining a role) it refuses at
+OK. New Database is also on the server node, as goSSMS has it.

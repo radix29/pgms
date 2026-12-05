@@ -95,9 +95,9 @@ P9's results and editor as in gossms.
 cluster scope (`Capabilities`). The server-node Refresh re-probe and the
 selection's priming of `DatabasePrivileges` landed with P8.1.
 
-- **`DatabasePrivileges` gates one action**: Rename on a schema
-  (`gate.DatabaseCreate`, P8.7a), reading `known` before withholding. New
-  Schema (P8.7b) is the next.
+- **`DatabasePrivileges` gates two actions**: Rename on a schema
+  (`gate.DatabaseCreate`, P8.7a) and New Schema / New Extension (P8.7b),
+  reading `known` before withholding.
 - A database created through pgMS is unknown — offered — until a
   server-node Refresh: `DatabasePrivileges` does not re-probe for a name it did not see.
 
@@ -125,8 +125,8 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   sequences (P8.5a), databases, roles, tablespaces and extensions (P8.5b),
   tables, views, materialized views, indexes, functions and procedures
   (P8.5c), the Settings folder and each setting (P8.5d), Rename / Move to
-  Schema / Delete (P8.7a): New Query (P9), New (P8.7b) and Script As (P10)
-  join in gossms's positions.
+  Schema / Delete (P8.7a), a folder's New <object>... (P8.7b): New Query (P9)
+  and Script As (P10) join in gossms's positions.
 
 ## P8.3 Group by Schema: what waits for later phases
 
@@ -294,7 +294,7 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 ## P8.6 permission gate: what it leaves out
 
 - **Menus**: Rename / Move to Schema / Delete are gated since P8.7a
-  (`gatedObjectItem`); New (P8.7b) will be too.
+  (`gatedObjectItem`), New since P8.7b (`newObjectEntries`).
 - **Member Of is gated as a page**: offered while the role may grant any
   other role (ADMIN OPTION on one, or CREATEROLE before 16); a row for a
   group it may not grant stays editable and the server refuses it. tuikit's
@@ -349,6 +349,38 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   `DatabasePrivileges`) is not moved by its rename: the renamed database's
   folders start unfiltered, and its privileges are unknown (offered) until a
   server-node Refresh.
+
+## P8.7b New dialogs: what they leave out
+
+- **New Table, Index, View, Materialized View, Function, Procedure, Type,
+  Domain, Trigger, Policy, Event Trigger** are P8.7c, on the same shell.
+- **New Sequence is not gated in the menu**: CREATE is per schema and the
+  menu holds no schema's ACL; the dialog refuses a schema the role may not
+  create in (`schemaCreateRefusal`). Its picker lists every non-system
+  schema, those included.
+- **No owner on New Sequence** (gossms has none either): Sequence
+  Properties changes it. **No Parameters page** on New Role or New Database
+  (ALTER … SET after the CREATE): their Properties have it.
+- **The Owner picker lists every role but the predefined ones**: the server
+  refuses one the connected role is not a member of (16: with SET); the
+  picker does not narrow to those.
+- **Member Of offers every role but `pg_database_owner`**; a row the role
+  may not grant is refused at OK (`RoleGrantor`), not locked in the grid
+  (tuikit's `ToggleGridRow` has no per-row lock, § P8.6). New Role's
+  memberships take the server's default options (16: INHERIT from the new
+  role's Inherit, SET true); Role Properties' Member Of sets them per grant.
+- **The selection does not follow the created object** to its new node; the
+  folder reloads (gossms does the same). A database or role created here is
+  unknown to the gate's per-database and role probes — offered — until a
+  server-node Refresh (§ P7.6).
+- **New Tablespace was driven only to the server's refusal** (a missing
+  directory): creating one needs an empty directory the server's account
+  owns on the lab hosts, which pgMS's sessions cannot make. Its statement is
+  covered by the Script Changes test.
+- **New Extension lists only what the database has not installed**, from
+  the server's control files; no extension the server lacks can be named.
+- **Script shows the statements in the Script Changes dialog** (§ P8.5a)
+  until P9's query window; a password is the placeholder there.
 
 ## gokit: two copies until gossms switches
 

@@ -64,6 +64,18 @@ PostgreSQL's rules:
     RENAME TO** are RoleManage (15: CREATEROLE; 16+: and ADMIN OPTION; a
     superuser role a superuser's); the connected role itself is refused both
     ("current user cannot be renamed") whatever it holds.
+  - **CREATE** (P8.7b, `gate.*CreateRights`): CREATE SCHEMA and a trusted
+    extension need CREATE on the database; any other extension, and CREATE
+    TABLESPACE, a superuser; CREATE DATABASE CREATEDB; CREATE ROLE
+    CREATEROLE, each attribute as `RoleAttributeRights` says for a role not
+    yet existing (15: CREATEDB with CREATEROLE alone; 16: CREATEDB,
+    REPLICATION, BYPASSRLS held oneself; SUPERUSER, and on 15 REPLICATION and
+    BYPASSRLS, a superuser's), IN ROLE r RoleGrantor on r, ROLE/ADMIN nothing
+    more. An object in a schema needs CREATE on the schema (`SchemaCreate`,
+    read from its ACL — PUBLIC's, the role's, or a held role's; the menu holds
+    no ACL, so the dialog refuses). OWNER/AUTHORIZATION another role needs
+    membership in it (16: SET), the server's to refuse. Nobody joins
+    `pg_database_owner` (0A000, `Role.IsDatabaseOwnerRole`).
   - **ALTER SYSTEM** per parameter is the server's own answer
     (`has_parameter_privilege`, pgmo's `Setting.CanAlterSystem`), read with
     the setting: a row it refuses is read-only.

@@ -35,6 +35,8 @@ func (f Facts) phrase(r Right, t Target) string {
 		return "the privileges of its table's owner (" + t.RelationOwner + ")"
 	case kindDatabaseCreate:
 		return "CREATE on the database"
+	case kindSchemaCreate:
+		return "CREATE on the schema"
 	case kindGrantOption:
 		return "a privilege on it WITH GRANT OPTION"
 	case kindRoleManage, kindRoleAlter:

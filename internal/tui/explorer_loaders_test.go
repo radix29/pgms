@@ -402,3 +402,24 @@ func TestPartLabels(t *testing.T) {
 		}
 	}
 }
+
+// A part takes its relation's owner, unless it has its own (a partition); a
+// statistics object keeps its own and records the table's as RelationOwner,
+// who may drop it too (P8.7a).
+func TestOwnedPartCarriesTheRelationsOwner(t *testing.T) {
+	col := ownedPart(&explorerNode{data: nodeData{Type: NodeColumn}}, "tab_owner", false)
+	if col.data.Owner != "tab_owner" || col.data.RelationOwner != "" {
+		t.Errorf("column: Owner %q RelationOwner %q", col.data.Owner, col.data.RelationOwner)
+	}
+	part := ownedPart(&explorerNode{data: nodeData{Type: NodeTable, Owner: "own"}}, "tab_owner", true)
+	if part.data.Owner != "own" || !part.data.System {
+		t.Errorf("partition: Owner %q System %v", part.data.Owner, part.data.System)
+	}
+	st := ownedPart(&explorerNode{data: nodeData{Type: NodeStatistic, Owner: "stat_owner"}}, "tab_owner", false)
+	if st.data.Owner != "stat_owner" || st.data.RelationOwner != "tab_owner" {
+		t.Errorf("statistics: Owner %q RelationOwner %q", st.data.Owner, st.data.RelationOwner)
+	}
+	if ownedPart(nil, "x", false) != nil {
+		t.Error("nil part came back non-nil")
+	}
+}

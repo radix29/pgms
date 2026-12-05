@@ -19,7 +19,9 @@ installer, client libraries or separate drivers.
   database and table sizes, and a database's space and row charts) and
   Properties dialogs for databases, roles, schemas, tables, views,
   materialized views, functions, procedures, sequences, types, extensions,
-  tablespaces, foreign data wrappers, event triggers and server settings.
+  tablespaces, foreign data wrappers, event triggers and server settings;
+  New, Rename, Move to Schema and Delete on every family that has them
+  (CASCADE only when ticked), each gated on what the connected role may do.
 - **Query editor** with PostgreSQL highlighting (dollar quotes included),
   completion that follows `search_path`, Format Document, results to grid,
   text or file, notices and errors with SQLSTATE, and Show Value for JSON,

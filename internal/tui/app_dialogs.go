@@ -93,3 +93,11 @@ func (a *App) confirmTypedDialog() *dialogs.TypedConfirmDialog {
 	return dialogOf(a, appless(dialogs.NewTypedConfirmDialog))
 }
 func (a *App) progressDialog() *dialogs.ProgressDialog { return dialogOf(a, newAppProgressDialog) }
+func (a *App) newSchemaDialog() *NewSchemaDialog       { return dialogOf(a, NewNewSchemaDialog) }
+func (a *App) newSequenceDialog() *NewSequenceDialog   { return dialogOf(a, NewNewSequenceDialog) }
+func (a *App) newRoleDialog() *NewRoleDialog           { return dialogOf(a, NewNewRoleDialog) }
+func (a *App) newDatabaseDialog() *NewDatabaseDialog   { return dialogOf(a, NewNewDatabaseDialog) }
+func (a *App) newTablespaceDialog() *NewTablespaceDialog {
+	return dialogOf(a, NewNewTablespaceDialog)
+}
+func (a *App) newExtensionDialog() *NewExtensionDialog { return dialogOf(a, NewNewExtensionDialog) }

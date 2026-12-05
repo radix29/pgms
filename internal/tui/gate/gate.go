@@ -24,6 +24,7 @@ const (
 	kindRoleGrantor
 	kindRelationOwner
 	kindDatabaseCreate
+	kindSchemaCreate
 )
 
 // Right is one thing that permits an action. Any one of a set suffices
@@ -94,6 +95,15 @@ var (
 	// it besides the schema's ownership ("permission denied for database").
 	// Read from the connection's per-database probe; unprobed is held.
 	DatabaseCreate = Right{kind: kindDatabaseCreate}
+	// SchemaCreate is the CREATE privilege on the schema whose ACL is
+	// Target.Grants (granted to the role, to PUBLIC, or to a role whose
+	// privileges it holds): CREATE SEQUENCE and every other object created
+	// in a schema need it ("permission denied for schema s"). The owner's
+	// is in the ACL too (pgmo reads a never-set ACL as the owner's
+	// defaults), so an owner who revoked its own CREATE is refused, as the
+	// server refuses it. Unlike the other fields, empty Grants measure
+	// something: an ACL granting nothing, which refuses.
+	SchemaCreate = Right{kind: kindSchemaCreate}
 )
 
 // Facts is what the gate knows of the connected role: the cluster-scope

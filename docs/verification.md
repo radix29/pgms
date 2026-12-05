@@ -22,7 +22,12 @@ run it:
 - **Database** — a real PostgreSQL cluster from `testing.md`, not a mock.
   Create a throwaway database or schema (`pgms_test_<random>`), exercise the
   real write, drop it — never mutate pre-existing objects, never touch the
-  `radu`/`postgres` databases' own objects.
+  `radu`/`postgres` databases' own objects. A fixture's cleanup drops only
+  what it created: no `DROP … IF EXISTS` of a name it did not check was
+  absent first — an extension, which has a real name, above all (P8.7b's
+  probe of CREATE EXTENSION rights dropped the `pg_stat_statements`
+  installed in `radu` on pg15 and pg18; it was reinstalled, its statistics
+  lost). Probe extensions in a throwaway database, not in `radu`.
 - **Version spread** — a change to catalog SQL runs on **pg15** (the oldest,
   the floor) and **pg18** (the newest) at least; all four before a tag.
 - **Subtle fix** — A/B against a kept pre-fix binary: old reproduces, new

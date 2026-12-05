@@ -42,7 +42,7 @@ const (
 // Nothing is withheld when nothing is known, nor from a superuser, nor by an
 // empty set.
 func TestRightsAllowFailsOpen(t *testing.T) {
-	every := []Right{Superuser, CreateDB, CreateRole, Replication, BypassRLS, Ownership, GrantOption, Self, RoleManage, RoleAlter, RoleGrantor, RelationOwnership, DatabaseCreate}
+	every := []Right{Superuser, CreateDB, CreateRole, Replication, BypassRLS, Ownership, GrantOption, Self, RoleManage, RoleAlter, RoleGrantor, RelationOwnership, DatabaseCreate, SchemaCreate}
 	target := Target{Owner: "other", RelationOwner: "other", Database: "db", Role: "su", RoleSuperuser: true, RoleReplication: true}
 	for _, f := range []Facts{
 		{},
@@ -369,6 +369,91 @@ func TestDatabaseRenameRights(t *testing.T) {
 		f := Facts{Caps: caps(map[string]pgmo.RoleAccess{"other": {}}, tc.attrs...), Version: v15}
 		if got := AllowsAll(f, Target{Owner: tc.owner}, DatabaseRenameRights()...); got != tc.want {
 			t.Errorf("%v owner %q: %v, want %v", tc.attrs, tc.owner, got, tc.want)
+		}
+	}
+}
+
+// CREATE in a schema is read from its ACL (each case's owner, "other", one
+// the role does not hold): a grant to the role, to a role whose privileges
+// it holds, or to PUBLIC; one to a role it does not hold, USAGE alone or an
+// ACL granting nothing refuse (checked live on 15 and 18:
+// "permission denied for schema s").
+func TestSchemaCreate(t *testing.T) {
+	f := Facts{Caps: caps(map[string]pgmo.RoleAccess{"grp": {Privileges: true}, "other": {}}), Version: v16}
+	grant := func(grantee string, p pgmo.Privilege) []pgmo.PrivilegeGrant {
+		return []pgmo.PrivilegeGrant{{Grantee: "other", Privilege: pgmo.PrivilegeCreate}, {Grantee: grantee, Privilege: p}}
+	}
+	for _, tc := range []struct {
+		name   string
+		grants []pgmo.PrivilegeGrant
+		want   bool
+	}{
+		{"to the role", grant("app", pgmo.PrivilegeCreate), true},
+		{"to a held role", grant("grp", pgmo.PrivilegeCreate), true},
+		{"to PUBLIC", grant("", pgmo.PrivilegeCreate), true},
+		{"to a role not held", grant("other", pgmo.PrivilegeCreate), false},
+		{"USAGE alone", grant("app", pgmo.PrivilegeUsage), false},
+		{"an ACL granting nothing", nil, false},
+	} {
+		if got := RightsAllow(f, Target{Grants: tc.grants}, InSchemaCreateRights()...); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	if got := RequiresText(f, Target{}, InSchemaCreateRights()...); got != "Requires CREATE on the schema or SUPERUSER." {
+		t.Errorf("RequiresText = %q", got)
+	}
+}
+
+// The create sets (P8.7b): each the right its CREATE needs, checked live on
+// 15 and 18.
+func TestCreateRights(t *testing.T) {
+	privs := map[string]pgmo.DatabasePrivileges{"db": {Create: false}, "open": {Create: true}}
+	lookup := func(name string) (pgmo.DatabasePrivileges, bool) { p, ok := privs[name]; return p, ok }
+	plain := Facts{Caps: caps(nil), Version: v16, Database: lookup}
+	all := Facts{Caps: caps(nil, "CREATEDB", "CREATEROLE"), Version: v16, Database: lookup}
+	for _, tc := range []struct {
+		name         string
+		rights       []Right
+		t            Target
+		plain, attrs bool
+	}{
+		{"schema in db", SchemaCreateRights(), Target{Database: "db"}, false, false},
+		{"schema in open", SchemaCreateRights(), Target{Database: "open"}, true, true},
+		{"role", RoleCreateRights(), Target{}, false, true},
+		{"database", DatabaseCreateRights(), Target{}, false, true},
+		{"tablespace", TablespaceCreateRights(), Target{}, false, false},
+	} {
+		if got := RightsAllow(plain, tc.t, tc.rights...); got != tc.plain {
+			t.Errorf("%s, no attributes: %v, want %v", tc.name, got, tc.plain)
+		}
+		if got := RightsAllow(all, tc.t, tc.rights...); got != tc.attrs {
+			t.Errorf("%s, CREATEDB and CREATEROLE: %v, want %v", tc.name, got, tc.attrs)
+		}
+	}
+}
+
+// A role not yet existing (Target{}) is CREATE ROLE's: RoleAttributeRights
+// then asks CREATEROLE alone on 15 for CREATEDB, and CREATEDB held oneself
+// too on 16; SUPERUSER, and on 15 REPLICATION, a superuser's.
+func TestRoleAttributeRightsForANewRole(t *testing.T) {
+	for _, tc := range []struct {
+		attr  string
+		v     pgmo.ServerVersion
+		attrs []string
+		want  bool
+	}{
+		{"CREATEDB", v15, []string{"CREATEROLE"}, true},
+		{"CREATEDB", v16, []string{"CREATEROLE"}, false},
+		{"CREATEDB", v16, []string{"CREATEROLE", "CREATEDB"}, true},
+		{"REPLICATION", v15, []string{"CREATEROLE", "REPLICATION"}, false},
+		{"REPLICATION", v16, []string{"CREATEROLE", "REPLICATION"}, true},
+		{"SUPERUSER", v16, []string{"CREATEROLE"}, false},
+		{"LOGIN", v16, []string{"CREATEROLE"}, true},
+		{"LOGIN", v16, nil, false},
+	} {
+		f := Facts{Caps: caps(nil, tc.attrs...), Version: tc.v}
+		if got := AllowsAll(f, Target{}, RoleAttributeRights(tc.attr, tc.v)...); got != tc.want {
+			t.Errorf("%s on %d with %v: %v, want %v", tc.attr, tc.v, tc.attrs, got, tc.want)
 		}
 	}
 }

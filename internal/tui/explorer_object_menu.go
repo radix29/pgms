@@ -108,19 +108,17 @@ func gatedObjectItem(item controls.MenuItem, sc *db.ServerConn, n nodeData, act 
 		return item
 	}
 	t, groups := objectGate(n, act)
-	// The note is the first refusing group's: the menu is rebuilt on each
-	// open, from the cached probe.
-	f, noteGroup := gate.FactsOf(sc), groups[0]
+	// Gated on the first group that refuses (its note the item's), or the first
+	// when none does: the menu is rebuilt on each open, from the cached probe,
+	// so which group refuses is settled here.
+	f, group := gate.FactsOf(sc), groups[0]
 	for _, g := range groups {
 		if !gate.RightsAllow(f, t, g...) {
-			noteGroup = g
+			group = g
 			break
 		}
 	}
-	item = gate.Item(item, sc, t, noteGroup...)
-	one := item.Enabled
-	item.Enabled = func() bool { return one() && gate.AllowsAll(gate.FactsOf(sc), t, groups...) }
-	return item
+	return gate.Item(item, sc, t, group...)
 }
 
 // objectOpsMenuItems is the Rename / Move to Schema / Delete group a node

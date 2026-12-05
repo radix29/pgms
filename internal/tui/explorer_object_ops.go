@@ -60,7 +60,7 @@ func dbOf(sc *db.ServerConn, n nodeData) *pgmo.Database { return sc.Server.Datab
 
 // relationOfPart is the relation a part (column, constraint, index) is on, as
 // a TableRef: ALTER TABLE takes every relation kind for a part's rename, and a
-// foreign table for its drops.
+// foreign table for its drops; an index's statements never name it.
 func relationOfPart(sc *db.ServerConn, n nodeData) *pgmo.Table {
 	return dbOf(sc, n).TableRef(n.Schema, n.Table)
 }
@@ -260,22 +260,17 @@ var objectOps = map[NodeType]objectOp{
 			return relationOfPart(sc, n).RenameConstraint(ctx, n.Name, newName)
 		},
 	},
-	// An index lives in its relation's schema and moves with it.
+	// An index lives in its relation's schema and moves with it. DROP INDEX and
+	// ALTER INDEX name the index alone, so a materialized view's goes through
+	// the same TableRef as a table's.
 	NodeIndex: {
 		noun:         "Index",
 		warning:      "An index a constraint uses is dropped with the constraint, not on its own.",
 		cascadeLabel: cascadeDependents,
 		drop: func(ctx context.Context, sc *db.ServerConn, n nodeData, cascade bool) error {
-			opts := pgmo.DropIndexOptions{Cascade: cascade}
-			if n.Relation == NodeMaterializedView {
-				return dbOf(sc, n).MaterializedViewRef(n.Schema, n.Table).DropIndex(ctx, n.Name, opts)
-			}
-			return relationOfPart(sc, n).DropIndex(ctx, n.Name, opts)
+			return relationOfPart(sc, n).DropIndex(ctx, n.Name, pgmo.DropIndexOptions{Cascade: cascade})
 		},
 		rename: func(ctx context.Context, sc *db.ServerConn, n nodeData, newName string) error {
-			if n.Relation == NodeMaterializedView {
-				return dbOf(sc, n).MaterializedViewRef(n.Schema, n.Table).RenameIndex(ctx, n.Name, newName)
-			}
 			return relationOfPart(sc, n).RenameIndex(ctx, n.Name, newName)
 		},
 	},

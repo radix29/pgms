@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -223,9 +224,10 @@ func TestLoadChildrenWithoutAConnectionShowsNotConnected(t *testing.T) {
 	}
 }
 
-// The server's menu offers Disconnect, every node Refresh (a filterable
-// folder the Filter pair too, TestFilterMenuItems); the Refresh item
-// reloads the node it was opened on.
+// The server's menu offers Disconnect and New Database, every node Refresh
+// (a filterable folder the Filter pair too, TestFilterMenuItems; a folder
+// its New item, TestNewObjectMenuItems); the Refresh item reloads the node
+// it was opened on.
 func TestContextMenuItems(t *testing.T) {
 	st := newSelectionTree(t)
 	labels := func(n *explorerNode) []string {
@@ -237,14 +239,14 @@ func TestContextMenuItems(t *testing.T) {
 		}
 		return out
 	}
-	if got := labels(st.root); len(got) != 2 || got[0] != "Disconnect" || got[1] != "Refresh" {
-		t.Errorf("server menu = %v, want [Disconnect Refresh]", got)
+	if got, want := labels(st.root), []string{"Disconnect", "New Database...", "Refresh"}; !slices.Equal(got, want) {
+		t.Errorf("server menu = %v, want %v", got, want)
 	}
-	if got := labels(st.roles); len(got) != 1 || got[0] != "Refresh" {
-		t.Errorf("folder menu = %v, want [Refresh]", got)
+	if got, want := labels(st.roles), []string{"New Role...", "Refresh"}; !slices.Equal(got, want) {
+		t.Errorf("folder menu = %v, want %v", got, want)
 	}
-	if got := labels(st.login); len(got) != 3 || got[2] != "Refresh" {
-		t.Errorf("filterable folder menu = %v, want the Filter pair and Refresh", got)
+	if got := labels(st.login); len(got) != 4 || got[0] != "New Role..." || got[3] != "Refresh" {
+		t.Errorf("filterable folder menu = %v, want New Role..., the Filter pair and Refresh", got)
 	}
 	for _, it := range st.a.contextMenuItemsForNode(st.login) {
 		if it.Label == "Refresh" {
