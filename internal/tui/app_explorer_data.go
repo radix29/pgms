@@ -112,8 +112,9 @@ func (a *App) showContextMenu(node *explorerNode, x, y int) {
 
 // contextMenuItemsForNode is a node's context menu. P8.1 brings Refresh on
 // every node and Disconnect on the server's, P8.4 the folder filter, P8.5
-// Properties (last, after Refresh); New Query (P9), New/Rename/Delete (P8.7)
-// and Script As (P10) join them in gossms's positions. Shared groups are spliced above
+// Properties (last, after Refresh), P8.7a Rename / Move to Schema / Delete;
+// New Query (P9), New (P8.7b) and Script As (P10) join them in gossms's
+// positions. Shared groups are spliced above
 // Refresh (insertBeforeRefresh), as SSMS does; which types get one is
 // decided by its own predicate (filterProps), not here.
 func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
@@ -127,6 +128,7 @@ func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
 			refresh,
 		}
 	}
+	items = insertBeforeRefresh(items, a.objectOpsMenuItems(node))
 	items = insertBeforeRefresh(items, a.filterMenuItems(node))
 	if show := a.propertiesAction(node); show != nil {
 		// Last, after Refresh, as gossms's propertiesOnlyMenu and SSMS put it.

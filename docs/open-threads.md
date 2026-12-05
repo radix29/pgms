@@ -95,10 +95,9 @@ P9's results and editor as in gossms.
 cluster scope (`Capabilities`). The server-node Refresh re-probe and the
 selection's priming of `DatabasePrivileges` landed with P8.1.
 
-- **`DatabasePrivileges` gates nothing yet**: no action offered today needs
-  CREATE, CONNECT or TEMPORARY on a database. New Schema (CREATE on the
-  database, P8.7) is the first; a gate right for it reads `known` before
-  withholding (`docs/db-rules.md`).
+- **`DatabasePrivileges` gates one action**: Rename on a schema
+  (`gate.DatabaseCreate`, P8.7a), reading `known` before withholding. New
+  Schema (P8.7b) is the next.
 - A database created through pgMS is unknown — offered — until a
   server-node Refresh: `DatabasePrivileges` does not re-probe for a name it did not see.
 
@@ -125,15 +124,16 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   Filter pair on a filterable folder (P8.4a) and Properties... on schemas,
   sequences (P8.5a), databases, roles, tablespaces and extensions (P8.5b),
   tables, views, materialized views, indexes, functions and procedures
-  (P8.5c), the Settings folder and each setting (P8.5d): New Query (P9),
-  New/Rename/Delete (P8.7) and Script As (P10) join in gossms's positions.
+  (P8.5c), the Settings folder and each setting (P8.5d), Rename / Move to
+  Schema / Delete (P8.7a): New Query (P9), New (P8.7b) and Script As (P10)
+  join in gossms's positions.
 
 ## P8.3 Group by Schema: what waits for later phases
 
-- **Writes** (P8.7): `listingParent` (used by Details since P8.4c1) is
-  what a write's folder reload goes through (a group has no loader).
-  gossms's rename/Move-to-Schema follow (`followHint.reveal` opening the
-  group the object lands in) comes with the first rename.
+- **Writes** (P8.7a): `listingParent` is what a write's folder reload goes
+  through (a group has no loader); the rename/Move-to-Schema follow
+  (`ObjectExplorer.Follow`, `landFollow` opening the group the object lands
+  in) is ported.
 
 ## P8.4 folder filter: what it does not offer
 
@@ -172,8 +172,8 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   all.
 - **ROWS counts estimates** (`n_live_tup`/`n_dead_tup`), up to a second
   late, TOAST chunks left out; a database never analyzed may show none.
-- **Delete** from the pane (gossms's Delete key on a row) is P8.7 with the
-  tree's.
+- **Delete** from the pane is the grid menu's, over the selected rows
+  (P8.7a); there is no Delete key, as gossms.
 - **No Query Store** row or pane: PostgreSQL has none; `pg_stat_statements`
   is P11.
 - **Multi-line values are flattened** to one line (a comment, a view's or
@@ -293,8 +293,8 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 
 ## P8.6 permission gate: what it leaves out
 
-- **No menu item is gated yet**: no write action is on a menu until P8.7
-  (New/Rename/Delete). `gate.Item` is there for them, tested.
+- **Menus**: Rename / Move to Schema / Delete are gated since P8.7a
+  (`gatedObjectItem`); New (P8.7b) will be too.
 - **Member Of is gated as a page**: offered while the role may grant any
   other role (ADMIN OPTION on one, or CREATEROLE before 16); a row for a
   group it may not grant stays editable and the server refuses it. tuikit's
@@ -315,6 +315,40 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 - **Owner changes are gated on ownership only**: the server also wants
   membership (from 16, SET) in the new owner, and CREATEDB for a database;
   it refuses the change if those are missing.
+
+## P8.7a Delete, Rename, Move to Schema: what they leave out
+
+- **No DROP DATABASE … WITH (FORCE)**: pgMS closes its own idle pool on the
+  database (pgmo), and the server refuses while any other session is
+  connected (55006). The typed confirmation says so. pgmo has `Force`; a
+  checkbox beside the typed name needs tuikit's `TypedConfirmDialog` to take
+  an option.
+- **What is withheld whatever the role holds** (`objectWithheld`): system
+  objects and predefined roles, an extension's members (even their rename,
+  which the server allows: the extension's scripts would name what is gone),
+  template databases (clear Is Template first), the database the connection
+  is on, the connected role.
+- **No Move to Schema for an extension** (Extension Properties' SET SCHEMA,
+  relocatable ones only) nor for a relation's parts, which follow their
+  relation; a statistics object moves on its own. **No rename for an
+  extension**: PostgreSQL has none.
+- **A view's or materialized view's column renames but is not dropped**
+  (ALTER TABLE … DROP COLUMN refuses one); Constraints exist on tables and
+  foreign tables only.
+- **Move to Schema lists every user schema** of the database but the
+  object's own; CREATE on the target is the server's to refuse (the gate asks
+  only ownership).
+- **No DROP INDEX CONCURRENTLY**, no REASSIGN OWNED / DROP OWNED helper before
+  a role's drop (pgmo has `Database.ReassignOwned`/`DropOwned`), no drop of a
+  foreign server or user mapping (they have no node, § P8.1).
+- **Script shows the statements in the Script Changes dialog** and copies
+  them, until P9's query window (§ P8.5a).
+- **One object at a time from the tree** (a single selection), a batch from
+  the Details pane; Rename and Move are the tree's alone, as gossms.
+- **Session state keyed by a database's name** (saved folder filters,
+  `DatabasePrivileges`) is not moved by its rename: the renamed database's
+  folders start unfiltered, and its privileges are unknown (offered) until a
+  server-node Refresh.
 
 ## gokit: two copies until gossms switches
 

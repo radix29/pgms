@@ -479,3 +479,21 @@ gated page keeps its rows, read-only, under the banner. PostgreSQL has no
 DENY, so goSSMS's `ObjectDenial`, `Site` and the per-scope DENY arms have no
 counterpart. Every rule was checked live on pg15 and pg18
 (`docs/db-rules.md` § Permission gating).
+
+## Delete, Rename, Move to Schema: CASCADE asked each time, typed names folded, state withholds before rights (2026-12-05)
+
+P8.7a ports goSSMS's `objectOp` table, flows and Details-pane batch Delete.
+The CASCADE checkbox is offered only where the DROP takes one and is
+unticked on every showing (pgmo's `DropOptions.Cascade` is never a
+default); a database's Delete is the typed confirmation, a role and a
+database are deleted one at a time. Rename's prompt takes a name as SQL
+writes one — folded by `pgsql.FoldIdent`, starting at the old name quoted —
+so accepting it unchanged is no change and `"Sales"` keeps its case.
+Object state withholds before the gate (`objectWithheld`: system, extension
+member, template, connected database or role), so a greyed item never sends
+the user after a privilege that cannot help. The rights are PostgreSQL's
+(`docs/db-rules.md` § Permission gating); two joined the gate for it:
+`RelationOwnership` (DROP STATISTICS by the table's owner) and
+`DatabaseCreate` (ALTER SCHEMA … RENAME TO). pgmo gained the drops, renames
+and moves it lacked (aggregates, statistics objects, rules, foreign data
+wrappers, foreign tables) and a partition's owner.

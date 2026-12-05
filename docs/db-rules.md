@@ -52,6 +52,18 @@ PostgreSQL's rules:
     its own `ALTER ROLE … [IN DATABASE …] SET` without CREATEROLE — not its
     attributes, VALID UNTIL, connection limit or comment.
   - **LEAKPROOF** is set by a superuser alone; the owner may clear it.
+  - **DROP, RENAME TO, SET SCHEMA** (P8.7a) are the object's owner's; a
+    relation's part's (column, constraint, index, trigger, policy, rule)
+    its relation's owner's. SET SCHEMA also needs CREATE on the new schema
+    (the server's to refuse). **DROP STATISTICS** is the statistics object's
+    owner's *or* its table's; its rename and move its own owner's alone.
+    **ALTER SCHEMA … RENAME TO** also needs CREATE on the database ("permission
+    denied for database"), read from `DatabasePrivileges` (unknown: offered);
+    DROP SCHEMA does not. **ALTER DATABASE … RENAME TO** needs ownership and
+    CREATEDB; DROP DATABASE ownership alone. **DROP ROLE / ALTER ROLE …
+    RENAME TO** are RoleManage (15: CREATEROLE; 16+: and ADMIN OPTION; a
+    superuser role a superuser's); the connected role itself is refused both
+    ("current user cannot be renamed") whatever it holds.
   - **ALTER SYSTEM** per parameter is the server's own answer
     (`has_parameter_privilege`, pgmo's `Setting.CanAlterSystem`), read with
     the setting: a row it refuses is read-only.

@@ -22,6 +22,8 @@ const (
 	kindRoleManage
 	kindRoleAlter
 	kindRoleGrantor
+	kindRelationOwner
+	kindDatabaseCreate
 )
 
 // Right is one thing that permits an action. Any one of a set suffices
@@ -83,6 +85,15 @@ var (
 	// OPTION on it, or before 16 CREATEROLE. A superuser role is granted by a
 	// superuser alone, ADMIN OPTION notwithstanding.
 	RoleGrantor = Right{kind: kindRoleGrantor}
+	// RelationOwnership is Ownership of Target.RelationOwner: the relation
+	// a part belongs to. DROP STATISTICS takes the statistics object's owner
+	// or its table's.
+	RelationOwnership = Right{kind: kindRelationOwner}
+	// DatabaseCreate is the CREATE privilege on Target.Database (held, or
+	// through PUBLIC or an inherited role): ALTER SCHEMA … RENAME TO needs
+	// it besides the schema's ownership ("permission denied for database").
+	// Read from the connection's per-database probe; unprobed is held.
+	DatabaseCreate = Right{kind: kindDatabaseCreate}
 )
 
 // Facts is what the gate knows of the connected role: the cluster-scope
@@ -91,6 +102,9 @@ var (
 type Facts struct {
 	Caps    *pgmo.Capabilities
 	Version pgmo.ServerVersion
+	// Database answers a database's privileges from the cache (known false:
+	// nothing known), nil for none — DatabaseCreate then holds.
+	Database func(name string) (p pgmo.DatabasePrivileges, known bool)
 }
 
 // FactsOf is sc's facts, from the cache: no query, so the UI goroutine may
@@ -99,15 +113,18 @@ func FactsOf(sc *db.ServerConn) Facts {
 	if sc == nil || sc.Server == nil {
 		return Facts{}
 	}
-	return Facts{Caps: sc.Capabilities(), Version: sc.Server.Version()}
+	return Facts{Caps: sc.Capabilities(), Version: sc.Server.Version(), Database: sc.CachedDatabasePrivileges}
 }
 
 // Target is the object an action is aimed at: the fields a right reads. A
 // field left empty is "nothing to measure", which a right reading it answers
 // by allowing.
 type Target struct {
-	// Owner is the object's owning role (Ownership).
-	Owner string
+	// Owner is the object's owning role (Ownership); RelationOwner the
+	// owner of the relation a part is on (RelationOwnership).
+	Owner, RelationOwner string
+	// Database is the database the action is in (DatabaseCreate).
+	Database string
 
 	// Grants are the object's ACL as read (GrantOption). A NULL ACL is the
 	// owner's alone, which Ownership already answers for.

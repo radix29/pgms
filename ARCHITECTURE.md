@@ -135,6 +135,7 @@ pgms/
 │       ├── detail_browser_drill.go # its double-click: a row standing for a child selects it in the tree (DrillInto, waiting for the folder's load), childFolderRows
 │       ├── detail_browser_group_schema.go # its Group by Schema views: a grouped folder's schemas counted, a group's objects narrowed from its folder's
 │       ├── detail_browser_loaders.go # what it reads: fetchNodeDetails — the server's record, a folder's list and an object's record from the tree's own loaders re-run (an object's narrowed by its name, detailListing)
+│       ├── detail_browser_ops.go # its write path: the grid menu's Delete over the selected rows (selectedRowObjects, one confirmation for a batch, a solo type withheld with a note, gated per row)
 │       ├── detail_browser_rows.go # what it shows of each object: nodeDetail (a folder-list row, extra record rows) built by the tree loaders from their listing, detailColumns per folder
 │       ├── detail_browser_runs.go # its fetch lifecycle: detailRuns (latest-only, pending per node), fetch dispatch, panicRepair, the cache write, a filled view's stages (postPartial, cacheOnly)
 │       ├── detail_browser_sort.go # its column sort: header click, the cell menu's Sort items, kept per node across reloads
@@ -146,6 +147,9 @@ pgms/
 │       ├── explorer_filter.go # the folder filter's model: filterProps per folder type, nodeFilter → pgmo.ObjectFilter (objectFilter, server-side only), savedFilters by IdentityKey/database/type, applyNodeFilter
 │       ├── explorer_group_schema.go # Group by Schema (Alt+G, View menu, the explorer's title button): a grouped folder's flat list re-parented under one NodeSchemaGroup per schema, in place, no query; listingParent
 │       ├── explorer_loaders.go # childLoaders: NodeType → loader registry, fetchChildren, loaderCtx (node/folder builders, DatabaseRef), listChildren, errExplorerNode
+│       ├── explorer_object_actions.go # the Delete, Rename and Move to Schema flows: confirm (typed for a database, CASCADE unticked), Script (pgmo.WithScript), run behind the progress dialog, reload the listing folder, the selection following a rename/move
+│       ├── explorer_object_menu.go # the Rename / Move to Schema / Delete menu group: objectWithheld (system, extension member, template, the connected database or role), objectGate (the gate's target and right groups per action), objectDataName
+│       ├── explorer_object_ops.go # objectOps: per node type, the noun, pgmo's Drop/Rename/SetSchema, the CASCADE checkbox, warnings, typed/solo
 │       ├── explorer_objects.go # a database's folders and their loaders: one schema.name list per family, its System folder first (pgmo's ObjectFilter.System), extension members marked
 │       ├── explorer_relations.go # a table's, view's, materialized view's and foreign table's folders (Columns, Constraints, Indexes, Triggers, Policies, Partitions, Rules, Statistics) and their loaders
 │       ├── explorer_server.go # cluster-scope loaders: server folders, Databases (Template Databases first), Roles (Login/Group/System), Tablespaces, Settings
@@ -163,6 +167,7 @@ pgms/
 │       ├── prop_parameters.go # the Parameters list editor: ALTER DATABASE/ROLE … SET defaults (a role's per-database ones under a Database column), a routine's SET clauses, a relation's or index's storage parameters (literal values, under a Storage page's lead rows)
 │       ├── prop_privileges.go # the Privileges page: grantees (PUBLIC, every role) over the privileges a securable kind accepts, cells cycling Grant / Grant With Grant / (none), one GRANT or REVOKE per change kind and grantee
 │       ├── profile_dialog.go # names a saved connection for the command line and sets its operation ceiling (Connect's Profile...)
+│       ├── progress_job.go  # runWithProgress: a menu-driven write behind tuikit's progress dialog (Cancel, the reveal delay, serverWriteTimeout)
 │       ├── role_membership.go # Role Properties' Member Of and Members pages: a toggle grid of Granted/Admin (+ Inherit/Set on 16+) per other role, one GRANT or REVOKE per change
 │       ├── role_props.go    # Role Properties: General (attributes, connection limit, password and its expiry), the membership pages, Parameters, Comment
 │       ├── routine_props.go # Function and Procedure Properties: General (owner; a procedure's SECURITY DEFINER), a function's Options (ALTER FUNCTION's attributes), Parameters (SET clauses), Definition (read-only), Privileges (EXECUTE), Comment; the overload found by argument types (routineKey)

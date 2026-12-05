@@ -73,3 +73,31 @@ func RoleAttributeRights(attr string, v pgmo.ServerVersion) [][]Right {
 // LeakproofRights are what permits marking a function LEAKPROOF; NOT
 // LEAKPROOF is the owner's.
 func LeakproofRights() []Right { return []Right{Superuser} }
+
+// DropRights are what permits DROP of an object with an owner, and its
+// RENAME TO and SET SCHEMA (the new schema's CREATE is the server's to
+// check): its owner's privileges. A relation's part (column, constraint,
+// index, trigger, policy, rule) is its relation's owner's.
+func DropRights() []Right { return []Right{Ownership} }
+
+// StatisticsDropRights are what permits DROP STATISTICS: the statistics
+// object's owner or its table's. Renaming or moving one is its own owner's
+// alone (DropRights).
+func StatisticsDropRights() []Right { return []Right{Ownership, RelationOwnership} }
+
+// SchemaRenameRights are the groups ALTER SCHEMA … RENAME TO needs, both
+// passing (AllowsAll): the schema's ownership and CREATE on its database.
+// DROP SCHEMA needs the ownership alone.
+func SchemaRenameRights() [][]Right { return [][]Right{{Ownership}, {DatabaseCreate}} }
+
+// DatabaseRenameRights are the groups ALTER DATABASE … RENAME TO needs:
+// the database's ownership and the CREATEDB attribute ("permission denied
+// to rename database"). DROP DATABASE needs the ownership alone.
+func DatabaseRenameRights() [][]Right { return [][]Right{{Ownership}, {CreateDB}} }
+
+// RoleDropRights are what permits DROP ROLE and ALTER ROLE … RENAME TO:
+// RoleManage — CREATEROLE, from 16 with ADMIN OPTION on the role; a
+// superuser role a superuser's. The connected role itself is refused both
+// whatever it holds ("current user cannot be renamed"), which is the
+// caller's to withhold.
+func RoleDropRights() []Right { return []Right{RoleManage} }

@@ -84,10 +84,45 @@ func partsLoader[R, T any](read func(R, context.Context) ([]T, error), toNode fu
 		if !ok {
 			return nil, fmt.Errorf("a %s has no %s", nodeTypeName(folder.data.Relation), nodeTypeName(folder.data.Type))
 		}
+		owner, system := relationFacts(rel)
 		return listChildren(
 			func() ([]T, error) { return read(r, l.ctx) },
-			func(it T) *explorerNode { return toNode(l, folder, it) })
+			func(it T) *explorerNode { return ownedPart(toNode(l, folder, it), owner, system) })
 	}
+}
+
+// relationFacts is the owner and system flag of a relation relationOf read.
+func relationFacts(rel any) (owner string, system bool) {
+	switch r := rel.(type) {
+	case *pgmo.Table:
+		return r.Owner, r.IsSystem
+	case *pgmo.View:
+		return r.Owner, r.IsSystem
+	case *pgmo.MaterializedView:
+		return r.Owner, r.IsSystem
+	case *pgmo.ForeignTable:
+		return r.Owner, r.IsSystem
+	}
+	return "", false
+}
+
+// ownedPart gives a part its relation's owner and system flag, which the
+// gate and the menus' writes read: a part's writes are its relation's
+// owner's. A part with an owner of its own (a partition, a statistics
+// object) keeps it; a statistics object's table's owner is RelationOwner,
+// who may drop it too. nil stays nil.
+func ownedPart(n *explorerNode, owner string, system bool) *explorerNode {
+	if n == nil {
+		return nil
+	}
+	n.data.System = n.data.System || system
+	switch {
+	case n.data.Type == NodeStatistic:
+		n.data.RelationOwner = owner
+	case n.data.Owner == "":
+		n.data.Owner = owner
+	}
+	return n
 }
 
 // partNode is a node for one of folder's relation's parts.
@@ -247,6 +282,7 @@ var loadPartitionsChildren = partsLoader((*pgmo.Table).Children,
 		}
 		n := l.node(partitionLabel(c), t, c.Schema, c.Name, folder.data.DBName)
 		n.data.Partitioned = c.Kind == pgmo.RelationPartitionedTable
+		n.data.Owner = c.Owner
 		n.detail = partitionDetail(c)
 		return n
 	})
@@ -289,6 +325,7 @@ var loadStatisticsChildren = partsLoader(statsReader.StatisticsObjects,
 			label = s.Schema + "." + s.Name
 		}
 		n := l.partNode(folder, memberLabel(label, s.Extension), NodeStatistic, s.Schema, s.Name)
+		owned(n, s.Owner, s.IsSystem).data.Extension = s.Extension
 		n.detail = statisticDetail(s)
 		return n
 	})

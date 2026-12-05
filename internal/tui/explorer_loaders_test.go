@@ -127,6 +127,13 @@ func TestDatabasesLoaderSplitsTemplates(t *testing.T) {
 	if got, want := labels(templates), []string{"template0", "template1"}; !slices.Equal(got, want) {
 		t.Errorf("Template Databases = %v, want %v", got, want)
 	}
+	// What the menus' writes are withheld and gated on (P8.7a).
+	if d := templates[1].data; !d.Template || d.Owner != "postgres" {
+		t.Errorf("template1: Template %v Owner %q", d.Template, d.Owner)
+	}
+	if d := user[1].data; d.Template || d.Owner != "postgres" {
+		t.Errorf("app: Template %v Owner %q", d.Template, d.Owner)
+	}
 }
 
 var tableTypes = []uint32{pgtype.OIDOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.BoolOID, pgtype.TextOID,
@@ -167,7 +174,7 @@ func TestTablesLoader(t *testing.T) {
 	}
 	ext := got[2].data
 	if ext.Type != NodeTable || ext.Schema != "public" || ext.Name != "spatial_ref_sys" || ext.Extension != "postgis" ||
-		ext.DBName != pgmotest.DefaultDatabase {
+		ext.DBName != pgmotest.DefaultDatabase || ext.Owner != "own" || ext.System {
 		t.Errorf("extension table's data = %+v", ext)
 	}
 
@@ -178,6 +185,16 @@ func TestTablesLoader(t *testing.T) {
 	}
 	if len(sys) != 2 || sys[0].data.Type != NodeTable {
 		t.Errorf("System Tables = %v, want the two non-partition tables only", labels(sys))
+	}
+
+	// pgmo's IsSystem is the node's System: no Delete, Rename or Move (P8.7a).
+	catalog := tableRow("pg_catalog", "pg_class", "", false)
+	catalog[4] = true
+	f2, l2 := fakeLoader(t)
+	f2.On("FROM pg_catalog.pg_class c\nJOIN", rowsOf(tableTypes, catalog))
+	sys, err = tablesLoader(true)(l2, l2.folder(NodeSystemTables, pgmotest.DefaultDatabase))
+	if err != nil || len(sys) != 1 || !sys[0].data.System {
+		t.Errorf("pg_class = %+v, %v; want marked System", sys, err)
 	}
 }
 
@@ -217,6 +234,16 @@ func TestRolesLoaderSplitsByLogin(t *testing.T) {
 	}
 	if want := []string{"System Roles", "readers"}; !slices.Equal(labels(group), want) || group[1].data.Type != NodeGroupRole {
 		t.Errorf("Group Roles = %v, want %v", labels(group), want)
+	}
+	if group[1].data.System {
+		t.Error("readers is marked System")
+	}
+	// System Roles' roles are predefined: no Delete, Rename (P8.7a).
+	f2, l2 := fakeLoader(t)
+	f2.On("FROM pg_catalog.pg_roles r", rowsOf(roleTypes, roleRow("pg_monitor", false)))
+	sys, err := rolesLoader(NodeSystemRoles)(l2, l2.folder(NodeSystemRoles, ""))
+	if err != nil || len(sys) != 1 || !sys[0].data.System {
+		t.Errorf("System Roles = %+v, %v; want pg_monitor marked System", sys, err)
 	}
 }
 
@@ -301,9 +328,9 @@ func TestPartitionsLoader(t *testing.T) {
 	f, l := fakeLoader(t)
 	f.On("FROM pg_catalog.pg_class c\nJOIN", rowsOf(tableTypes, tableRow("app", "orders", "", false)))
 	f.On("FROM pg_catalog.pg_inherits i", rowsOf(
-		[]uint32{pgtype.OIDOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.BoolOID},
-		[]any{uint32(30002), "app", "orders_2025", "p", "FOR VALUES FROM (2025) TO (2026)", false},
-		[]any{uint32(30003), "app", "orders_old", "f", "DEFAULT", true}))
+		[]uint32{pgtype.OIDOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.BoolOID},
+		[]any{uint32(30002), "app", "orders_2025", "p", "o2025", "FOR VALUES FROM (2025) TO (2026)", false},
+		[]any{uint32(30003), "app", "orders_old", "f", "", "DEFAULT", true}))
 	folder := l.folder(NodePartitions, pgmotest.DefaultDatabase)
 	folder.data.Schema, folder.data.Name, folder.data.Relation = "app", "orders", NodeTable
 
@@ -315,8 +342,12 @@ func TestPartitionsLoader(t *testing.T) {
 	if !slices.Equal(labels(got), want) {
 		t.Fatalf("Partitions = %v, want %v", labels(got), want)
 	}
-	if d := got[0].data; d.Type != NodeTable || !d.Partitioned || d.Schema != "app" || d.Name != "orders_2025" {
+	if d := got[0].data; d.Type != NodeTable || !d.Partitioned || d.Schema != "app" || d.Name != "orders_2025" || d.Owner != "o2025" {
 		t.Errorf("partitioned partition's data = %+v", d)
+	}
+	// A partition keeps its own owner; one read as none takes its parent's.
+	if d := got[1].data; d.Owner == "" || d.Owner == "o2025" {
+		t.Errorf("foreign partition's owner = %q, want the parent's", d.Owner)
 	}
 	if d := got[1].data; d.Type != NodeForeignTable || d.Partitioned {
 		t.Errorf("foreign partition's data = %+v", d)

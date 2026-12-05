@@ -63,7 +63,7 @@ func (n *explorerNode) snapshot() *explorerNode {
 // mechanics (IDs, the "Loading..." row, retiring a replaced subtree, putting
 // the selection back after a rebuild); ObjectExplorer supplies what a node
 // means and how its children load (gossms's object_explorer.go at
-// 765e0891e2a3, less what later phases bring: rename follow).
+// 765e0891e2a3; the rename follow at ffa8e8b6afc7).
 type ObjectExplorer struct {
 	app  *App
 	view *controls.TreeView
@@ -73,6 +73,10 @@ type ObjectExplorer struct {
 	// folder's children to load (detail_browser_drill.go); a selection the
 	// user makes meanwhile drops it.
 	drill *drillHint
+
+	// follow is a rename's or Move to Schema's forwarding address (Follow),
+	// nil when none is pending.
+	follow *followHint
 }
 
 // NewObjectExplorer creates the explorer pane, empty until a connection adds
@@ -86,6 +90,7 @@ func NewObjectExplorer(app *App) *ObjectExplorer {
 	}
 	oe.tree.Load = app.loadChildren
 	oe.tree.Same = sameObject
+	oe.tree.Redirect = oe.redirect
 	oe.tree.OnSelect = oe.handleSelect
 	oe.tree.OnReselect = oe.handleReselect
 	// A retired node's in-flight load is cancelled at once. The release
@@ -283,6 +288,9 @@ func (oe *ObjectExplorer) SetChildren(n *explorerNode, children []*explorerNode)
 		n.flat = children
 		oe.applyGrouping(n)
 	}
+	if oe.landFollow(n) {
+		defer func() { oe.follow = nil }()
+	}
 	oe.rebuild()
 	oe.landDrill(n)
 }
@@ -342,12 +350,88 @@ func (oe *ObjectExplorer) row(n *explorerNode, depth int) controls.TreeNode {
 // drill-down: they moved on.
 func (oe *ObjectExplorer) handleSelect(n *explorerNode) {
 	oe.drill = nil
+	oe.follow = nil // the user moved on; the selection is no longer the write's
 	oe.app.onNodeSelected(n)
 }
 
 // handleReselect is a selection the tree moved itself, off a node a rebuild
-// no longer shows.
-func (oe *ObjectExplorer) handleReselect(from, n *explorerNode) { oe.app.onNodeReselected(from, n) }
+// no longer shows. A selection a pending follow was waiting on parks where it
+// went (the folder, while its reload shows "Loading...").
+func (oe *ObjectExplorer) handleReselect(from, n *explorerNode) {
+	if f := oe.follow; f != nil && (from == f.from || from == f.parked) {
+		f.parked = n
+	}
+	oe.app.onNodeReselected(from, n)
+}
+
+// SelectionAnchor is the selected row's screen position, where a menu about
+// it opens (Move to Schema's schema list).
+func (oe *ObjectExplorer) SelectionAnchor() (x, y int, ok bool) { return oe.view.SelectionAnchor() }
+
+// followHint is where a selection on a renamed or moved object goes when the
+// folder reload the write started replaces its node: Same matches by nodeKey,
+// which the new name or schema no longer satisfies, so the selection would
+// fall to the folder and the next keyboard action go to it.
+type followHint struct {
+	from   *explorerNode // the node the write ran on, retired by the reload
+	to     nodeKey       // the object's key after the write
+	folder nodeKey       // the listing folder whose reload carries it
+	conn   *db.ServerConn
+	// parked is where the selection went when a rebuild between the Reload
+	// and its load landing took it off from: still from's while untouched.
+	parked *explorerNode
+}
+
+// Follow records that n's object now has key to, for the reload of n's
+// listing folder the caller starts next: if the selection is still on n (or
+// where a rebuild parked it) when that reload lands, it moves to the node
+// standing for to. Dropped when that folder's load lands, or when the user
+// selects a node.
+func (oe *ObjectExplorer) Follow(n *explorerNode, to nodeKey) {
+	folder := n.listingParent()
+	if folder == nil {
+		return
+	}
+	oe.follow = &followHint{from: n, to: to, folder: folder.data.key(), conn: resolveConn(n)}
+}
+
+// redirect is the TreeModel's Redirect: a selection on the followed node, or
+// where it was parked, goes to the node now standing for the object's new key.
+func (oe *ObjectExplorer) redirect(prev *explorerNode, shown map[*explorerNode]bool) (*explorerNode, bool) {
+	f := oe.follow
+	if f == nil || prev != f.from && prev != f.parked {
+		return nil, false
+	}
+	for n := range shown {
+		if n.data.key() == f.to && !n.Retired() && resolveConn(n) == f.conn {
+			oe.follow = nil
+			return n, true
+		}
+	}
+	return nil, false
+}
+
+// landFollow, once the followed folder's children are in, opens the schema
+// group holding the object (Move to Schema lands it in a group that may be
+// collapsed, and a hidden node cannot take the selection) and ends the hint
+// after the rebuild that carries it: this was the reload it waited for.
+func (oe *ObjectExplorer) landFollow(n *explorerNode) (done bool) {
+	f := oe.follow
+	if f == nil || n.data.key() != f.folder || resolveConn(n) != f.conn {
+		return false
+	}
+	for _, c := range n.Children {
+		if c.data.Type != NodeSchemaGroup {
+			continue
+		}
+		for _, gc := range c.Children {
+			if gc.data.key() == f.to {
+				c.Expanded = true
+			}
+		}
+	}
+	return true
+}
 
 func (oe *ObjectExplorer) handleRightClick(id controls.TreeNodeID, x, y int) {
 	if n, ok := oe.tree.ByID(id); ok {

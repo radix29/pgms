@@ -324,7 +324,7 @@ func TestFilterMenuItems(t *testing.T) {
 		t.Error("Remove Filter is disabled on a filtered folder")
 	}
 
-	for _, nt := range []NodeType{NodeColumns, NodeSchemaGroup, NodeTrigger} {
+	for _, nt := range []NodeType{NodeColumns, NodeSchemaGroup, NodeError} {
 		n := &explorerNode{label: "x", data: nodeData{Type: nt, conn: sc}}
 		if got := menuLabels(a.contextMenuItemsForNode(n)); !slices.Equal(got, []string{"Refresh"}) {
 			t.Errorf("%s menu = %v, want Refresh alone", nodeTypeName(nt), got)

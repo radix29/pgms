@@ -80,6 +80,14 @@ func (f Facts) permits(r Right, t Target) bool {
 		}
 	case kindOwner:
 		return holds(c, t.Owner)
+	case kindRelationOwner:
+		return holds(c, t.RelationOwner)
+	case kindDatabaseCreate:
+		if t.Database == "" || f.Database == nil {
+			return true
+		}
+		p, known := f.Database(t.Database)
+		return p.Create || !known
 	case kindGrantOption:
 		for _, g := range t.Grants {
 			// PUBLIC cannot hold a grant option.

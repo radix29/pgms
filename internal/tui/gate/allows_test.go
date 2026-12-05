@@ -42,8 +42,8 @@ const (
 // Nothing is withheld when nothing is known, nor from a superuser, nor by an
 // empty set.
 func TestRightsAllowFailsOpen(t *testing.T) {
-	every := []Right{Superuser, CreateDB, CreateRole, Replication, BypassRLS, Ownership, GrantOption, Self, RoleManage, RoleAlter, RoleGrantor}
-	target := Target{Owner: "other", Role: "su", RoleSuperuser: true, RoleReplication: true}
+	every := []Right{Superuser, CreateDB, CreateRole, Replication, BypassRLS, Ownership, GrantOption, Self, RoleManage, RoleAlter, RoleGrantor, RelationOwnership, DatabaseCreate}
+	target := Target{Owner: "other", RelationOwner: "other", Database: "db", Role: "su", RoleSuperuser: true, RoleReplication: true}
 	for _, f := range []Facts{
 		{},
 		{Caps: &pgmo.Capabilities{}, Version: v16}, // zero: not probed
@@ -113,29 +113,29 @@ func TestRoleRights(t *testing.T) {
 		want  bool
 	}{
 		// 15: CREATEROLE manages every non-superuser role.
-		{"15 manage plain", Facts{caps(admin, "CREATEROLE"), v15}, plain, RoleManage, true},
-		{"15 manage su", Facts{caps(admin, "CREATEROLE"), v15}, su, RoleManage, false},
-		{"15 manage no createrole", Facts{caps(admin), v15}, managed, RoleManage, false},
-		{"15 alter replication role", Facts{caps(admin, "CREATEROLE"), v15}, repl, RoleAlter, false},
-		{"15 manage replication role", Facts{caps(admin, "CREATEROLE"), v15}, repl, RoleManage, true},
-		{"15 grant by createrole", Facts{caps(admin, "CREATEROLE"), v15}, plain, RoleGrantor, true},
-		{"15 grant by admin", Facts{caps(admin), v15}, managed, RoleGrantor, true},
-		{"15 grant nothing", Facts{caps(admin), v15}, plain, RoleGrantor, false},
-		{"15 grant su", Facts{caps(admin, "CREATEROLE"), v15}, su, RoleGrantor, false},
+		{"15 manage plain", Facts{Caps: caps(admin, "CREATEROLE"), Version: v15}, plain, RoleManage, true},
+		{"15 manage su", Facts{Caps: caps(admin, "CREATEROLE"), Version: v15}, su, RoleManage, false},
+		{"15 manage no createrole", Facts{Caps: caps(admin), Version: v15}, managed, RoleManage, false},
+		{"15 alter replication role", Facts{Caps: caps(admin, "CREATEROLE"), Version: v15}, repl, RoleAlter, false},
+		{"15 manage replication role", Facts{Caps: caps(admin, "CREATEROLE"), Version: v15}, repl, RoleManage, true},
+		{"15 grant by createrole", Facts{Caps: caps(admin, "CREATEROLE"), Version: v15}, plain, RoleGrantor, true},
+		{"15 grant by admin", Facts{Caps: caps(admin), Version: v15}, managed, RoleGrantor, true},
+		{"15 grant nothing", Facts{Caps: caps(admin), Version: v15}, plain, RoleGrantor, false},
+		{"15 grant su", Facts{Caps: caps(admin, "CREATEROLE"), Version: v15}, su, RoleGrantor, false},
 		// 16: CREATEROLE and ADMIN OPTION on the role.
-		{"16 manage admin", Facts{caps(admin, "CREATEROLE"), v16}, managed, RoleManage, true},
-		{"16 manage no admin", Facts{caps(admin, "CREATEROLE"), v16}, plain, RoleManage, false},
-		{"16 manage admin no createrole", Facts{caps(admin), v16}, managed, RoleManage, false},
-		{"16 manage created since", Facts{caps(admin, "CREATEROLE"), v16}, created, RoleManage, true},
-		{"16 alter replication role", Facts{caps(admin, "CREATEROLE"), v16}, Target{Role: "managed", RoleReplication: true}, RoleAlter, true},
-		{"16 manage su", Facts{caps(admin, "CREATEROLE"), v16}, su, RoleManage, false},
-		{"16 grant by createrole", Facts{caps(admin, "CREATEROLE"), v16}, plain, RoleGrantor, false},
-		{"16 grant by admin", Facts{caps(admin), v16}, managed, RoleGrantor, true},
-		{"16 grant created since", Facts{caps(admin), v16}, created, RoleGrantor, true},
-		{"16 grant su", Facts{caps(admin), v16}, su, RoleGrantor, false},
+		{"16 manage admin", Facts{Caps: caps(admin, "CREATEROLE"), Version: v16}, managed, RoleManage, true},
+		{"16 manage no admin", Facts{Caps: caps(admin, "CREATEROLE"), Version: v16}, plain, RoleManage, false},
+		{"16 manage admin no createrole", Facts{Caps: caps(admin), Version: v16}, managed, RoleManage, false},
+		{"16 manage created since", Facts{Caps: caps(admin, "CREATEROLE"), Version: v16}, created, RoleManage, true},
+		{"16 alter replication role", Facts{Caps: caps(admin, "CREATEROLE"), Version: v16}, Target{Role: "managed", RoleReplication: true}, RoleAlter, true},
+		{"16 manage su", Facts{Caps: caps(admin, "CREATEROLE"), Version: v16}, su, RoleManage, false},
+		{"16 grant by createrole", Facts{Caps: caps(admin, "CREATEROLE"), Version: v16}, plain, RoleGrantor, false},
+		{"16 grant by admin", Facts{Caps: caps(admin), Version: v16}, managed, RoleGrantor, true},
+		{"16 grant created since", Facts{Caps: caps(admin), Version: v16}, created, RoleGrantor, true},
+		{"16 grant su", Facts{Caps: caps(admin), Version: v16}, su, RoleGrantor, false},
 		// Self.
-		{"self", Facts{caps(admin), v16}, self, Self, true},
-		{"not self", Facts{caps(admin), v16}, plain, Self, false},
+		{"self", Facts{Caps: caps(admin), Version: v16}, self, Self, true},
+		{"not self", Facts{Caps: caps(admin), Version: v16}, plain, Self, false},
 	} {
 		if got := RightsAllow(tc.f, tc.t, tc.right); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
@@ -295,5 +295,80 @@ func TestItem(t *testing.T) {
 	}
 	if !Item(controls.MenuItem{Label: "Drop"}, probed, Target{Owner: "app"}, OwnerRights()...).Enabled() {
 		t.Error("withheld from the owner")
+	}
+}
+
+// DROP STATISTICS is its owner's or its table's; renaming it its owner's
+// alone.
+func TestStatisticsDropRights(t *testing.T) {
+	f := Facts{Caps: caps(map[string]pgmo.RoleAccess{"other": {}}), Version: v16}
+	for _, tc := range []struct {
+		owner, rel string
+		drop, ren  bool
+	}{
+		{"app", "other", true, true},
+		{"other", "app", true, false},
+		{"other", "other", false, false},
+		{"other", "", true, false}, // no table owner known: offered
+	} {
+		tg := Target{Owner: tc.owner, RelationOwner: tc.rel}
+		if got := RightsAllow(f, tg, StatisticsDropRights()...); got != tc.drop {
+			t.Errorf("%+v drop: %v, want %v", tg, got, tc.drop)
+		}
+		if got := RightsAllow(f, tg, DropRights()...); got != tc.ren {
+			t.Errorf("%+v rename: %v, want %v", tg, got, tc.ren)
+		}
+	}
+	if got := RequiresText(f, Target{Owner: "other", RelationOwner: "other"}, StatisticsDropRights()...); got !=
+		"Requires the privileges of its owner (other), the privileges of its table's owner (other) or SUPERUSER." {
+		t.Errorf("RequiresText = %q", got)
+	}
+}
+
+// Renaming a schema takes its ownership and CREATE on the database, read
+// from the per-database probe: not held withholds, unknown (no probe, a
+// database the probe did not see) offers.
+func TestSchemaRenameRights(t *testing.T) {
+	privs := map[string]pgmo.DatabasePrivileges{"db": {Create: false, Connect: true}, "open": {Create: true}}
+	lookup := func(name string) (pgmo.DatabasePrivileges, bool) { p, ok := privs[name]; return p, ok }
+	f := Facts{Caps: caps(map[string]pgmo.RoleAccess{"other": {}}), Version: v16, Database: lookup}
+	for _, tc := range []struct {
+		owner, db string
+		want      bool
+	}{
+		{"app", "db", false},
+		{"app", "open", true},
+		{"app", "created_since", true},
+		{"app", "", true},
+		{"other", "open", false},
+	} {
+		if got := AllowsAll(f, Target{Owner: tc.owner, Database: tc.db}, SchemaRenameRights()...); got != tc.want {
+			t.Errorf("owner %q in %q: %v, want %v", tc.owner, tc.db, got, tc.want)
+		}
+	}
+	if !AllowsAll(Facts{Caps: caps(nil), Version: v16}, Target{Owner: "app", Database: "db"}, SchemaRenameRights()...) {
+		t.Error("no database lookup withheld")
+	}
+	if got := RequiresText(f, Target{Database: "db"}, DatabaseCreate); got != "Requires CREATE on the database or SUPERUSER." {
+		t.Errorf("RequiresText = %q", got)
+	}
+}
+
+// Renaming a database takes its ownership and CREATEDB; dropping it the
+// ownership alone.
+func TestDatabaseRenameRights(t *testing.T) {
+	for _, tc := range []struct {
+		attrs []string
+		owner string
+		want  bool
+	}{
+		{[]string{"CREATEDB"}, "app", true},
+		{nil, "app", false},
+		{[]string{"CREATEDB"}, "other", false},
+	} {
+		f := Facts{Caps: caps(map[string]pgmo.RoleAccess{"other": {}}, tc.attrs...), Version: v15}
+		if got := AllowsAll(f, Target{Owner: tc.owner}, DatabaseRenameRights()...); got != tc.want {
+			t.Errorf("%v owner %q: %v, want %v", tc.attrs, tc.owner, got, tc.want)
+		}
 	}
 }

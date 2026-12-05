@@ -153,6 +153,22 @@ type nodeData struct {
 	// (see dimmed).
 	Disabled bool
 
+	// System is an object pgmo reads as a system one (Origin.IsSystem: in
+	// pg_catalog, information_schema, pg_toast, a pg_temp_N; pg_default and
+	// pg_global), or a predefined role. It offers no Delete, Rename or Move.
+	System bool
+	// Template is a database with datistemplate set (Template Databases):
+	// the server refuses to drop one, and renaming template1 breaks every
+	// CREATE DATABASE that names no template.
+	Template bool
+	// Owner is the object's owning role as the listing read it — a
+	// relation's part's is its relation's owner — "" where none was read.
+	// RelationOwner is a statistics object's table's owner, which may drop
+	// it as well. Superuser and Replication are a role node's attributes.
+	// What the gate (gate.Target) asks of the menus' writes.
+	Owner, RelationOwner   string
+	Superuser, Replication bool
+
 	// Filter is a folder's folder filter (explorer_filter.go), nil when
 	// unfiltered. Written on the UI goroutine only (applyNodeFilter), or on a
 	// loading goroutine before the node is published (restoreFilters); a

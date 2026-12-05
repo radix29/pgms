@@ -31,6 +31,7 @@ func databasesLoader(templates bool) childLoader {
 				}
 				n := l.node(d.Name, NodeDatabase, "", d.Name, d.Name)
 				n.data.Disabled = !d.AllowConnections || d.IsInvalid()
+				n.data.Owner, n.data.Template = d.Owner, d.IsTemplate
 				n.detail = databaseDetail(d)
 				return n
 			})
@@ -66,6 +67,7 @@ func rolesLoader(folder NodeType) childLoader {
 					t = NodeLoginRole
 				}
 				n := l.node(r.Name, t, "", r.Name, "")
+				n.data.System, n.data.Superuser, n.data.Replication = system, r.Superuser, r.Replication
 				n.detail = roleDetail(r)
 				return n
 			})
@@ -82,7 +84,7 @@ func loadTablespacesChildren(l loaderCtx, node *explorerNode) ([]*explorerNode, 
 		func() ([]*pgmo.Tablespace, error) { return l.sc.Server.Tablespaces(l.ctx, f) },
 		func(ts *pgmo.Tablespace) *explorerNode {
 			n := l.node(ts.Name, NodeTablespace, "", ts.Name, "")
-			n.detail = tablespaceDetail(ts)
+			owned(n, ts.Owner, ts.IsSystem).detail = tablespaceDetail(ts)
 			return n
 		})
 }

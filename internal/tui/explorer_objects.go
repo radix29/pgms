@@ -81,6 +81,13 @@ func memberLabel(label, extension string) string {
 	return label + " [" + extension + "]"
 }
 
+// owned sets the owner and system flag the menus' writes are gated and
+// withheld on, and returns n.
+func owned(n *explorerNode, owner string, system bool) *explorerNode {
+	n.data.Owner, n.data.System = owner, system
+	return n
+}
+
 // schemaNode is the node of a schema-scoped object, labelled schema.name.
 func (l loaderCtx) schemaNode(t NodeType, dbName, schema, name, extension string) *explorerNode {
 	n := l.node(memberLabel(schema+"."+name, extension), t, schema, name, dbName)
@@ -103,7 +110,7 @@ func schemasLoader(system bool) childLoader {
 	return familyLoader((*pgmo.Database).Schemas, f, sys, func(l loaderCtx, dbName string, s *pgmo.Schema) *explorerNode {
 		n := l.node(memberLabel(s.Name, s.Extension), NodeSchema, "", s.Name, dbName)
 		n.data.Extension = s.Extension
-		n.detail = schemaDetail(s)
+		owned(n, s.Owner, s.IsSystem).detail = schemaDetail(s)
 		return n
 	})
 }
@@ -119,7 +126,7 @@ func tablesLoader(system bool) childLoader {
 		}
 		n := l.schemaNode(NodeTable, dbName, t.Schema, t.Name, t.Extension)
 		n.data.Partitioned = t.IsPartitioned()
-		n.detail = tableDetail(t)
+		owned(n, t.Owner, t.IsSystem).detail = tableDetail(t)
 		return n
 	})
 }
@@ -128,7 +135,7 @@ func viewsLoader(system bool) childLoader {
 	f, sys := systemHalf(system, NodeSystemViews)
 	return familyLoader((*pgmo.Database).Views, f, sys, func(l loaderCtx, dbName string, v *pgmo.View) *explorerNode {
 		n := l.schemaNode(NodeView, dbName, v.Schema, v.Name, v.Extension)
-		n.detail = viewDetail(v)
+		owned(n, v.Owner, v.IsSystem).detail = viewDetail(v)
 		return n
 	})
 }
@@ -136,7 +143,7 @@ func viewsLoader(system bool) childLoader {
 var loadMaterializedViewsChildren = familyLoader((*pgmo.Database).MaterializedViews, pgmo.ObjectFilter{}, NodeServer,
 	func(l loaderCtx, dbName string, v *pgmo.MaterializedView) *explorerNode {
 		n := l.schemaNode(NodeMaterializedView, dbName, v.Schema, v.Name, v.Extension)
-		n.detail = materializedViewDetail(v)
+		owned(n, v.Owner, v.IsSystem).detail = materializedViewDetail(v)
 		return n
 	})
 
@@ -148,7 +155,7 @@ var loadForeignTablesChildren = familyLoader((*pgmo.Database).ForeignTables, pgm
 			return nil
 		}
 		n := l.schemaNode(NodeForeignTable, dbName, t.Schema, t.Name, t.Extension)
-		n.detail = foreignTableDetail(t)
+		owned(n, t.Owner, t.IsSystem).detail = foreignTableDetail(t)
 		return n
 	})
 
@@ -156,7 +163,7 @@ func functionsLoader(system bool) childLoader {
 	f, sys := systemHalf(system, NodeSystemFunctions)
 	return familyLoader((*pgmo.Database).Functions, f, sys, func(l loaderCtx, dbName string, fn *pgmo.Function) *explorerNode {
 		n := l.routineNode(NodeFunction, dbName, &fn.RoutineIdentity, fn.Extension)
-		n.detail = functionDetail(fn)
+		owned(n, fn.Owner, fn.IsSystem).detail = functionDetail(fn)
 		return n
 	})
 }
@@ -164,7 +171,7 @@ func functionsLoader(system bool) childLoader {
 var loadProceduresChildren = familyLoader((*pgmo.Database).Procedures, pgmo.ObjectFilter{}, NodeServer,
 	func(l loaderCtx, dbName string, p *pgmo.Procedure) *explorerNode {
 		n := l.routineNode(NodeProcedure, dbName, &p.RoutineIdentity, p.Extension)
-		n.detail = procedureDetail(p)
+		owned(n, p.Owner, p.IsSystem).detail = procedureDetail(p)
 		return n
 	})
 
@@ -172,7 +179,7 @@ func aggregatesLoader(system bool) childLoader {
 	f, sys := systemHalf(system, NodeSystemAggregates)
 	return familyLoader((*pgmo.Database).Aggregates, f, sys, func(l loaderCtx, dbName string, a *pgmo.Aggregate) *explorerNode {
 		n := l.routineNode(NodeAggregate, dbName, &a.RoutineIdentity, a.Extension)
-		n.detail = aggregateDetail(a)
+		owned(n, a.Owner, a.IsSystem).detail = aggregateDetail(a)
 		return n
 	})
 }
@@ -180,7 +187,7 @@ func aggregatesLoader(system bool) childLoader {
 var loadSequencesChildren = familyLoader((*pgmo.Database).Sequences, pgmo.ObjectFilter{}, NodeServer,
 	func(l loaderCtx, dbName string, s *pgmo.Sequence) *explorerNode {
 		n := l.schemaNode(NodeSequence, dbName, s.Schema, s.Name, s.Extension)
-		n.detail = sequenceDetail(s)
+		owned(n, s.Owner, s.IsSystem).detail = sequenceDetail(s)
 		return n
 	})
 
@@ -188,7 +195,7 @@ func typesLoader(system bool) childLoader {
 	f, sys := systemHalf(system, NodeSystemDataTypes)
 	return familyLoader((*pgmo.Database).Types, f, sys, func(l loaderCtx, dbName string, t *pgmo.Type) *explorerNode {
 		n := l.schemaNode(NodeDataType, dbName, t.Schema, t.Name, t.Extension)
-		n.detail = typeDetail(t)
+		owned(n, t.Owner, t.IsSystem).detail = typeDetail(t)
 		return n
 	})
 }
@@ -197,7 +204,7 @@ func domainsLoader(system bool) childLoader {
 	f, sys := systemHalf(system, NodeSystemDomains)
 	return familyLoader((*pgmo.Database).Domains, f, sys, func(l loaderCtx, dbName string, d *pgmo.Domain) *explorerNode {
 		n := l.schemaNode(NodeDomain, dbName, d.Schema, d.Name, d.Extension)
-		n.detail = domainDetail(d)
+		owned(n, d.Owner, d.IsSystem).detail = domainDetail(d)
 		return n
 	})
 }
@@ -205,7 +212,7 @@ func domainsLoader(system bool) childLoader {
 var loadExtensionsChildren = familyLoader((*pgmo.Database).Extensions, pgmo.ObjectFilter{}, NodeServer,
 	func(l loaderCtx, dbName string, e *pgmo.Extension) *explorerNode {
 		n := l.node(e.Name, NodeExtension, "", e.Name, dbName)
-		n.detail = extensionDetail(e)
+		owned(n, e.Owner, e.IsSystem).detail = extensionDetail(e)
 		return n
 	})
 
@@ -216,7 +223,7 @@ var loadEventTriggersChildren = familyLoader((*pgmo.Database).EventTriggers, pgm
 		disabled := t.Enabled == pgmo.TriggerDisabled
 		n := l.node(disabledLabel(memberLabel(t.Name, t.Extension), disabled), NodeEventTrigger, "", t.Name, dbName)
 		n.data.Extension, n.data.Disabled = t.Extension, disabled
-		n.detail = eventTriggerDetail(t)
+		owned(n, t.Owner, t.IsSystem).detail = eventTriggerDetail(t)
 		return n
 	})
 
@@ -224,6 +231,6 @@ var loadForeignDataWrappersChildren = familyLoader((*pgmo.Database).ForeignDataW
 	func(l loaderCtx, dbName string, w *pgmo.ForeignDataWrapper) *explorerNode {
 		n := l.node(memberLabel(w.Name, w.Extension), NodeForeignDataWrapper, "", w.Name, dbName)
 		n.data.Extension = w.Extension
-		n.detail = foreignDataWrapperDetail(w)
+		owned(n, w.Owner, w.IsSystem).detail = foreignDataWrapperDetail(w)
 		return n
 	})

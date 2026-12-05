@@ -57,6 +57,14 @@ func newAppKeyDiagDialog(a *App) *dialogs.KeyDiagnosticsDialog {
 	return dialogs.NewKeyDiagnosticsDialog(dialogs.KeyDiagnosticsSpec{OnCopy: a.copyWithStatus})
 }
 
+// newAppProgressDialog is the progress dialog runWithProgress drives.
+func newAppProgressDialog(*App) *dialogs.ProgressDialog {
+	d := dialogs.NewProgressDialog()
+	d.RevealDelay = progressRevealDelay
+	d.CancellingText = "Cancelling — waiting for the server to stop"
+	return d
+}
+
 // The accessors, one per dialog type, each the only handle on its dialog. A
 // new one also goes in everyDialog (app_dialogs_test.go).
 func (a *App) helpDialog() *HelpDialog       { return dialogOf(a, NewHelpDialog) }
@@ -78,3 +86,10 @@ func (a *App) confirmDialog() *dialogs.ConfirmDialog {
 func (a *App) alertDialog() *dialogs.AlertDialog {
 	return dialogOf(a, appless(dialogs.NewAlertDialog))
 }
+func (a *App) promptDialog() *dialogs.PromptDialog {
+	return dialogOf(a, appless(dialogs.NewPromptDialog))
+}
+func (a *App) confirmTypedDialog() *dialogs.TypedConfirmDialog {
+	return dialogOf(a, appless(dialogs.NewTypedConfirmDialog))
+}
+func (a *App) progressDialog() *dialogs.ProgressDialog { return dialogOf(a, newAppProgressDialog) }

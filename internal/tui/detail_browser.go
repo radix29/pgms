@@ -62,7 +62,7 @@ type DetailBrowser struct {
 	rowObjs []nodeData
 
 	// rowObjsNode is the node rowObjs was installed for: the drill-down
-	// trusts rowObjs only for that node, and P8.7's Delete will refuse when
+	// trusts rowObjs only for that node, and P8.7's Delete refuses when
 	// it is not currentNode, so a reset missed on some new path costs the
 	// action, not a DROP of the previous node's objects.
 	rowObjsNode *explorerNode
@@ -546,7 +546,16 @@ func (a *App) newDetailBrowser() *DetailBrowser {
 			db.grid.ShowValue()
 		}
 	}
-	db.grid.OnMenuItems = db.sortMenuItems
+	db.grid.OnMenuItems = func() []controls.MenuItem {
+		items := db.sortMenuItems()
+		if ops := a.detailMenuItems(db); len(ops) > 0 {
+			if len(items) > 0 {
+				items = append(items, controls.MenuItem{Divider: true})
+			}
+			items = append(items, ops...)
+		}
+		return items
+	}
 	return db
 }
 
