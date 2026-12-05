@@ -285,6 +285,8 @@ func TestPropertiesMenuItem(t *testing.T) {
 			[]string{"General", "Options", "Parameters", "Definition", "Privileges", "Comment"}},
 		{nodeData{Type: NodeProcedure, Schema: "app", Name: "p", DBName: "db"}, "Procedure Properties", "db",
 			[]string{"General", "Parameters", "Definition", "Privileges", "Comment"}},
+		{nodeData{Type: NodeSettings}, "Server Settings", "", []string{"Settings", "Configuration Files"}},
+		{nodeData{Type: NodeSetting, Name: "work_mem"}, "Server Settings", "", []string{"Settings", "Configuration Files"}},
 	} {
 		tc.data.conn = sc
 		items := a.contextMenuItemsForNode(&explorerNode{label: "x", data: tc.data})
@@ -310,7 +312,7 @@ func TestPropertiesMenuItem(t *testing.T) {
 		d.Dismiss()
 	}
 	for _, data := range []nodeData{{Type: NodeTrigger}, {Type: NodeSchemas}, {Type: NodeSequences}, {Type: NodeDatabases},
-		{Type: NodeRoles}, {Type: NodeSetting}, {Type: NodeColumn}, {Type: NodeIndex, Relation: NodeForeignTable}} {
+		{Type: NodeRoles}, {Type: NodeColumn}, {Type: NodeIndex, Relation: NodeForeignTable}} {
 		nt := data.Type
 		data.conn = sc
 		n := &explorerNode{label: "x", data: data}

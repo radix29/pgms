@@ -118,13 +118,13 @@ The server-node Refresh re-probe and the selection's priming of
   user mappings (pgmo `ForeignServers`, `UserMappings`) have no node and no
   plan item. pgAdmin nests them under the wrapper.
 - **Settings** is a flat list of names (a pending restart marked) in the
-  tree; Details lists values, units, sources and contexts (P8.4c1); editing
-  them is P8.5's grid.
+  tree; Details lists values, units, sources and contexts (P8.4c1); they are
+  edited in Server Settings (P8.5d), Properties... on the folder or a setting.
 - **Context menus** are Refresh everywhere, Disconnect on the server, the
   Filter pair on a filterable folder (P8.4a) and Properties... on schemas,
   sequences (P8.5a), databases, roles, tablespaces and extensions (P8.5b),
   tables, views, materialized views, indexes, functions and procedures
-  (P8.5c; the server's settings with P8.5d): New Query (P9),
+  (P8.5c), the Settings folder and each setting (P8.5d): New Query (P9),
   New/Rename/Delete (P8.7) and Script As (P10) join in gossms's positions.
 
 ## P8.3 Group by Schema: what waits for later phases
@@ -269,6 +269,32 @@ The server-node Refresh re-probe and the selection's priming of
   tablespace created meanwhile appears after F5. pg_global is never offered.
 - **Leakproof** is offered to every role; the server refuses it but to a
   superuser (P8.6's gate).
+
+## P8.5d Server Settings: what it leaves out
+
+- **Apply always reloads** (pg_reload_conf) after its ALTER SYSTEM writes, as
+  gossms's apply always ran RECONFIGURE: there is no "write the file only".
+  It then waits up to 2 s for the reload to take effect (pgmo
+  `ReloadConfigurationAndWait`) so the re-read page is current.
+- **No pending-reload marker**: a line written by hand to a file and not yet
+  reloaded is not flagged (pgmo `OPEN-THREADS.md`, the derived
+  pending-reload). Configuration Files shows the line.
+- **New value is free text** for every type: no picker for a bool or an
+  enum. A bool's word and a plain number's range are checked before sending;
+  an enum is left to the server, which takes values pg_settings does not list
+  (`synchronous_commit = true`).
+- **No ALTER SYSTEM RESET ALL** (pgmo `AlterSystemResetAll`): it also removes
+  what packaging or an operator wrote (`shared_preload_libraries`); offered,
+  it wants a confirmation.
+- **The SET and ALTER SYSTEM privileges on a parameter** (`GRANT SET ON
+  PARAMETER`, pg_parameter_acl) are not shown or edited; ALTER SYSTEM allowed
+  shows only `has_parameter_privilege`.
+- **A parameter pending a restart starts New value at the files' value**
+  only when the role may read pg_file_settings; otherwise at the running
+  value, and writing that back is no change.
+- **The server node has no Properties** (gossms's Server Properties:
+  General, Memory, Connections…). Its facts are Details'; its parameters
+  this sheet's.
 
 ## gokit: two copies until gossms switches
 

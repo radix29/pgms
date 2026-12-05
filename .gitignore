@@ -8,6 +8,15 @@
 *.so
 *.dylib
 
+# Binaries `go build -o <name> ./cmd/<name>` leaves in the repo root (pgms,
+# amdemo, plandemo, and any throwaway cmd), and Unix binaries in dist/. Not
+# bin/: it holds tracked scripts (bin/pgx).
+/pgms
+/amdemo
+/plandemo
+/zzdeps
+/dist/
+
 # Test binary, built with `go test -c`
 *.test
 

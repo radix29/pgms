@@ -38,10 +38,10 @@ clusters before writing it.
 `github.com/radix29/tuikit` (`~/go/tuikit`) is **shared with goSSMS and other
 projects**. `replace github.com/radix29/tuikit => ../tuikit` is active, but:
 
-- **Do not edit tuikit without the author's explicit approval.** Propose the
-  change first: what and why, breaking or non-breaking, impact on gossms and
-  gosmo. Record it in `docs/PLAN.md` § tuikit changes.
-- Once approved: read `~/go/tuikit/CLAUDE.md`, its `README.md` § Design
+- **Announce a tuikit change to the author before making it** (2026-12-05):
+  what and why, breaking or non-breaking, impact on gossms. Record it in
+  `docs/PLAN.md` § tuikit changes.
+- Then: read `~/go/tuikit/CLAUDE.md`, its `README.md` § Design
   principles and `ARCHITECTURE.md` § Mouse gestures; build and test inside
   `~/go/tuikit` (`go test ./...`, `staticcheck`); then build **gossms** against
   it too (it shares the `replace`) and run its tests, since a tuikit change

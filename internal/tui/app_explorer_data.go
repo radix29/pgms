@@ -141,7 +141,7 @@ const propertiesMenuLabel = "Properties..."
 // propertiesAction opens node's Properties, or is nil for a node with none
 // yet. P8.5a: schemas and sequences; P8.5b: databases, roles, tablespaces and
 // extensions; P8.5c: tables, views, materialized views, indexes, functions and
-// procedures; P8.5d the server's settings.
+// procedures; P8.5d the Settings folder and each setting.
 func (a *App) propertiesAction(node *explorerNode) func() {
 	sc, d := resolveConn(node), node.data
 	switch d.Type {
@@ -151,6 +151,11 @@ func (a *App) propertiesAction(node *explorerNode) func() {
 		return func() { a.showRolePropertiesFor(sc, d.Name) }
 	case NodeTablespace:
 		return func() { a.showTablespacePropertiesFor(sc, d.Name) }
+	case NodeSettings:
+		return func() { a.showSettingsPropertiesFor(sc, "") }
+	case NodeSetting:
+		// The one sheet, opened on this parameter.
+		return func() { a.showSettingsPropertiesFor(sc, d.Name) }
 	case NodeExtension:
 		return func() { a.showExtensionPropertiesFor(sc, d.DBName, d.Name) }
 	case NodeSchema:

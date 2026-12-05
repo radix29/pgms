@@ -109,13 +109,15 @@ peer auth). Live tests take a service name (`-livedb 'service=pg18'`).
 ## Changing pgmo or tuikit
 
 pgmo is the author's library: add what pgms needs there as a library feature
-rather than working around it. Build and test inside the library first.
+rather than working around it — any time, no approval needed, breaking
+pgmo's API included (the author, 2026-12-05). Build and test inside the
+library first.
 
-**tuikit is shared with goSSMS and other projects: propose, never apply.** A
-tuikit change needs the author's approval first — state what changes and
-why, whether it is breaking, and its impact on gossms and gosmo
-(`docs/PLAN.md` § tuikit changes). Until approved, copy the gossms pattern
-into pgms.
+**tuikit is shared with goSSMS and other projects: announce, then apply.**
+Tell the author before making a tuikit change — what changes and why,
+whether it is breaking, and its impact on gossms (the author, 2026-12-05);
+record it in `docs/PLAN.md` § tuikit changes. Build and test gossms against
+it too.
 
 **Never remove or narrow a pgmo or tuikit capability because pgms doesn't
 call it** — they have other users.
