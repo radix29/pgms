@@ -38,10 +38,10 @@ type newObjectConfig[P any] struct {
 	// indexing.
 	pages []string
 	// fetch loads the prefetch payload: everything the pages need from the
-	// server. database is the showing's (newObjectDialog.database), read on
-	// the UI goroutine: fetch runs on another, and a reopen rewrites the
+	// server. at is the showing's scope (newObjectDialog.scope), read on the
+	// UI goroutine: fetch runs on another, and a reopen rewrites the
 	// dialog's fields.
-	fetch func(ctx context.Context, sc *db.ServerConn, database string) (*P, error)
+	fetch func(ctx context.Context, sc *db.ServerConn, at fetchScope) (*P, error)
 	// build populates forms, applyFns, objectName and preflight from a
 	// completed prefetch. All four close over the same rows, so one function
 	// makes them.
@@ -49,6 +49,15 @@ type newObjectConfig[P any] struct {
 	// refresh reloads the Object Explorer folders the new object is listed
 	// in, once it exists.
 	refresh func(*db.ServerConn)
+}
+
+// fetchScope is where a showing creates its object, as its fetch reads it:
+// the database ("" for a cluster-wide object), and for an object on a
+// relation (an index, a trigger, a policy) that relation.
+type fetchScope struct {
+	database     string
+	relation     pgmo.ObjectName
+	relationType NodeType
 }
 
 // pageRequest is one outstanding OnLoadPage call, held until its prefetch
@@ -67,7 +76,11 @@ type newObjectDialog[P any] struct {
 	sc  *db.ServerConn
 	// database is the database Script Changes names ("" for a cluster-wide
 	// object): PostgreSQL has no USE, so the script says where it runs.
-	database string
+	// relation is the relation an object on one goes on, set by
+	// relFolderDialog.show before this show; zero elsewhere.
+	database     string
+	relation     pgmo.ObjectName
+	relationType NodeType
 
 	// ctx spans one show..close, derived from the connection's Context so a
 	// disconnect tears down in-flight work; cancel ends it (onClose).
@@ -200,13 +213,13 @@ func (d *newObjectDialog[P]) onLoadPage(page, seq int) {
 		return
 	}
 	d.fetching = true
-	sc, database := d.sc, d.database
+	sc, at := d.sc, fetchScope{database: d.database, relation: d.relation, relationType: d.relationType}
 	fetch := d.fetch
 	// Derived from d.ctx, so closing or disconnecting tears the prefetch down
 	// as well as its own timeout.
 	ctx, token := d.prefetchRun.BeginTimeout(d.ctx, propFetchTimeout)
 	d.app.safegoRepair("loading a new-object page", func() { d.fetchPanicked(token) }, func() {
-		pf, err := fetch(ctx, sc, database)
+		pf, err := fetch(ctx, sc, at)
 		d.app.postAndWake(func() {
 			// Without this guard the stale callback consumes the *new* showing's
 			// waiting list and clears fetching, and the live fetch then lands with

@@ -89,9 +89,9 @@ func (f Facts) permits(r Right, t Target) bool {
 		// No database named is one never read: unknown, so offered.
 		p, known := f.Database(t.Database)
 		return p.Create || !known
-	case kindSchemaCreate:
+	case kindPrivilege:
 		for _, g := range t.Grants {
-			if g.Privilege == pgmo.PrivilegeCreate && (g.IsPublic() || holds(c, g.Grantee)) {
+			if g.Privilege == r.priv && (g.IsPublic() || holds(c, g.Grantee)) {
 				return true
 			}
 		}

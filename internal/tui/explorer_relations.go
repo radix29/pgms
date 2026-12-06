@@ -39,6 +39,9 @@ func loadRelationChildren(l loaderCtx, node *explorerNode) ([]*explorerNode, err
 		}
 		f := l.folder(t, node.data.DBName)
 		f.data.Schema, f.data.Name, f.data.Relation = node.data.Schema, node.data.Name, node.data.Type
+		// What a folder's New item asks of the relation (P8.7c): its owner, and
+		// whether it is a system one.
+		f.data.Owner, f.data.System = node.data.Owner, node.data.System
 		out = append(out, f)
 	}
 	return out, nil

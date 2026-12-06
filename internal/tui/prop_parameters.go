@@ -70,6 +70,10 @@ type paramsSpec struct {
 	// lead are rows shown above the grid (a Storage page's size and
 	// tablespace), which the caller's own apply writes.
 	lead []propsheet.Row
+
+	// setValue, when set, takes each set in place of set: the value as
+	// typed, unsplit (a New dialog's, collected into its CREATE).
+	setValue func(name, value string)
 }
 
 // sameParamName compares parameter names as the server does
@@ -202,6 +206,10 @@ func parametersForm(spec paramsSpec) (*propsheet.Form, propApply) {
 			}
 		}
 		for _, e := range sets {
+			if spec.setValue != nil {
+				spec.setValue(e.name, e.cur)
+				continue
+			}
 			v := pgmo.ParameterSetting{Name: e.name, Value: e.cur}
 			if err := spec.set(ctx, e.scope, e.name, v.Values()...); err != nil {
 				return err
@@ -229,4 +237,26 @@ func paramWrites(all []*paramEdit) (resets, sets []*paramEdit) {
 		}
 	}
 	return resets, append(sets, added...)
+}
+
+// newParametersForm is a New dialog's Parameters page: the list editor over
+// no settings, and collect, the settings added, in order, as typed — what
+// the CREATE writes (a routine's SET clauses, a relation's WITH (…)). It
+// reads the page's items alone, so it may run on the UI goroutine.
+func newParametersForm(heading, note string, lead ...propsheet.Row) (*propsheet.Form, func() []pgmo.ParameterSetting) {
+	var got []pgmo.ParameterSetting
+	f, apply := parametersForm(paramsSpec{
+		heading: heading,
+		note:    note,
+		lead:    lead,
+		setValue: func(name, value string) {
+			got = append(got, pgmo.ParameterSetting{Name: name, Value: value})
+		},
+	})
+	return f, func() []pgmo.ParameterSetting {
+		got = nil
+		// Nothing loaded, so nothing resets: the apply reaches setValue alone.
+		_ = apply(context.Background())
+		return got
+	}
 }

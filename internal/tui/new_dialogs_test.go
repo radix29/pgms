@@ -73,7 +73,13 @@ func TestNewObjectMenuItems(t *testing.T) {
 		NodeServer: "New Database...", NodeDatabases: "New Database...", NodeSchemas: "New Schema...",
 		NodeSequences: "New Sequence...", NodeRoles: "New Role...", NodeLoginRoles: "New Role...",
 		NodeGroupRoles: "New Role...", NodeTablespaces: "New Tablespace...", NodeExtensions: "New Extension...",
-		NodeTables: "", NodeTemplateDatabases: "", NodeSystemRoles: "", NodeSchema: "", NodeSequence: "",
+		NodeTables: "New Table...", NodeViews: "New View...", NodeMaterializedViews: "New Materialized View...",
+		NodeFunctions: "New Function...", NodeProcedures: "New Procedure...", NodeDataTypes: "New Type",
+		NodeDomains: "New Domain...", NodeIndexes: "New Index...", NodeTriggers: "New Trigger...",
+		NodePolicies: "New Policy...", NodeEventTriggers: "New Event Trigger...",
+		NodeTemplateDatabases: "", NodeSystemRoles: "", NodeSchema: "", NodeSequence: "", NodeSystemTables: "",
+		NodeSystemFunctions: "", NodeAggregates: "", NodeForeignTables: "", NodeColumns: "", NodeConstraints: "",
+		NodeRules: "", NodeStatistics: "", NodePartitions: "",
 	} {
 		items := a.newObjectMenuItems(folderNode(sc, typ))
 		if got := menuLabels(items); want == "" && len(got) != 0 || want != "" && !slices.Equal(got, []string{want}) {
@@ -85,9 +91,21 @@ func TestNewObjectMenuItems(t *testing.T) {
 	if got := menuLabels(a.newObjectMenuItems(group)); !slices.Equal(got, []string{"New Sequence..."}) {
 		t.Errorf("a Sequences schema group: %v", got)
 	}
-	group.data.GroupOf = NodeTables
+	group.data.GroupOf = NodeSystemTables
 	if got := a.newObjectMenuItems(group); len(got) != 0 {
-		t.Errorf("a Tables schema group: %v", menuLabels(got))
+		t.Errorf("a System Tables schema group: %v", menuLabels(got))
+	}
+	// New Type is a cascade, one item per kind.
+	typ := a.newObjectMenuItems(folderNode(sc, NodeDataTypes))
+	if got := menuLabels(typ[0].Sub); !slices.Equal(got, []string{"Enum Type...", "Composite Type...", "Range Type..."}) {
+		t.Errorf("New Type ▸ %v", got)
+	}
+	// A system relation's folders offer nothing: nothing is created in a
+	// system schema.
+	sys := folderNode(sc, NodeIndexes)
+	sys.data.Relation, sys.data.System = NodeTable, true
+	if got := a.newObjectMenuItems(sys); len(got) != 0 {
+		t.Errorf("a system table's Indexes: %v", menuLabels(got))
 	}
 	// New leads a folder's menu, above the Filter pair and Refresh.
 	if got := menuLabels(a.contextMenuItemsForNode(folderNode(sc, NodeSequences))); len(got) < 2 || got[0] != "New Sequence..." || got[1] != "-" {
@@ -102,10 +120,13 @@ func TestNewObjectMenuGated(t *testing.T) {
 	a := newTestApp()
 	sc := probedConn(t, 160000)
 	for typ, note := range map[NodeType]string{
-		NodeDatabases:   "needs the CREATEDB attribute",
-		NodeTablespaces: "needs SUPERUSER",
-		NodeRoles:       "",
-		NodeSequences:   "",
+		NodeDatabases:     "needs the CREATEDB attribute",
+		NodeTablespaces:   "needs SUPERUSER",
+		NodeRoles:         "",
+		NodeSequences:     "",
+		NodeTables:        "",
+		NodeTriggers:      "",
+		NodeEventTriggers: "needs SUPERUSER",
 	} {
 		items := a.newObjectMenuItems(folderNode(sc, typ))
 		enabled, got := itemState(t, items, items[0].Label)
@@ -113,7 +134,7 @@ func TestNewObjectMenuGated(t *testing.T) {
 			t.Errorf("%s: enabled %v, note %q; want note %q", nodeTypeName(typ), enabled, got, note)
 		}
 	}
-	a.showNewObject(folderNode(sc, NodeTablespaces))
+	a.showNewObject(folderNode(sc, NodeTablespaces), newObjectEntries[NodeTablespaces])
 	if a.newTablespaceDialog().Visible() || !strings.Contains(a.statusText, "Requires SUPERUSER") {
 		t.Errorf("a withheld New ran: visible %v, status %q", a.newTablespaceDialog().Visible(), a.statusText)
 	}

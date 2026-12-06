@@ -139,3 +139,37 @@ func DatabaseCreateRights() []Right { return []Right{CreateDB} }
 // TablespaceCreateRights are what permits CREATE TABLESPACE, and installing
 // an untrusted extension.
 func TablespaceCreateRights() []Right { return []Right{Superuser} }
+
+// The rights P8.7c's CREATEs need besides CREATE on the schema, checked
+// live on pg15 and pg18 as a role holding each and one not:
+//
+//   - CREATE INDEX: ownership of the table or materialized view ("must be
+//     owner of table t") and CREATE on its schema ("permission denied for
+//     schema s"), even for the owner.
+//   - CREATE TRIGGER: TRIGGER on the table ("permission denied for table
+//     t"), and EXECUTE on the function (PUBLIC's by default).
+//   - CREATE POLICY: ownership of the table.
+//   - CREATE EVENT TRIGGER: a superuser.
+//   - CREATE FUNCTION / PROCEDURE: USAGE on the language ("permission
+//     denied for language plpgsql"), which an untrusted one (c) grants
+//     nobody but a superuser, and CREATE on the schema.
+
+// IndexCreateRights are what permits CREATE INDEX on a relation
+// (Target.Owner its owner); CREATE on its schema is asked apart.
+func IndexCreateRights() []Right { return []Right{Ownership} }
+
+// TriggerCreateRights are what permits CREATE TRIGGER on a relation
+// (Target.Grants its ACL).
+func TriggerCreateRights() []Right { return []Right{PrivilegeOn(pgmo.PrivilegeTrigger, "the table")} }
+
+// PolicyCreateRights are what permits CREATE POLICY on a table (Target.Owner
+// its owner).
+func PolicyCreateRights() []Right { return []Right{Ownership} }
+
+// EventTriggerCreateRights are what permits CREATE EVENT TRIGGER.
+func EventTriggerCreateRights() []Right { return []Right{Superuser} }
+
+// LanguageUsageRights are what permits writing a routine in a language
+// (Target.Grants its ACL): an untrusted language's ACL grants USAGE to no
+// one, so only a superuser passes.
+func LanguageUsageRights() []Right { return []Right{PrivilegeOn(pgmo.PrivilegeUsage, "the language")} }

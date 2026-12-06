@@ -23,7 +23,7 @@ type ntsPrefetch struct {
 	roles    []*pgmo.Role
 }
 
-func fetchNewTablespacePrefetch(ctx context.Context, sc *db.ServerConn, _ string) (*ntsPrefetch, error) {
+func fetchNewTablespacePrefetch(ctx context.Context, sc *db.ServerConn, _ fetchScope) (*ntsPrefetch, error) {
 	tss, err := sc.Server.Tablespaces(ctx, pgmo.ObjectFilter{})
 	if err != nil {
 		return nil, err

@@ -24,7 +24,7 @@ const (
 	kindRoleGrantor
 	kindRelationOwner
 	kindDatabaseCreate
-	kindSchemaCreate
+	kindPrivilege
 )
 
 // Right is one thing that permits an action. Any one of a set suffices
@@ -37,6 +37,21 @@ type Right struct {
 	kind kind
 	// attr is a kindAttribute's role attribute, as the server spells it.
 	attr string
+	// priv is a kindPrivilege's privilege, and on how the sentence names
+	// the object holding the ACL ("the schema").
+	priv pgmo.Privilege
+	on   string
+}
+
+// PrivilegeOn is the privilege p on the object whose ACL is Target.Grants,
+// held directly, through PUBLIC, or through a role whose privileges the
+// connected role holds; on names that object in the sentence ("the
+// table"). The owner's is in the ACL too (pgmo reads a never-set ACL as the
+// owner's defaults), so an owner who revoked its own is refused, as the
+// server refuses it. Unlike the other fields, empty Grants measure
+// something: an ACL granting nothing, which refuses.
+func PrivilegeOn(p pgmo.Privilege, on string) Right {
+	return Right{kind: kindPrivilege, priv: p, on: on}
 }
 
 // The rights the application gates on.
@@ -96,14 +111,9 @@ var (
 	// Read from the connection's per-database probe; unprobed is held.
 	DatabaseCreate = Right{kind: kindDatabaseCreate}
 	// SchemaCreate is the CREATE privilege on the schema whose ACL is
-	// Target.Grants (granted to the role, to PUBLIC, or to a role whose
-	// privileges it holds): CREATE SEQUENCE and every other object created
-	// in a schema need it ("permission denied for schema s"). The owner's
-	// is in the ACL too (pgmo reads a never-set ACL as the owner's
-	// defaults), so an owner who revoked its own CREATE is refused, as the
-	// server refuses it. Unlike the other fields, empty Grants measure
-	// something: an ACL granting nothing, which refuses.
-	SchemaCreate = Right{kind: kindSchemaCreate}
+	// Target.Grants (PrivilegeOn): CREATE SEQUENCE and every other object
+	// created in a schema need it ("permission denied for schema s").
+	SchemaCreate = PrivilegeOn(pgmo.PrivilegeCreate, "the schema")
 )
 
 // Facts is what the gate knows of the connected role: the cluster-scope

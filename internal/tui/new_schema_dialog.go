@@ -21,7 +21,8 @@ type nschemaPrefetch struct {
 	roles    []*pgmo.Role
 }
 
-func fetchNewSchemaPrefetch(ctx context.Context, sc *db.ServerConn, dbName string) (*nschemaPrefetch, error) {
+func fetchNewSchemaPrefetch(ctx context.Context, sc *db.ServerConn, at fetchScope) (*nschemaPrefetch, error) {
+	dbName := at.database
 	schemas, err := sc.Server.DatabaseRef(dbName).Schemas(ctx, pgmo.ObjectFilter{})
 	if err != nil {
 		return nil, err

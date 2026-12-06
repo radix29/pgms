@@ -312,7 +312,8 @@ func TestFilterMenuItems(t *testing.T) {
 	a := newTestApp()
 	sc := addTestConn(a, "srv")
 	folder := &explorerNode{label: "Tables", data: nodeData{Type: NodeTables, DBName: "app", conn: sc}}
-	items := a.contextMenuItemsForNode(folder)
+	// New Table... (P8.7c) leads, above the Filter pair.
+	items := a.contextMenuItemsForNode(folder)[2:]
 	if got, want := menuLabels(items), []string{"Filter Settings...", "Remove Filter", "-", "Refresh"}; !slices.Equal(got, want) {
 		t.Fatalf("menu = %v, want %v", got, want)
 	}

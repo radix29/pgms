@@ -29,7 +29,7 @@ type nrolePrefetch struct {
 	existing nameSet
 }
 
-func fetchNewRolePrefetch(ctx context.Context, sc *db.ServerConn, _ string) (*nrolePrefetch, error) {
+func fetchNewRolePrefetch(ctx context.Context, sc *db.ServerConn, _ fetchScope) (*nrolePrefetch, error) {
 	roles, err := sc.Server.Roles(ctx, pgmo.ObjectFilter{})
 	if err != nil {
 		return nil, err

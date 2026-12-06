@@ -8,6 +8,7 @@ import (
 
 	"github.com/radix29/pgmo"
 	"github.com/radix29/pgmo/pgsql"
+	"github.com/radix29/pgms/internal/db"
 	"github.com/radix29/tuikit/propsheet"
 )
 
@@ -47,7 +48,11 @@ func checkNewName(what, name string, exists func(string) bool, in string) error 
 		if in != "" {
 			in = " " + in
 		}
-		return fmt.Errorf("a %s named %s already exists%s", what, pgsql.QuoteIdent(name), in)
+		article := "a"
+		if strings.ContainsRune("aeiou", rune(what[0])) {
+			article = "an"
+		}
+		return fmt.Errorf("%s %s named %s already exists%s", article, what, pgsql.QuoteIdent(name), in)
 	}
 	return nil
 }
@@ -103,11 +108,25 @@ const ownerNote = "Naming another role as the owner takes membership in it (from
 // through a Ref, so Script Changes reads nothing.
 func newPrivilegesForm(roles []*pgmo.Role, kind pgmo.SecurableKind,
 	apply func(ctx context.Context, c pgmo.PrivilegeChange) error) (*propsheet.Form, propApply) {
+	return newPrivilegesFormOf(roles, kind, kind.Privileges(), apply)
+}
+
+// newRelationPrivilegesForm is newPrivilegesForm for a table, view or
+// materialized view on sc: GRANT's privileges as the server takes them
+// (tablePrivilegeCatalog, MAINTAIN from 17).
+func newRelationPrivilegesForm(sc *db.ServerConn, roles []*pgmo.Role,
+	apply func(ctx context.Context, c pgmo.PrivilegeChange) error) (*propsheet.Form, propApply) {
+	return newPrivilegesFormOf(roles, pgmo.SecurableTable, tablePrivilegeCatalog(sc), apply)
+}
+
+// newPrivilegesFormOf is newPrivilegesForm offering catalog's privileges.
+func newPrivilegesFormOf(roles []*pgmo.Role, kind pgmo.SecurableKind, catalog []pgmo.Privilege,
+	apply func(ctx context.Context, c pgmo.PrivilegeChange) error) (*propsheet.Form, propApply) {
 	var grants []pgmo.PrivilegeGrant
 	for _, p := range kind.PublicDefaults() {
 		grants = append(grants, pgmo.PrivilegeGrant{Privilege: p})
 	}
-	f, pageApply := buildPrivilegesForm(roles, kind.Privileges(), grants, false, apply)
+	f, pageApply := buildPrivilegesForm(roles, catalog, grants, false, apply)
 	f.Prepend(propsheet.Note("The owner holds every privilege from the start; PUBLIC what every new object of this kind grants it. " +
 		"The changes made here are granted and revoked once the object exists."))
 	return f, pageApply

@@ -101,3 +101,18 @@ func (a *App) newTablespaceDialog() *NewTablespaceDialog {
 	return dialogOf(a, NewNewTablespaceDialog)
 }
 func (a *App) newExtensionDialog() *NewExtensionDialog { return dialogOf(a, NewNewExtensionDialog) }
+func (a *App) newTableDialog() *NewTableDialog         { return dialogOf(a, NewNewTableDialog) }
+func (a *App) newViewDialog() *NewViewDialog           { return dialogOf(a, NewNewViewDialog) }
+func (a *App) newMatviewDialog() *NewMatviewDialog     { return dialogOf(a, NewNewMatviewDialog) }
+func (a *App) newFunctionDialog() *NewFunctionDialog   { return dialogOf(a, NewNewFunctionDialog) }
+func (a *App) newProcedureDialog() *NewProcedureDialog {
+	return dialogOf(a, NewNewProcedureDialog)
+}
+func (a *App) newTypeDialog() *NewTypeDialog       { return dialogOf(a, NewNewTypeDialog) }
+func (a *App) newDomainDialog() *NewDomainDialog   { return dialogOf(a, NewNewDomainDialog) }
+func (a *App) newIndexDialog() *NewIndexDialog     { return dialogOf(a, NewNewIndexDialog) }
+func (a *App) newTriggerDialog() *NewTriggerDialog { return dialogOf(a, NewNewTriggerDialog) }
+func (a *App) newPolicyDialog() *NewPolicyDialog   { return dialogOf(a, NewNewPolicyDialog) }
+func (a *App) newEventTriggerDialog() *NewEventTriggerDialog {
+	return dialogOf(a, NewNewEventTriggerDialog)
+}

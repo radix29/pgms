@@ -43,6 +43,17 @@ func everyDialog(a *App) []Dialog {
 		a.newDatabaseDialog(),
 		a.newTablespaceDialog(),
 		a.newExtensionDialog(),
+		a.newTableDialog(),
+		a.newViewDialog(),
+		a.newMatviewDialog(),
+		a.newFunctionDialog(),
+		a.newProcedureDialog(),
+		a.newTypeDialog(),
+		a.newDomainDialog(),
+		a.newIndexDialog(),
+		a.newTriggerDialog(),
+		a.newPolicyDialog(),
+		a.newEventTriggerDialog(),
 	}
 }
 

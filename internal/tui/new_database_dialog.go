@@ -35,7 +35,7 @@ type ndbPrefetch struct {
 	roles       []*pgmo.Role
 }
 
-func fetchNewDatabasePrefetch(ctx context.Context, sc *db.ServerConn, _ string) (*ndbPrefetch, error) {
+func fetchNewDatabasePrefetch(ctx context.Context, sc *db.ServerConn, _ fetchScope) (*ndbPrefetch, error) {
 	dbs, err := sc.Server.Databases(ctx, pgmo.ObjectFilter{})
 	if err != nil {
 		return nil, err

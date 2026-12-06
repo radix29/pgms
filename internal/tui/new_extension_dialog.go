@@ -30,7 +30,8 @@ type nextPrefetch struct {
 	schemas   []*pgmo.Schema
 }
 
-func fetchNewExtensionPrefetch(ctx context.Context, sc *db.ServerConn, dbName string) (*nextPrefetch, error) {
+func fetchNewExtensionPrefetch(ctx context.Context, sc *db.ServerConn, at fetchScope) (*nextPrefetch, error) {
+	dbName := at.database
 	d := sc.Server.DatabaseRef(dbName)
 	all, err := d.AvailableExtensions(ctx, pgmo.ObjectFilter{})
 	if err != nil {

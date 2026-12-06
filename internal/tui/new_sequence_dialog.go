@@ -31,7 +31,8 @@ type nseqPrefetch struct {
 	roles    []*pgmo.Role
 }
 
-func fetchNewSequencePrefetch(ctx context.Context, sc *db.ServerConn, dbName string) (*nseqPrefetch, error) {
+func fetchNewSequencePrefetch(ctx context.Context, sc *db.ServerConn, at fetchScope) (*nseqPrefetch, error) {
+	dbName := at.database
 	d := sc.Server.DatabaseRef(dbName)
 	system := false
 	schemas, err := d.Schemas(ctx, pgmo.ObjectFilter{System: &system})
