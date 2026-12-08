@@ -197,7 +197,7 @@ func (r nroutineRows) checkRoutine(sc *db.ServerConn, what string, pf *nroutineP
 	}
 	body = r.body.Value()
 	if strings.TrimSpace(body) == "" {
-		return "", "", "", errors.New("the body is empty: type it on the Definition page")
+		return "", "", "", onPage(2, errors.New("the body is empty: type it on the Definition page"))
 	}
 	return schema, name, body, nil
 }
@@ -298,7 +298,7 @@ func (d *NewFunctionDialog) build(pf *nroutinePrefetch) {
 			Strict:     strict.Checked(), SecurityDefiner: r.definer.Checked(), Leakproof: leak.Checked(),
 			Settings: settings()}
 		if req.Arguments, inputs, err = routineArguments(args.items); err != nil {
-			return err
+			return onPage(1, err)
 		}
 		table := slices.ContainsFunc(req.Arguments, func(a pgmo.RoutineArgumentSpec) bool { return a.Mode == pgmo.ArgumentTable })
 		out := slices.ContainsFunc(req.Arguments, func(a pgmo.RoutineArgumentSpec) bool {
@@ -313,13 +313,13 @@ func (d *NewFunctionDialog) build(pf *nroutinePrefetch) {
 			return errors.New("type the result type in Returns: a set needs one")
 		}
 		if req.Cost, err = estimate(cost); err != nil {
-			return err
+			return onPage(3, err)
 		}
 		if req.Rows, err = estimate(rows); err != nil {
-			return err
+			return onPage(3, err)
 		}
 		if req.Rows != nil && !req.ReturnsSet && !table {
-			return errors.New("a rows estimate is a set-returning function's: tick Returns a set, or clear Rows")
+			return onPage(3, errors.New("a rows estimate is a set-returning function's: tick Returns a set, or clear Rows"))
 		}
 		return nil
 	}
@@ -385,7 +385,7 @@ func (d *NewProcedureDialog) build(pf *nroutinePrefetch) {
 		req = pgmo.CreateProcedureRequest{Schema: schema, Name: name, Language: r.language.Value(), Body: body,
 			SecurityDefiner: r.definer.Checked(), Settings: settings()}
 		req.Arguments, inputs, err = routineArguments(args.items)
-		return err
+		return onPage(1, err)
 	}
 	ref := func() *pgmo.Procedure {
 		return sc.Server.DatabaseRef(dbName).ProcedureRef(req.Schema, req.Name, inputs)

@@ -381,10 +381,10 @@ reconfigured (D10); tuikit T1–T4 approved, T5/T6 deferred to P11/P12.
 - [x] P8.4 Folder filter (server-side `ObjectFilter`), drag a name toward the editor (insert lands with P9), Details pane (per-loader rows, drill-down, sort, size backfill, DATABASE USAGE charts via pgmo `TableSizes`/`SpaceByKind`/`TupleCounts`).
 - [x] P8.5 Properties sheets on the `PropDialog` framework (apply pipeline, Script Changes via `WithScript`, shared Privileges/Comment/Parameters pages): Schema, Sequence, Database, Role, Tablespace, Extension, Table, Index, View, Materialized View, Function, Procedure, Server Settings (`ReloadConfigurationAndWait`).
 - [x] P8.6 Permission gate `internal/tui/gate` (rules verified live, `docs/db-rules.md` § Permission gating; fail-open when unprobed); every writable page gated.
-- [ ] P8.7 New/Rename/Delete for every family with writes; Delete offers `CASCADE`, unticked each showing.
+- [x] P8.7 New/Rename/Delete for every family with writes; Delete offers `CASCADE`, unticked each showing.
   - [x] P8.7a Delete, Rename, Move to Schema (`objectOps`, tree and Details pane, pgmo drops/renames added).
   - [x] P8.7b `newObjectDialog` framework; New Schema, Sequence, Role, Database, Tablespace, Extension.
-  - [ ] P8.7c New Table, Index, View, Materialized View, Function, Procedure, Type, Domain, Trigger, Policy, Event Trigger.
+  - [x] P8.7c New Table, Index, View, Materialized View, Function, Procedure, Type, Domain, Trigger, Policy, Event Trigger (driven on pg18, Index/Policy on pg15, 2026-12-08; a refusal shows its page, trigger functions list the user's first).
 
 **Exit:** every P4 family browsable and its Properties readable; writes exercised live through the built binary in tmux; gate tests green.
 

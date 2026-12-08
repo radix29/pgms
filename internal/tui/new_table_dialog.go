@@ -373,7 +373,7 @@ func (d *NewTableDialog) build(pf *ntablePrefetch) {
 		for _, c := range cols.items {
 			spec, err := c.columnSpec()
 			if err != nil {
-				return err
+				return onPage(1, err)
 			}
 			req.Columns = append(req.Columns, spec)
 			if c.primaryKey {
@@ -386,10 +386,10 @@ func (d *NewTableDialog) build(pf *ntablePrefetch) {
 		for _, c := range cons.items {
 			spec, err := c.constraintSpec()
 			if err != nil {
-				return err
+				return onPage(2, err)
 			}
 			if spec.Kind == pgmo.ConstraintPrimaryKey && len(key) > 0 {
-				return errors.New("the Primary key ticks on Columns already make a primary key: untick them or remove constraint " + c.name)
+				return onPage(2, errors.New("the Primary key ticks on Columns already make a primary key: untick them or remove constraint "+c.name))
 			}
 			req.Constraints = append(req.Constraints, spec)
 		}

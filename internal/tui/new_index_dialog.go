@@ -344,12 +344,12 @@ func (d *NewIndexDialog) build(pf *nidxPrefetch) {
 			return err
 		}
 		if len(keys.items) == 0 {
-			return errors.New("an index needs a key: add a column or an expression on the Columns page")
+			return onPage(1, errors.New("an index needs a key: add a column or an expression on the Columns page"))
 		}
 		for _, k := range keys.items {
 			c, err := k.indexColumn()
 			if err != nil {
-				return err
+				return onPage(1, err)
 			}
 			req.Columns = append(req.Columns, c)
 		}

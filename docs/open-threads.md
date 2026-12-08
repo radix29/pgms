@@ -352,8 +352,6 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 
 ## P8.7b New dialogs: what they leave out
 
-- **New Table, Index, View, Materialized View, Function, Procedure, Type,
-  Domain, Trigger, Policy, Event Trigger** are P8.7c, on the same shell.
 - **New Sequence is not gated in the menu**: CREATE is per schema and the
   menu holds no schema's ACL; the dialog refuses a schema the role may not
   create in (`schemaCreateRefusal`). Its picker lists every non-system
@@ -381,6 +379,22 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   the server's control files; no extension the server lacks can be named.
 - **Script shows the statements in the Script Changes dialog** (§ P8.5a)
   until P9's query window; a password is the placeholder there.
+
+## P8.7c New dialogs on schemas and relations: what they leave out
+
+- **↑/↓ through a radio group changes its choice** (tuikit's `RadioBox`,
+  as goSSMS): stepping from New Policy's Name down to Roles passes Type
+  and leaves it Restrictive. Seen driving it; a tuikit change (announce
+  first) or a Select there would end it.
+- **An item list's grid row shows the detail rows' edits only once another
+  row is selected**; OK and Script read the edited values (the form's
+  commit), so only the grid lags.
+- **`TO someone, PUBLIC` is stored as PUBLIC alone** by the server (it
+  warns); New Policy sends what was typed and does not warn first.
+- **Only New Index and New Policy were driven on pg15**; the others on
+  pg18. pgmo's `TestLiveObjectWrites` runs every CREATE on pg15 and pg18.
+- **A context menu opened by Shift+F10 has no item selected**: Enter does
+  nothing until ↓ (tuikit's menu, as goSSMS).
 
 ## gokit: two copies until gossms switches
 

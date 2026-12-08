@@ -22,21 +22,34 @@ import (
 // at OK); an event trigger a superuser (the menu's gate).
 
 // functionsReturning lists the database's functions returning typ ("trigger",
-// "event_trigger") and taking no arguments the trigger could not pass — a
-// trigger function takes none declared — by qualified name, in the
-// server's order.
+// "event_trigger"); see triggerFunctions.
 func functionsReturning(ctx context.Context, sc *db.ServerConn, dbName, typ string) ([]pgmo.ObjectName, error) {
 	fns, err := sc.Server.DatabaseRef(dbName).Functions(ctx, pgmo.ObjectFilter{})
 	if err != nil {
 		return nil, err
 	}
-	var out []pgmo.ObjectName
+	return triggerFunctions(fns, typ), nil
+}
+
+// triggerFunctions are those of fns returning typ and taking no arguments
+// the trigger could not pass — a trigger function takes none declared — by
+// qualified name: the user's first, then the system's, each in the server's
+// order. The picker starts at the first, which would otherwise be
+// pg_catalog's (an RI_FKey_ internal on every database, found driving it).
+func triggerFunctions(fns []*pgmo.Function, typ string) []pgmo.ObjectName {
+	var user, system []pgmo.ObjectName
 	for _, f := range fns {
-		if f.ReturnType == typ && len(f.ArgumentTypes) == 0 {
-			out = append(out, pgmo.ObjectName{Schema: f.Schema, Name: f.Name})
+		if f.ReturnType != typ || len(f.ArgumentTypes) != 0 {
+			continue
+		}
+		n := pgmo.ObjectName{Schema: f.Schema, Name: f.Name}
+		if f.IsSystem {
+			system = append(system, n)
+		} else {
+			user = append(user, n)
 		}
 	}
-	return out, nil
+	return append(user, system...)
 }
 
 // functionPicker is the Function row over fns, or a note when there is none.

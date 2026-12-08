@@ -6,7 +6,7 @@ require (
 	github.com/gdamore/tcell/v3 v3.6.0
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/radix29/gokit v0.0.0-00010101000000-000000000000
+	github.com/radix29/gokit v0.0.1
 	github.com/radix29/gotuipic v0.0.4
 	github.com/radix29/pgmo v0.0.0-00010101000000-000000000000
 	github.com/radix29/tuikit v0.2.0

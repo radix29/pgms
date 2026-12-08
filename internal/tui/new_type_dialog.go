@@ -234,7 +234,7 @@ func (d *NewTypeDialog) build(pf *ntypePrefetch) {
 			return err
 		}
 		create, err = spec()
-		return err
+		return onPage(page, err)
 	}
 	ref := func() *pgmo.Type { return sc.Server.DatabaseRef(dbName).TypeRef(schema, name) }
 	d.applyFns[0] = func(ctx context.Context) error {
@@ -331,7 +331,7 @@ func (d *NewDomainDialog) build(pf *ntypePrefetch) {
 		}
 		for _, c := range checks.items {
 			if strings.TrimSpace(c.check) == "" {
-				return fmt.Errorf("constraint %s has no check expression", c.name)
+				return onPage(1, fmt.Errorf("constraint %s has no check expression", c.name))
 			}
 			req.Constraints = append(req.Constraints, pgmo.DomainConstraintSpec{Name: c.name, Check: strings.TrimSpace(c.check)})
 		}

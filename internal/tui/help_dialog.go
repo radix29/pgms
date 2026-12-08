@@ -78,6 +78,7 @@ var helpLines = []string{
 	"  Greyed      The note says what the role lacks; what only the dialog",
 	"              can tell (a schema's CREATE, an untrusted extension,",
 	"              joining a role) is refused at OK",
+	"  Refused     OK shows why on the page holding the field at fault",
 	"",
 	"Delete / Rename / Move to Schema (on an object's context menu)",
 	"  Delete...   Asks first; Also drop ... (CASCADE) is unticked each",

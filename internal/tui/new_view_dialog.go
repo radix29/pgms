@@ -132,7 +132,7 @@ func (d *NewViewDialog) build(pf *nviewPrefetch) {
 		}
 		q, err := queryText(query)
 		if err != nil {
-			return err
+			return onPage(1, err)
 		}
 		req = pgmo.CreateViewRequest{Schema: schema, Name: name, Query: q, Columns: cols,
 			CheckOption:     checkOptions[max(check.Selected(), 0)],
@@ -209,7 +209,7 @@ func (d *NewMatviewDialog) build(pf *nviewPrefetch) {
 		}
 		q, err := queryText(query)
 		if err != nil {
-			return err
+			return onPage(1, err)
 		}
 		req = pgmo.CreateMaterializedViewRequest{Schema: schema, Name: name, Query: q, Columns: cols,
 			NoData: noData.Checked(), Options: options()}

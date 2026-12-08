@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -76,6 +77,23 @@ func wantRefused[P any](t *testing.T, d *newObjectDialog[P], want string) {
 	t.Helper()
 	if s, err := scriptNew(t, d); err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("refusal %v (script %q), want one saying %q", err, s, want)
+	}
+}
+
+// wantRefusedOn is wantRefused that also wants the refusal shown on page.
+func wantRefusedOn[P any](t *testing.T, d *newObjectDialog[P], page int, want string) {
+	t.Helper()
+	_, err := scriptNew(t, d)
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("refusal %v, want one saying %q", err, want)
+		return
+	}
+	got := 0
+	if pe, ok := errors.AsType[*pageError](err); ok {
+		got = pe.page
+	}
+	if got != page {
+		t.Errorf("refusal %q on page %d, want %d", err, got, page)
 	}
 }
 
@@ -168,24 +186,24 @@ func TestNewTableRefusals(t *testing.T) {
 
 	d := newTable(t, unprobed(t), "t")
 	addItem(t, d.forms[1], "New column", "a")
-	wantRefused(t, &d.newObjectDialog, "column a has no data type")
+	wantRefusedOn(t, &d.newObjectDialog, 1, "column a has no data type")
 	text(t, d.forms[1], "Data type", "int")
 	text(t, d.forms[1], "Default", "1")
 	pick(t, d.forms[1], "Identity", 1)
-	wantRefused(t, &d.newObjectDialog, "exclude each other")
+	wantRefusedOn(t, &d.newObjectDialog, 1, "exclude each other")
 	pick(t, d.forms[1], "Identity", 0)
 	check(t, d.forms[1], "Primary key")
 	addItem(t, d.forms[2], "New constraint", "pk")
 	text(t, d.forms[2], "Columns", "a")
-	wantRefused(t, &d.newObjectDialog, "already make a primary key")
+	wantRefusedOn(t, &d.newObjectDialog, 2, "already make a primary key")
 	pick(t, d.forms[2], "Kind", 3)
 	text(t, d.forms[2], "Columns", "a")
-	wantRefused(t, &d.newObjectDialog, "needs its columns and the table it references")
+	wantRefusedOn(t, &d.newObjectDialog, 2, "needs its columns and the table it references")
 	text(t, d.forms[2], "References", "a.b.c")
-	wantRefused(t, &d.newObjectDialog, "more than a schema and an object")
+	wantRefusedOn(t, &d.newObjectDialog, 2, "more than a schema and an object")
 	text(t, d.forms[2], "References", "r")
 	text(t, d.forms[2], "Columns", `a, "b`)
-	wantRefused(t, &d.newObjectDialog, "unterminated")
+	wantRefusedOn(t, &d.newObjectDialog, 2, "unterminated")
 
 	// app grants CREATE to nobody "app" holds.
 	d = newTable(t, probedConn(t, 160000), "t")
@@ -233,7 +251,7 @@ func newViewOf[P any](t *testing.T, d *dbFolderDialog[P], pf *P, name string) {
 func TestNewViewStatement(t *testing.T) {
 	d := newTestApp().newViewDialog()
 	newViewOf(t, &d.dbFolderDialog, &nviewPrefetch{inSchemaPrefetch: inSchema()}, "v")
-	wantRefused(t, &d.newObjectDialog, "the query is empty")
+	wantRefusedOn(t, &d.newObjectDialog, 1, "the query is empty")
 	formRow[*propsheet.EditorRow](t, d.forms[1], "Query").Edit("SELECT 1, 2;\n ")
 	wantScript(t, &d.newObjectDialog, "CREATE VIEW public.v AS SELECT 1, 2;\n")
 	text(t, d.forms[0], "Column names", `a, "B"`)
@@ -337,6 +355,67 @@ func TestNewFunctionRefusals(t *testing.T) {
 	wantRefused(t, &d.newObjectDialog, "language c is untrusted")
 }
 
+// A refusal over another page's field shows that page with the message:
+// Rows on Options, an argument on Arguments, the body on Definition; the
+// identity fields' on General.
+func TestNewRefusalShowsItsPage(t *testing.T) {
+	d := newTestApp().newFunctionDialog()
+	d.dbName = pgmotest.DefaultDatabase
+	pf := routinePrefetch()
+	buildNew(&d.newObjectDialog, probedConn(t, 160000), pf)
+	d.prefetch = pf
+	d.SetPages(d.pages)
+	g, args := d.forms[0], d.forms[1]
+	text(t, g, "Name", "f")
+	text(t, g, "Returns", "integer")
+	body := formRow[*propsheet.EditorRow](t, d.forms[2], "Body")
+	body.Edit("SELECT 1")
+	addItem(t, args, "New argument", "a")
+	text(t, args, "Data type", "int")
+	steps := []struct {
+		edit func()
+		page int
+		want string
+	}{
+		{func() { text(t, d.forms[3], "Rows", "10") }, 3, "a rows estimate is a set-returning function's"},
+		{func() { text(t, d.forms[3], "Rows", ""); text(t, args, "Data type", "") }, 1, "argument a has no data type"},
+		{func() { text(t, args, "Data type", "int"); body.Edit(" ") }, 2, "the body is empty"},
+		{func() { body.Edit("SELECT 1"); text(t, g, "Name", "") }, 0, "function name is required"},
+	}
+	for _, s := range steps {
+		s.edit()
+		d.SelectPage(4)
+		d.OnOK()
+		if d.CurrentPage() != s.page || !strings.Contains(d.Message(), s.want) {
+			t.Errorf("message %q on page %d, want %q on %d", d.Message(), d.CurrentPage(), s.want, s.page)
+		}
+	}
+}
+
+// The trigger function picker lists the user's functions before the
+// system's, so it starts at one; other return types and functions with
+// arguments are left out.
+func TestTriggerFunctionsUserFirst(t *testing.T) {
+	fn := func(schema, name, returns string, system bool, args ...pgmo.OID) *pgmo.Function {
+		f := &pgmo.Function{ReturnType: returns}
+		f.Schema, f.Name, f.ArgumentTypes, f.IsSystem = schema, name, args, system
+		return f
+	}
+	got := triggerFunctions([]*pgmo.Function{
+		fn("pg_catalog", "RI_FKey_check_ins", "trigger", true),
+		fn("app", "stamp", "trigger", false),
+		fn("app", "takes", "trigger", false, 23),
+		fn("app", "ddl", "event_trigger", false),
+		fn("pg_catalog", "suppress_redundant_updates_trigger", "trigger", true),
+		fn("public", "audit", "trigger", false),
+	}, "trigger")
+	want := []pgmo.ObjectName{{Schema: "app", Name: "stamp"}, {Schema: "public", Name: "audit"},
+		{Schema: "pg_catalog", Name: "RI_FKey_check_ins"}, {Schema: "pg_catalog", Name: "suppress_redundant_updates_trigger"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("functions %v, want %v", got, want)
+	}
+}
+
 // New Procedure: arguments, SECURITY DEFINER, a SET clause, the body; the
 // grants and comment on the input types' signature.
 func TestNewProcedureStatement(t *testing.T) {
@@ -394,7 +473,7 @@ func TestNewTypeStatements(t *testing.T) {
 	text(t, d.forms[1], "Data type", "text")
 	text(t, d.forms[1], "Collation", `"C"`)
 	addItem(t, d.forms[1], "New attribute", "v")
-	wantRefused(t, &d.newObjectDialog, "attribute v has no data type")
+	wantRefusedOn(t, &d.newObjectDialog, 1, "attribute v has no data type")
 	text(t, d.forms[1], "Data type", "int")
 	wantScript(t, &d.newObjectDialog, `CREATE TYPE public.pair AS (k text COLLATE "C", v int);`+"\n")
 
@@ -402,7 +481,7 @@ func TestNewTypeStatements(t *testing.T) {
 	if !slices.Equal(d.pages, []string{"General", "Privileges", "Comment"}) {
 		t.Errorf("range pages %v", d.pages)
 	}
-	wantRefused(t, &d.newObjectDialog, "needs its subtype")
+	wantRefusedOn(t, &d.newObjectDialog, 0, "needs its subtype")
 	text(t, d.forms[0], "Subtype", "float8")
 	text(t, d.forms[0], "Subtype difference function", "float8mi")
 	text(t, d.forms[0], "Multirange type name", "app.spans")
@@ -417,13 +496,13 @@ func TestNewDomainStatement(t *testing.T) {
 	buildNew(&d.newObjectDialog, unprobed(t), &ntypePrefetch{inSchema()})
 	g := d.forms[0]
 	text(t, g, "Name", "code")
-	wantRefused(t, &d.newObjectDialog, "needs its base type")
+	wantRefusedOn(t, &d.newObjectDialog, 0, "needs its base type")
 	text(t, g, "Base type", "text")
 	text(t, g, "Collation", `"C"`)
 	text(t, g, "Default", "'AA'")
 	check(t, g, "Not null")
 	addItem(t, d.forms[1], "New constraint", "two")
-	wantRefused(t, &d.newObjectDialog, "constraint two has no check expression")
+	wantRefusedOn(t, &d.newObjectDialog, 1, "constraint two has no check expression")
 	text(t, d.forms[1], "Check", "length(VALUE) = 2")
 	wantScript(t, &d.newObjectDialog, `CREATE DOMAIN public.code AS text COLLATE "C" DEFAULT 'AA' NOT NULL CONSTRAINT two CHECK (length(VALUE) = 2);`+"\n")
 }
@@ -450,14 +529,16 @@ func newIndex(t *testing.T, sc *dbconn.ServerConn, typ NodeType, used ...pgmo.Us
 func TestNewIndexStatement(t *testing.T) {
 	d := newIndex(t, unprobed(t), NodeTable)
 	g, keys := d.forms[0], d.forms[1]
-	wantRefused(t, &d.newObjectDialog, "an index needs a key")
+	wantRefusedOn(t, &d.newObjectDialog, 1, "an index needs a key")
 	// No column x: refused at Add, nothing added.
 	addItem(t, keys, "Column or (expression)", "x")
-	wantRefused(t, &d.newObjectDialog, "an index needs a key")
+	wantRefusedOn(t, &d.newObjectDialog, 1, "an index needs a key")
 	addItem(t, keys, "Column or (expression)", "A")
 	check(t, keys, "Descending")
 	pick(t, keys, "Nulls", 2)
 	addItem(t, keys, "Column or (expression)", " (lower(b)) ")
+	text(t, keys, "Operator class", "a.b.c")
+	wantRefusedOn(t, &d.newObjectDialog, 1, "more than a schema and an object")
 	text(t, keys, "Operator class", "text_pattern_ops")
 	text(t, keys, "Collation", `"C"`)
 	check(t, g, "Unique")

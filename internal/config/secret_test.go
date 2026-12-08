@@ -1,15 +1,13 @@
 package config
 
 import (
-	"crypto/rand"
-	"encoding/base64"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/radix29/gokit/secret"
 	"github.com/radix29/pgmo"
 )
 
@@ -195,16 +193,8 @@ func TestUnprefixedPasswordNeverOpens(t *testing.T) {
 
 // sealWithForTest produces prefix + base64(nonce||ciphertext) sealed under aad.
 func sealWithForTest(key []byte, prefix string, aad []byte, plaintext string) (string, error) {
-	gcm, err := newGCM(key)
-	if err != nil {
-		return "", err
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return "", err
-	}
-	sealed := gcm.Seal(nonce, nonce, []byte(plaintext), aad)
-	return prefix + base64.StdEncoding.EncodeToString(sealed), nil
+	sealed, err := secret.Seal(key, plaintext, aad)
+	return prefix + sealed, err
 }
 
 func TestLoadOrCreateKeyGeneratesAndPersists(t *testing.T) {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/radix29/pgmo"
@@ -106,8 +107,9 @@ type newObjectDialog[P any] struct {
 
 	// objectName returns the typed name for the messages, as SQL writes it
 	// (objectDataName's form: "Sales".orders); preflight refuses
-	// what the CREATE would be refused for before anything is sent. Both are
-	// assigned by build.
+	// what the CREATE would be refused for before anything is sent, on the
+	// first page unless the refusal is wrapped by onPage. Both are assigned
+	// by build.
 	objectName func() string
 	preflight  func() error
 
@@ -295,8 +297,13 @@ func (d *newObjectDialog[P]) runPipeline(runCtx context.Context, onSuccess func(
 		}
 	}
 	if err := d.preflight(); err != nil {
-		// preflight checks the identity fields, always on the first page.
-		d.SelectPage(0)
+		// The refusal's page is shown with it: the first, where the identity
+		// fields are, unless the check was another page's.
+		page := 0
+		if pe, ok := errors.AsType[*pageError](err); ok {
+			page = pe.page
+		}
+		d.SelectPage(page)
 		d.SetMessage(err.Error(), true)
 		return
 	}
@@ -407,4 +414,22 @@ func (d *newObjectDialog[P]) runScript() {
 	scriptCtx, script := pgmo.WithScript(d.ctx)
 	sc, database := d.sc, d.database
 	d.runPipeline(scriptCtx, func() { d.app.showScript(sc, database, script.String()) })
+}
+
+// pageError is a preflight refusal over a field of page rather than the
+// first: runPipeline shows that page with it.
+type pageError struct {
+	page int
+	err  error
+}
+
+func (e *pageError) Error() string { return e.err.Error() }
+func (e *pageError) Unwrap() error { return e.err }
+
+// onPage marks err, when there is one, as page's refusal.
+func onPage(page int, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &pageError{page: page, err: err}
 }
