@@ -390,7 +390,7 @@ reconfigured (D10); tuikit T1–T4 approved, T5/T6 deferred to P11/P12.
 
 ### P9 [pgms] Query editor, execution, results
 
-- [ ] P9.1 `internal/sqltext`: PostgreSQL lexer (shares token rules with `pgmo/pgsql.Spans`; a `FuzzLexersAgree` target keeps them equal), statement splitter on `;` (dollar-quote and nested-comment aware), `StatementAt` for Ctrl+Enter.
+- [x] P9.1 `internal/sqltext`: PostgreSQL lexer (shares token rules with `pgmo/pgsql.Spans`; a `FuzzLexersAgree` target keeps them equal), statement splitter on `;` (dollar-quote and nested-comment aware), `StatementAt` for Ctrl+Enter. psql's `;` rule (parentheses, `BEGIN ATOMIC`), diffed against `psql -e` on pg15/pg18; pgmo `pgsql.Spans` fixed to the server's token edges after numbers and a lone `$` (`docs/decisions.md` § PostgreSQL lexing).
 - [ ] P9.2 `internal/tui/sqledit`: highlighter (PostgreSQL keywords, types, dollar-quoted bodies), smart indent, word rules — through tuikit's editor hooks only.
 - [ ] P9.3 `internal/tui/sqlparse`: completion scope (CTEs, aliases, `search_path`), `internal/tui/completion_*` provider over pgmo reads.
 - [ ] P9.4 `internal/query` executor: one session per query tab; each statement sent separately (extended protocol) so every result set, command tag (`INSERT 0 5`), notice and error lands in order; transaction state shown in the status bar (`idle`, `in transaction`, `in failed transaction` — `ROLLBACK` hint); cancel (goSSMS's Cancel binding and toolbar button) through pgconn cancel.

@@ -516,3 +516,36 @@ revoking PUBLIC's CONNECT is unticking it. The menus gate on the CREATE's
 rights (`docs/db-rules.md` § Permission gating); what only the dialog can
 know (a schema's ACL, an extension's trust, joining a role) it refuses at
 OK. New Database is also on the server node, as goSSMS has it.
+
+## PostgreSQL lexing: one lexer, psql's `;` rule, the server's token edges (2026-12-08)
+
+P9.1's `internal/sqltext` keeps goSSMS's shape — `Next` is the one lexer, line
+resumable through `State` (which here also carries a dollar quote's tag) — and
+the executor's `SplitStatements`, Ctrl+Enter's `StatementAt`, the highlighter
+and IntelliSense all walk text with it.
+
+- **Statements end where psql ends them**: a `;` outside parentheses and
+  outside a `CREATE [OR REPLACE] FUNCTION|PROCEDURE … BEGIN ATOMIC` body
+  (psqlscan.l's heuristic: BEGIN, CASE inside one, END). No verb-based cut as
+  goSSMS's: PostgreSQL needs the `;`. Checked on pg15 and pg18 by diffing
+  `psql -e`'s echo against `SplitStatements` over a script with rules, atomic
+  bodies, dollar quotes, nested comments and E/U& literals: identical, except
+  that empty statements (`;;`) and comment-only ones are dropped rather than
+  sent. A leading `--` comment is dropped and a leading block comment kept,
+  as psql does (a `pg_hint_plan` hint lives there).
+- **Ctrl+Enter right after a `;` picks the statement it ends** (`SELECT 1;|`),
+  where goSSMS picks the next one; every PostgreSQL statement ends in `;`, so
+  the goSSMS rule would select the wrong one after typing a statement. A
+  cursor in white space between statements still picks the next.
+- **Token edges are the server's, not the previous byte's.** A prefix (`E'`,
+  `N'`, `B'`, `X'`, `U&'`, `U&"`), `$n` or dollar quote starts only where
+  scan.l starts a token. Since PostgreSQL 15 a word glued to a number or `$n`
+  is the "trailing junk" error token, so `1.E'x'` is junk then a plain
+  literal, `1e--x` is the junk `1e-` and no comment, and `1$$x$$` is a number
+  then a dollar quote (all checked live on 15 and 18). pgmo's `pgsql.Spans`
+  read these by "is the previous byte an identifier byte" and was fixed to
+  skip whole words and numbers by the same rule; `FuzzLexersAgree` pins the
+  two. Where 15 and 16 differ (`1_000.5`), the newer reading wins.
+- **Any non-ASCII rune is a word rune**, as any byte ≥ 0x80 is to the
+  server: `a<NBSP>b` is one name (live), and only `' ' \t \r \n \f \v` are
+  white space.

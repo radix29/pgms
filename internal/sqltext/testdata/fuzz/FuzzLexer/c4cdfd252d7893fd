@@ -1,0 +1,2 @@
+go test fuzz v1
+string("'%\xf3\x9f\xa4\xedr\x16A ")
