@@ -549,3 +549,23 @@ and IntelliSense all walk text with it.
 - **Any non-ASCII rune is a word rune**, as any byte ≥ 0x80 is to the
   server: `a<NBSP>b` is one name (live), and only `' ' \t \r \n \f \v` are
   white space.
+
+## Highlighting: the server's words, dollar quotes as strings (2026-12-08)
+
+P9.2's `internal/tui/sqledit` is goSSMS's, colouring what `sqltext.Next`
+lexes.
+
+- **The keyword set is what the server reports**, not a list from memory
+  (`keywords.go` holds the queries): every `pg_get_keywords()` category,
+  unreserved included, since INSERT, UPDATE, BEGIN and most verbs are
+  unreserved; built-in type names from `pg_type` (pseudo types such as
+  `void`, `record`, `trigger` too, and the `serial` shorthands); aggregate
+  and window functions from `pg_proc`. pg15's and pg18's lists are merged,
+  so a word either knows is coloured. Common column names (`name`, `type`,
+  `value`) are coloured with them, as goSSMS colours `PATH` or `KEY`.
+- **A dollar-quoted body is one string run** (`docs/ui-rules.md` §
+  pgMS-specific): the highlighter agrees with what the executor and
+  Ctrl+Enter treat as code. A `plpgsql` body therefore reads in the
+  string colour (`docs/open-threads.md`).
+- **`"` is the only sigil that opens completion**: `#` and `@` are
+  operators in PostgreSQL, and `$` starts a parameter, not a name.

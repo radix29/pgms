@@ -8,8 +8,10 @@ import (
 	"github.com/radix29/pgmo"
 	"github.com/radix29/pgmo/pgsql"
 	"github.com/radix29/pgms/internal/db"
+	"github.com/radix29/pgms/internal/tui/sqledit"
 	"github.com/radix29/tuikit/controls/editor"
 	"github.com/radix29/tuikit/propsheet"
+	"github.com/radix29/tuikit/theme"
 )
 
 // index_props.go is Index Properties (P8.5c), after gossms ffa8e8b6afc7
@@ -122,7 +124,7 @@ const definitionEditorHeight = 12
 // definitionRow is a read-only editor showing a definition (a CREATE INDEX,
 // a view's query, a routine's CREATE): copyable, never written back.
 func definitionRow(label, text string, height int) *propsheet.EditorRow {
-	ed := editor.NewEditor(nil)
+	ed := editor.NewEditor(sqledit.Highlighter(theme.Active()))
 	ed.SetGutterVisible(false)
 	ed.SetWrapMode(true)
 	row := propsheet.NewEditorRow(label, ed, height)

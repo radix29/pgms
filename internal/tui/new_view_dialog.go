@@ -7,8 +7,10 @@ import (
 
 	"github.com/radix29/pgmo"
 	"github.com/radix29/pgms/internal/db"
+	"github.com/radix29/pgms/internal/tui/sqledit"
 	"github.com/radix29/tuikit/controls/editor"
 	"github.com/radix29/tuikit/propsheet"
+	"github.com/radix29/tuikit/theme"
 )
 
 // new_view_dialog.go is New View and New Materialized View (P8.7c, a
@@ -25,7 +27,9 @@ const queryEditorHeight = 16
 // queryEditorRow is a New dialog's editable SQL text: a view's query, a
 // routine's body.
 func queryEditorRow(label string) *propsheet.EditorRow {
-	ed := editor.NewEditor(nil)
+	ed := editor.NewEditor(sqledit.Highlighter(theme.Active()))
+	ed.SetIndentRule(sqledit.IndentRule)
+	sqledit.Configure(ed)
 	ed.SetGutterVisible(false)
 	return propsheet.NewEditorRow(label, ed, queryEditorHeight)
 }

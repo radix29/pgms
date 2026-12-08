@@ -5,6 +5,7 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 	dbconn "github.com/radix29/pgms/internal/db"
+	"github.com/radix29/pgms/internal/tui/sqledit"
 	"github.com/radix29/tuikit/controls/editor"
 	"github.com/radix29/tuikit/core"
 	"github.com/radix29/tuikit/layout"
@@ -231,7 +232,8 @@ func (db *DetailBrowser) prepareObjectPane(app *App, node *explorerNode) {
 	if enabled {
 		p := &objectDetailPane{app: app, db: db, node: node, key: node.data.key(), config: config}
 		if config.definition != nil {
-			p.definition = editor.NewEditor(nil)
+			p.definition = editor.NewEditor(sqledit.Highlighter(theme.Active()))
+			sqledit.Configure(p.definition)
 			p.definition.SetReadOnly(true)
 			p.definition.SetText(definitionLoading)
 			p.definition.OnRightClick = func(x, y int) { app.showClipboardMenu(p.definition, x, y) }
