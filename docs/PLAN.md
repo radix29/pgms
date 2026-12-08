@@ -74,7 +74,7 @@ anywhere under `~/go`. **"gotuikit" is `github.com/radix29/tuikit` at
 | Repo | Module | Path | Baseline commit | Commit date | Nearest tag |
 |---|---|---|---|---|---|
 | gosmo | `github.com/radix29/gosmo` | `~/go/gosmo` | `23435669672e118c75f485d207077fa87e1337c0` | 2026-11-19 10:21:58 +01:00 | `v0.3.0-10-g2343566` (v0.4.0 unreleased) |
-| gossms | `github.com/radix29/gossms` | `~/go/gossms` | `ffa8e8b6afc7302fc8e82ca8596cf911392cfe96` | 2026-11-20 21:59:43 +01:00 | `v0.2.1-57-gffa8e8b` |
+| gossms | `github.com/radix29/gossms` | `~/go/gossms` | `1613e24866d77ea1f5eb13f20a355417f29fad70` | 2026-12-08 19:15:46 +01:00 | `v1.0.1-13-g1613e24` |
 | tuikit | `github.com/radix29/tuikit` | `~/go/tuikit` | `54225788557f4bb439c0f8a5e72f4888e605d0f7` | 2026-11-20 21:59:37 +01:00 | `v0.0.3-35-g5422578` |
 | gotuipic | `github.com/radix29/gotuipic` | `~/go/gotuipic` | `3408a60c547d48cf439943f4b78b048d2830ffe2` | 2026-11-10 20:32:04 +01:00 | (gossms requires v0.0.2) |
 
@@ -88,7 +88,7 @@ Run periodically, and before each pgmo/pgms release:
 ```bash
 cd ~/go
 git -C gosmo  fetch -q && git -C gosmo  log --oneline --no-merges 23435669672e..origin/main
-git -C gossms fetch -q && git -C gossms log --oneline --no-merges ffa8e8b6afc7..origin/main
+git -C gossms fetch -q && git -C gossms log --oneline --no-merges 1613e24866d7..origin/main
 git -C tuikit fetch -q && git -C tuikit log --oneline --no-merges 54225788557f..origin/main
 git -C gotuipic fetch -q && git -C gotuipic log --oneline --no-merges 3408a60c547d..origin/main
 # detail for one commit, excluding tests and SQL Server-only files:
@@ -606,3 +606,6 @@ One row per review of the sibling repos (procedure:
 | Date | Repo | Reviewed range | Ported | n/a | Notes |
 |---|---|---|---|---|---|
 | 2026-11-20 | gosmo, gossms, tuikit, gotuipic | baseline recorded | — | — | Initial baseline (P0) |
+| 2026-12-08 | gossms | `1005995`, `242ab2b`, `23136a1`, `9c4c5a4` only (partial; baseline not moved) | `1005995` (Options in titled sections, dropdowns, one label column), `23136a1` (numeric `InputKind` on Options and number rows) | `242ab2b`/`23136a1` sites with no pgms counterpart (index bounding box, Resource Governor, search property list); `9c4c5a4` tree style (pgms draws no mc tree branches) | Number rows: sequence values `InputInteger`, routine cost/rows `InputDecimal`, tablespace options digits/decimal |
+| 2026-12-08 | gossms | rest of `ffa8e8b..1613e24` (162 commits); baseline moved to `1613e24` | `a094375` (wrap with `%w`: `new_in_schema.go`, `filter_dialog.go`) | Fabric DW, Azure/MI/Store, CLR, Resource Governor, securables matrix, T-SQL cellparse, statistics `AUTO_DROP`; `cc66edf` (Azure/Fabric folder gating); `0234bba` (pgms always knows `server_version_num`, no unread case); `95aea14` (SQL Server `=` pads trailing spaces; pgms filters server-side); releases, articles, review plans, Windows-fixture test fixes | **Already:** `85ec1b6` (TreeModel, PressLatch, OverlayGuard, `dialogs.Lazy`), `1d2063c` (OE half), `48df861`, `a940e52`, `0974549`/`c79f77d`/`669b7a1` (hide OE), `865fadd`, `07a19f4`, `41a3f2c`, `ddbe9b5`, `deaca97` (PG-native Details columns), `a71a4d2` (`OnDiskPath`), `ec8a327` (Options/config half); fileutil/textenc/textutil/export fixes up to `765e089` are in gokit. **Pending ports** (pgms-built areas) and **later phases** (P9–P16 build from the new baseline): `docs/open-threads.md` § Upstream drift. `9c4c5a4` moves from n/a to pending with `30e0c2b` |
+| 2026-12-08 | gossms | `d049b49`, `959fac1` (pending from the row above) | `d049b49` (definition-only object view: function, procedure, trigger, event trigger; pgmo `EventTrigger.Definition` added, PostgreSQL rendering none), `959fac1` (CR/CRLF error lines kept as comments) | `NodeServerTrigger`/`NodeDatabaseTrigger` families (event triggers are their counterpart), external/CLR functions | Composite pane (`7a4eea0`) not ported: only its definition-only half, in the same file names. Unhighlighted until P9.2; driven on pg18 and pg15 |

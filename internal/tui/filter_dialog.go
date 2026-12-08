@@ -283,7 +283,7 @@ func (d *FilterDialog) buildFilter() (*nodeFilter, int, error) {
 		}
 		op := r.ops[r.op.Selected()]
 		if err := validFilterValue(val); err != nil {
-			return nil, i, fmt.Errorf("%s: %v", r.prop.name, err)
+			return nil, i, fmt.Errorf("%s: %w", r.prop.name, err)
 		}
 		f.criteria = append(f.criteria, filterCriterion{prop: r.prop, op: op, value: val})
 	}

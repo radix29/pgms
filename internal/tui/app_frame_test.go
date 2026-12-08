@@ -248,11 +248,11 @@ func TestRightClickOnADialogFieldOpensTheClipboardMenu(t *testing.T) {
 	a.modals.Sync()
 	a.draw()
 	scr := screenOf(a)
-	x, y, ok := scr.Find("Indent size (spaces):")
-	if !ok {
+	if _, _, ok := scr.Find("Indent size (spaces):"); !ok {
 		t.Fatal("Options did not draw its indent field")
 	}
-	fx := x + len("Indent size (spaces):") + 2
+	// The label is padded to the shared column: click inside the box itself.
+	fx, y := d.fIndentWidth.InputX()+1, d.fIndentWidth.Bounds().Y
 	a.handleMouse(tcell.NewEventMouse(fx, y, tcell.Button2, tcell.ModNone))
 	a.handleMouse(tcell.NewEventMouse(fx, y, tcell.ButtonNone, tcell.ModNone))
 	if !a.contextMenu.OverlayActive() {

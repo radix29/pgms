@@ -97,6 +97,26 @@ type DetailBrowser struct {
 	// run is the fetch lifecycle: which run's result is still wanted, and the
 	// cancel that stops a superseded one's reads.
 	run detailRuns
+
+	// objectPane is the object view of a node whose type has one
+	// (detail_browser_object_pane.go): a definition in place of the grid,
+	// or the grid narrowed to a selector of folders beside a summary, over
+	// an embedded browser. nil otherwise.
+	objectPane *objectDetailPane
+
+	// embedded marks the browser a composite's objectPane lists the
+	// selected folder in: no title bar, no object view of its own, and a
+	// double-click drills through the live tree's folder
+	// (detail_browser_drill.go).
+	embedded bool
+
+	// settingRows is set while showRows installs rows, so the selector's
+	// OnSelectRow waits for them all before showing a folder.
+	settingRows bool
+
+	// discardMouseGesture swallows the rest of a press held while the
+	// object view came or went: the part that took it is gone.
+	discardMouseGesture bool
 }
 
 // detailResult is a cached or in-flight-result payload for one node.
@@ -114,7 +134,12 @@ type detailResult struct {
 	// shows the rows, runs it, and caches the result once it has landed
 	// (detail_browser_backfill.go). Never set on a cached result.
 	fill *detailFill
-	err  error
+	// definition is an object view's text (objectDetailConfig): the
+	// definition, or why it could not be read.
+	definition string
+	// properties are a composite's metrics (objectDetailConfig.summary).
+	properties [][]string
+	err        error
 }
 
 // detailTitlePrefix is the panel's title, and its tab's, before a node is
@@ -136,6 +161,12 @@ func NewDetailBrowser() *DetailBrowser {
 	})
 	// Here, not in App.newDetailBrowser: sorting is the pane's own, needing no app.
 	grid.OnHeaderClick = db.sortByColumn
+	// A composite's selector shows its selected folder below.
+	grid.OnSelectRow = func(int) {
+		if db.objectPane != nil && !db.settingRows {
+			db.objectPane.selectFolder()
+		}
+	}
 	db.showEmpty()
 	return db
 }
@@ -158,11 +189,14 @@ func (db *DetailBrowser) Title() string { return db.title }
 const refreshButtonLabel = "[⟳]"
 
 // SetBounds positions the panel, reserving the first row for the title bar
-// and its right-aligned refresh button.
+// and its right-aligned refresh button; an embedded browser has neither.
 func (db *DetailBrowser) SetBounds(x, y, w, h int) {
 	db.rect = core.Rect{X: x, Y: y, W: w, H: h}
 	db.layout()
-	db.refreshRect = layout.TitleBarRightRect(db.rect, refreshButtonLabel)
+	db.refreshRect = core.Rect{}
+	if !db.embedded {
+		db.refreshRect = layout.TitleBarRightRect(db.rect, refreshButtonLabel)
+	}
 }
 
 // SetActive marks this panel focused: the title bar's colour, and the
@@ -171,6 +205,18 @@ func (db *DetailBrowser) SetBounds(x, y, w, h int) {
 func (db *DetailBrowser) SetActive(v bool) {
 	db.active = v
 	db.grid.Focus(v)
+	if db.objectPane != nil {
+		db.objectPane.focus(v)
+	}
+}
+
+// close stops whatever the browser is loading, an embedded one's included:
+// for a composite's child leaving with its pane.
+func (db *DetailBrowser) close() {
+	db.run.supersede()
+	if p := db.objectPane; p != nil && p.child != nil {
+		p.child.close()
+	}
 }
 
 // Closable reports false: Object Explorer Details is a fixed, always-present
@@ -190,7 +236,14 @@ func (db *DetailBrowser) ShowNodeDetails(app *App, node *explorerNode) {
 	}
 	db.run.supersede()
 	prev := db.currentNode
+	// Before the reset below: a Refresh landing while the last one still
+	// loads reads the cursor from db.reload (cursorForReload).
+	reload := detailReload{}
+	if prev == node {
+		reload = db.cursorForReload()
+	}
 	db.currentNode = node
+	db.prepareObjectPane(app, node)
 	db.reload = detailReload{}
 	db.sort = db.sorts[sortKeyOf(node)]
 
@@ -210,6 +263,9 @@ func (db *DetailBrowser) ShowNodeDetails(app *App, node *explorerNode) {
 		db.resetForNewNode()
 		db.grid.SetFillLastColumn(true)
 		db.grid.SetData(propertyValueColumns, [][]string{{"Status", "Not connected"}})
+		if db.objectPane != nil {
+			db.objectPane.setStatus("-- Not connected.", "Not connected")
+		}
 		return
 	}
 
@@ -224,8 +280,7 @@ func (db *DetailBrowser) ShowNodeDetails(app *App, node *explorerNode) {
 	// screen keeps its rows but not their objects, as nothing pins which of
 	// them the reload removes.
 	if prev == node {
-		// Before resetForNewNode, which drops the rows this reads.
-		db.reload = db.cursorForReload()
+		db.reload = reload
 	}
 	db.resetForNewNode()
 	if prev != node {
@@ -242,6 +297,7 @@ func isConnected(sc *dbconn.ServerConn) bool { return sc != nil && sc.IsOpen() }
 
 // showEmpty resets the panel to its nothing-selected state.
 func (db *DetailBrowser) showEmpty() {
+	db.prepareObjectPane(nil, nil)
 	db.title = detailTitlePrefix
 	db.grid.SetFillLastColumn(false)
 	db.grid.SetData([]string{"Name", "Type"}, nil)
@@ -265,15 +321,27 @@ func (db *DetailBrowser) resetForNewNode() {
 // applyResult renders a completed (cached or freshly finished) result.
 func (db *DetailBrowser) applyResult(r *detailResult) {
 	if r.err != nil {
+		db.reload = detailReload{}
 		db.setRowObjects(nil, nil)
 		db.clearRows()
 		db.setCharts(nil)
 		db.grid.SetError(displayError(r.err))
+		if db.objectPane != nil {
+			db.objectPane.setStatus(definitionErrorText(r.err), displayError(r.err).Error())
+		}
+		return
+	}
+	if p := db.objectPane; p != nil && p.child == nil {
+		db.resetForNewNode()
+		p.setDefinition(r.definition)
 		return
 	}
 	db.grid.SetFillLastColumn(isPropertyValueColumns(r.cols))
 	db.setCharts(r.charts)
 	db.showRows(r.cols, r.rows, r.objs)
+	if db.objectPane != nil {
+		db.objectPane.setResult(r)
+	}
 }
 
 // setCharts installs the chart strip for what is now on screen and re-splits
@@ -337,11 +405,33 @@ func (db *DetailBrowser) Invalidate(app *App, node *explorerNode) {
 	if db == nil {
 		return
 	}
+	if p := db.objectPane; p != nil && p.child != nil {
+		// The composite's own Refresh refreshes its folders too; a change
+		// to one of its folders, its metrics with it (a column dropped).
+		if node == db.currentNode {
+			p.child.InvalidateWhere(app, func(*explorerNode) bool { return true })
+		} else if same := sameDetailNode(node); p.matches(same) {
+			p.child.InvalidateWhere(app, same)
+			delete(db.cache, db.currentNode)
+			db.run.forget(db.currentNode)
+			db.ShowNodeDetails(app, db.currentNode)
+		}
+	}
 	delete(db.cache, node)
 	db.run.forget(node)
 	if db.currentNode == node {
 		db.ShowNodeDetails(app, node)
 	}
+}
+
+// sameDetailNode matches the nodes standing for what node does: the same
+// connection and key, a composite's own folder nodes included.
+func sameDetailNode(node *explorerNode) func(*explorerNode) bool {
+	if node == nil {
+		return func(*explorerNode) bool { return false }
+	}
+	sc, key := resolveConn(node), node.data.key()
+	return func(n *explorerNode) bool { return resolveConn(n) == sc && n.data.key() == key }
 }
 
 // InvalidateWhere drops every cached and pending entry whose node matches,
@@ -355,6 +445,12 @@ func (db *DetailBrowser) InvalidateWhere(app *App, match func(*explorerNode) boo
 	if db == nil {
 		return
 	}
+	// A composite whose folder changed refetches too, for its metrics.
+	folderChanged := false
+	if p := db.objectPane; p != nil && p.child != nil {
+		folderChanged = p.matches(match)
+		p.child.InvalidateWhere(app, match)
+	}
 	for node := range db.cache {
 		if match(node) {
 			delete(db.cache, node)
@@ -366,8 +462,10 @@ func (db *DetailBrowser) InvalidateWhere(app *App, match func(*explorerNode) boo
 			db.run.forget(node)
 		}
 	}
-	if db.currentNode != nil && match(db.currentNode) {
-		db.Invalidate(app, db.currentNode)
+	if cur := db.currentNode; cur != nil && (match(cur) || folderChanged) {
+		delete(db.cache, cur)
+		db.run.forget(cur)
+		db.ShowNodeDetails(app, cur)
 	}
 }
 
@@ -379,6 +477,14 @@ func (db *DetailBrowser) InvalidateWhere(app *App, match func(*explorerNode) boo
 func (db *DetailBrowser) Forget(nodes []*explorerNode) {
 	if db == nil {
 		return
+	}
+	if p := db.objectPane; p != nil && p.child != nil {
+		for _, n := range nodes {
+			if n == db.currentNode {
+				p.child.ShowNodeDetails(p.app, nil)
+				break
+			}
+		}
 	}
 	for _, n := range nodes {
 		if db.run.node == n {
@@ -405,6 +511,9 @@ func (db *DetailBrowser) RefreshCurrent(app *App) {
 func (db *DetailBrowser) PurgeConn(sc *dbconn.ServerConn) {
 	if db == nil {
 		return
+	}
+	if p := db.objectPane; p != nil && p.child != nil {
+		p.child.PurgeConn(sc)
 	}
 	// supersede, not stop: the run belongs to a connection being torn down,
 	// so its result has nowhere to go and must not stay current.
@@ -436,9 +545,17 @@ func (db *DetailBrowser) PurgeConn(sc *dbconn.ServerConn) {
 	}
 }
 
-// Draw renders the title bar, the data grid and the chart strip.
+// Draw renders the title bar (none when embedded), the data grid and the
+// chart strip, or the object view in their place.
 func (db *DetailBrowser) Draw(s tcell.Screen) {
-	layout.DrawTitleBar(s, db.rect, db.title, db.active, refreshButtonLabel)
+	if !db.embedded {
+		layout.DrawTitleBar(s, db.rect, db.title, db.active, refreshButtonLabel)
+	}
+	if db.objectPane != nil {
+		db.objectPane.draw(s)
+		db.grid.DrawOverlay(s)
+		return
+	}
 	db.grid.Draw(s)
 	db.drawCharts(s)
 	db.drawChartTooltip(s)
@@ -451,6 +568,9 @@ func (db *DetailBrowser) Draw(s tcell.Screen) {
 // to the data grid. Escape is claimed only while a box is showing: with none
 // it belongs to whatever the panel is inside.
 func (db *DetailBrowser) HandleKey(ev *tcell.EventKey) bool {
+	if db.objectPane != nil {
+		return db.objectPane.handleKey(ev)
+	}
 	if ev.Key() == tcell.KeyEscape && db.tooltip != nil {
 		db.tooltip = nil
 		return true
@@ -467,13 +587,29 @@ const (
 )
 
 // OverlayActive implements layout.OverlayPanel: the grid's cell menu or Show
-// Value popup is open, so a press anywhere on screen reaches it first.
-func (db *DetailBrowser) OverlayActive() bool { return db.grid.OverlayActive() }
+// Value popup is open, a composite's child grid's included, so a press
+// anywhere on screen reaches it first.
+func (db *DetailBrowser) OverlayActive() bool {
+	if p := db.objectPane; p != nil && p.child != nil && p.child.OverlayActive() {
+		return true
+	}
+	return db.grid.OverlayActive()
+}
 
 // HandleMouse fires OnRefresh for a press on the title bar's refresh button,
 // pins or dismisses a chart readout for one on the strip, and delegates the
 // rest to the grid.
 func (db *DetailBrowser) HandleMouse(ev *tcell.EventMouse) bool {
+	if db.discardMouseGesture {
+		if ev.Buttons() != tcell.ButtonNone {
+			return true
+		}
+		db.discardMouseGesture = false
+		db.dragZone.Release()
+	}
+	if db.objectPane != nil {
+		return db.objectPane.handleMouse(ev)
+	}
 	if ev.Buttons() == tcell.ButtonNone {
 		// The release reaches the grid wherever it lands, strip and refresh
 		// button included, so its latch can't stick.
@@ -526,6 +662,14 @@ func (db *DetailBrowser) HandleMouse(ev *tcell.EventMouse) bool {
 // Otherwise nil, so Ctrl+C in Object Explorer Details leaves the clipboard
 // alone rather than copying the cell under the cursor.
 func (db *DetailBrowser) FocusedClipboardTarget() core.ClipboardTarget {
+	if p := db.objectPane; p != nil {
+		if p.child != nil && p.child.OverlayActive() {
+			return p.child.FocusedClipboardTarget()
+		}
+		if p.definition != nil && p.definition.Focused() {
+			return p.definition
+		}
+	}
 	if db.grid.HasSelection() {
 		return db.grid
 	}

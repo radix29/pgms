@@ -135,10 +135,14 @@ pgms/
 │       ├── detail_browser_drill.go # its double-click: a row standing for a child selects it in the tree (DrillInto, waiting for the folder's load), childFolderRows
 │       ├── detail_browser_group_schema.go # its Group by Schema views: a grouped folder's schemas counted, a group's objects narrowed from its folder's
 │       ├── detail_browser_loaders.go # what it reads: fetchNodeDetails — the server's record, a folder's list and an object's record from the tree's own loaders re-run (an object's narrowed by its name, detailListing)
+│       ├── detail_browser_module_definition.go # what the object view reads: a function's, procedure's, trigger's or event trigger's CREATE statement, an unreadable one's reason as SQL comments
+│       ├── detail_browser_object_pane.go # its object view: objectDetailConfig per node type — a read-only SQL editor over the whole body in place of the grid, or a composite (a table's, view's, materialized view's): the grid as a folder selector beside the metrics or definition, over an embedded browser listing the selected folder (keys, Tab cycle, mouse, clipboard, unchanged-refresh state)
 │       ├── detail_browser_ops.go # its write path: the grid menu's Delete over the selected rows (selectedRowObjects, one confirmation for a batch, a solo type withheld with a note, gated per row)
 │       ├── detail_browser_rows.go # what it shows of each object: nodeDetail (a folder-list row, extra record rows) built by the tree loaders from their listing, detailColumns per folder
 │       ├── detail_browser_runs.go # its fetch lifecycle: detailRuns (latest-only, pending per node), fetch dispatch, panicRepair, the cache write, a filled view's stages (postPartial, cacheOnly)
 │       ├── detail_browser_sort.go # its column sort: header click, the cell menu's Sort items, kept per node across reloads
+│       ├── detail_browser_table_summary.go # what the composite Table Details shows beside its folders: owner, column count, partitioning, estimated live and dead rows, sizes, last vacuum and analyze
+│       ├── detail_browser_view_summary.go # what the composite View Details shows above its folders: a view's or materialized view's CREATE statement alone (pgmo ScriptViewDefinition)
 │       ├── dialog_common.go # what the hand-rolled (FieldRing) dialogs share: the focusable alias
 │       ├── dialog_stack.go  # Dialog: alias of tuikit's dialogs.Dialog, the shape App.modals holds
 │       ├── emergency_save.go # unsaved query text to config.RecoveredDir on a UI-goroutine panic (EmergencySave) or SIGHUP/SIGTERM (SaveOnSignal)

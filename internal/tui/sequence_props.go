@@ -13,6 +13,7 @@ import (
 	"github.com/radix29/pgmo/pgsql"
 	"github.com/radix29/pgms/internal/db"
 	"github.com/radix29/tuikit/propsheet"
+	"github.com/radix29/tuikit/widgets"
 )
 
 // sequence_props.go is Sequence Properties (P8.5a), after gossms 765e0891e2a3
@@ -46,6 +47,9 @@ func sequenceRange(dt string) (lo, hi int64, ok bool) {
 // data type typeOf names (the page's Data type row, read at validation). blank
 // allows an empty row (Restart with); nonZero refuses 0 (Increment by).
 func sequenceValue(r *propsheet.TextRow, blank, nonZero bool, typeOf func() string) {
+	// Signed: a sequence can go negative. The kind filters keys to digits and a
+	// leading minus, and right-aligns the row as Int rows are.
+	r.SetInputKind(widgets.InputInteger)
 	r.SetValidate(func(v string) error {
 		v = strings.TrimSpace(v)
 		if v == "" && blank {

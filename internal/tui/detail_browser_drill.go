@@ -22,6 +22,9 @@ import (
 type drillHint struct {
 	parent *explorerNode
 	match  func(*explorerNode) bool
+	// next, when set, takes the child found in place of selecting it: an
+	// embedded grid's drill, which first finds its folder (drillIntoRow).
+	next func(*explorerNode)
 }
 
 // drillIntoRow navigates the tree into the child Details row row stands for,
@@ -31,7 +34,25 @@ func (a *App) drillIntoRow(db *DetailBrowser, row int) bool {
 	if match == nil {
 		return false
 	}
-	a.explorer.DrillInto(db.currentNode, match)
+	if !db.embedded {
+		a.explorer.DrillInto(db.currentNode, match)
+		return true
+	}
+	// A composite's folder node is the pane's own, not the tree's: the
+	// drill finds the tree's folder under the live object, then the child
+	// in it (gossms 7a4eea0).
+	folder := db.currentNode
+	owner := folder.Parent
+	if owner == nil || owner.Retired() {
+		return false
+	}
+	if live, ok := a.explorer.tree.ByID(owner.ID()); !ok || live != owner {
+		return false
+	}
+	key := folder.data.key()
+	a.explorer.drillInto(owner,
+		func(n *explorerNode) bool { return n.data.key() == key },
+		func(real *explorerNode) { a.explorer.DrillInto(real, match) })
 	return true
 }
 
@@ -80,12 +101,18 @@ func (db *DetailBrowser) drillMatch(row int) func(*explorerNode) bool {
 // (SetChildren); a selection the user makes meanwhile cancels that. No child
 // matching leaves the selection on parent.
 func (oe *ObjectExplorer) DrillInto(parent *explorerNode, match func(*explorerNode) bool) {
+	oe.drillInto(parent, match, nil)
+}
+
+// drillInto is DrillInto, handing the child found to next, when set, in
+// place of selecting it.
+func (oe *ObjectExplorer) drillInto(parent *explorerNode, match func(*explorerNode) bool, next func(*explorerNode)) {
 	oe.drill = nil
 	if parent.Loaded {
-		oe.selectDrillChild(parent, match)
+		oe.selectDrillChild(parent, match, next)
 		return
 	}
-	oe.drill = &drillHint{parent: parent, match: match}
+	oe.drill = &drillHint{parent: parent, match: match, next: next}
 	if !parent.Expanded {
 		oe.tree.Expand(parent)
 	}
@@ -100,10 +127,10 @@ func (oe *ObjectExplorer) landDrill(n *explorerNode) {
 		return
 	}
 	oe.drill = nil
-	oe.selectDrillChild(n, h.match)
+	oe.selectDrillChild(n, h.match, h.next)
 }
 
-func (oe *ObjectExplorer) selectDrillChild(parent *explorerNode, match func(*explorerNode) bool) {
+func (oe *ObjectExplorer) selectDrillChild(parent *explorerNode, match func(*explorerNode) bool, next func(*explorerNode)) {
 	c := drillChild(parent, match)
 	if c == nil {
 		return
@@ -111,6 +138,10 @@ func (oe *ObjectExplorer) selectDrillChild(parent *explorerNode, match func(*exp
 	parent.Expanded = true
 	c.Parent.Expanded = true // the schema group under a grouped folder
 	oe.rebuild()
+	if next != nil {
+		next(c)
+		return
+	}
 	oe.tree.Select(c)
 }
 

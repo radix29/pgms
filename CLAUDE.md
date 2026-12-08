@@ -31,7 +31,7 @@ is the authority and has the full table):
 
 | Repo | Commit | Date |
 |---|---|---|
-| gossms | `ffa8e8b6afc7302fc8e82ca8596cf911392cfe96` | 2026-11-20 |
+| gossms | `1613e24866d77ea1f5eb13f20a355417f29fad70` | 2026-12-08 |
 | gosmo | `23435669672e118c75f485d207077fa87e1337c0` | 2026-11-19 |
 | tuikit | `54225788557f4bb439c0f8a5e72f4888e605d0f7` | 2026-11-20 |
 | gotuipic | `3408a60c547d48cf439943f4b78b048d2830ffe2` | 2026-11-10 |
@@ -39,7 +39,7 @@ is the authority and has the full table):
 To find upstream fixes or features worth porting:
 
 ```bash
-git -C ~/go/gossms log --oneline --no-merges ffa8e8b6afc7..origin/main
+git -C ~/go/gossms log --oneline --no-merges 1613e24866d7..origin/main
 git -C ~/go/gosmo  log --oneline --no-merges 23435669672e..origin/main
 git -C ~/go/tuikit log --oneline --no-merges 54225788557f..origin/main
 ```

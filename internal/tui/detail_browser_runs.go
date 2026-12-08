@@ -97,8 +97,9 @@ func (r *detailRuns) evict(node *explorerNode, token int) {
 // leaving the tree or whose cache entry is being invalidated.
 func (r *detailRuns) forget(node *explorerNode) { delete(r.pending, node) }
 
-// fetch dispatches node to its loader on a background goroutine: a Group by
-// Schema view (detail_browser_group_schema.go), else fetchNodeDetails.
+// fetch dispatches node to its loader on a background goroutine: an object
+// view's definition (detail_browser_object_pane.go), a Group by Schema view
+// (detail_browser_group_schema.go), else fetchNodeDetails.
 //
 // fetchCtx is the fetch's own, cancelled by detailRuns.stop on supersede;
 // every read's timeout derives from it, never from sc.Server.Context(), or
@@ -108,6 +109,10 @@ func (r *detailRuns) forget(node *explorerNode) { delete(r.pending, node) }
 // explorerNode.snapshot): node itself stays as the identity postFinalResult
 // and panicRepair key off, both on the UI goroutine.
 func (db *DetailBrowser) fetch(fetchCtx context.Context, app *App, sc *dbconn.ServerConn, node *explorerNode, seq int) {
+	if config, ok := objectDetailConfigFor(node.data.Type); ok && !db.embedded {
+		db.loadObjectDetails(fetchCtx, app, sc, node, seq, config)
+		return
+	}
 	var load func(ctx context.Context) *detailResult
 	switch {
 	case app.groupBySchema && groupedFolderTypes[node.data.Type]:
@@ -158,7 +163,7 @@ func (db *DetailBrowser) panicRepair(node *explorerNode, seq int) func() {
 		if !db.run.Current(seq) {
 			return
 		}
-		db.grid.SetError(errDetailFetchPanicked)
+		db.applyResult(&detailResult{err: errDetailFetchPanicked})
 	}
 }
 

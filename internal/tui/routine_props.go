@@ -12,6 +12,7 @@ import (
 	"github.com/radix29/pgms/internal/db"
 	"github.com/radix29/pgms/internal/tui/gate"
 	"github.com/radix29/tuikit/propsheet"
+	"github.com/radix29/tuikit/widgets"
 )
 
 // routine_props.go is Function Properties and Procedure Properties (P8.5c).
@@ -218,6 +219,9 @@ func enumSelect[T interface {
 
 // positiveNumber validates a COST or ROWS row: a positive number.
 func positiveNumber(r *propsheet.TextRow) {
+	// A decimal: the kind filters keys (the validator still judges the value)
+	// and right-aligns the row as Int rows are.
+	r.SetInputKind(widgets.InputDecimal)
 	r.SetValidate(func(v string) error {
 		n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
 		if err != nil || !(n > 0) || math.IsInf(n, 0) {

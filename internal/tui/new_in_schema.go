@@ -134,7 +134,7 @@ func identifierList(what, text string) ([]string, error) {
 	}
 	names, err := pgsql.SplitIdentifiers(text, ',')
 	if err != nil {
-		return nil, fmt.Errorf("%s: %v", what, err)
+		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	return names, nil
 }
@@ -149,7 +149,7 @@ func qualifiedObjectName(what, text string) (pgmo.ObjectName, error) {
 	parts, err := pgsql.SplitIdentifiers(text, '.')
 	switch {
 	case err != nil:
-		return pgmo.ObjectName{}, fmt.Errorf("%s: %v", what, err)
+		return pgmo.ObjectName{}, fmt.Errorf("%s: %w", what, err)
 	case len(parts) == 1:
 		return pgmo.ObjectName{Name: parts[0]}, nil
 	case len(parts) == 2:

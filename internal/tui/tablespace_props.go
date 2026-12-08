@@ -10,6 +10,7 @@ import (
 	"github.com/radix29/pgms/internal/db"
 	"github.com/radix29/tuikit/core"
 	"github.com/radix29/tuikit/propsheet"
+	"github.com/radix29/tuikit/widgets"
 )
 
 // tablespace_props.go is Tablespace Properties (P8.5b): General (the owner,
@@ -113,6 +114,15 @@ var tablespaceOptions = []tablespaceOption{
 	{name: "maintenance_io_concurrency", label: "Maintenance I/O concurrency", integer: true},
 }
 
+// inputKind is what the option's row accepts while typing: digits for the
+// integer options, a decimal for the costs. Both right-align the row.
+func (o tablespaceOption) inputKind() widgets.InputKind {
+	if o.integer {
+		return widgets.InputDigits
+	}
+	return widgets.InputDecimal
+}
+
 // tablespaceOptionValue validates one option row: blank (the server's
 // setting), or a value of the option's kind.
 func tablespaceOptionValue(o tablespaceOption) func(string) error {
@@ -167,6 +177,7 @@ func pageTablespaceOptions(sc *db.ServerConn, name string) propPage {
 			edit := make([]*propsheet.TextRow, len(tablespaceOptions))
 			for i, o := range tablespaceOptions {
 				edit[i] = propsheet.Text(o.label, stored[o.name], 14)
+				edit[i].SetInputKind(o.inputKind())
 				edit[i].SetValidate(tablespaceOptionValue(o))
 				rows = append(rows, edit[i])
 				delete(stored, o.name)

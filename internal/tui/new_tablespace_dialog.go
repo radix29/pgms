@@ -74,6 +74,7 @@ func (d *NewTablespaceDialog) build(pf *ntsPrefetch) {
 	options := make([]*propsheet.TextRow, len(tablespaceOptions))
 	for i, o := range tablespaceOptions {
 		options[i] = propsheet.Text(o.label, "", 14)
+		options[i].SetInputKind(o.inputKind())
 		options[i].SetValidate(tablespaceOptionValue(o))
 		rows = append(rows, options[i])
 	}

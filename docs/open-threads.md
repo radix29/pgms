@@ -34,6 +34,52 @@ TLSv1.3. Left for the author to update (that file is preserved as is).
 Code copied from gossms (`PLAN.md` P7.2.4) and the gokit extraction (D11) drift from their source. The
 upstream check (`CLAUDE.md` § Upstream baseline) is how it is caught.
 
+**gossms commits reviewed 2026-12-08 (`PLAN.md` § Upstream sync log) and not
+yet ported**, in areas pgms has built:
+
+- **Details pane titles** (`4cbf700`, its Details half): the connection
+  caption with edition, the last-refresh time and a Refresh icon in the
+  panel title (`panel_title.go`); no duplicate server identity in the root
+  heading.
+- **MC themes in Details** (`8032d32`): the `/..` parent row (tuikit
+  `DataGrid.OnParentClick`, drawn when the palette sets
+  `GridShowParentRow`), fixed-folder prefixes, Enter on a child row in every
+  theme, an empty listing selecting `/..`.
+- **MC tree branches** (`30e0c2b`, with `9c4c5a4`'s Options tree style):
+  connected branches, three-column levels, icon-free roots under MC.
+- **Composite Table and View Details** (`7a4eea0`, `7146fe8`, fixes
+  `30c4947`, `15bcb18`): metrics plus embedded child-family grids for a
+  table; a read-only definition editor above the columns for a view.
+- **Grid edges from the theme** (`bab00df`, its Details half).
+
+**For later phases** — built from the new baseline, so these come with the
+gossms code they read; listed so none is missed:
+
+- P9: completion mechanics (`fa9d965` schema-qualified insert of an
+  unqualified candidate, `d6a56a3` Enter at an alias position, `10d1d9f`
+  phases; the T-SQL vocabulary is n/a), executor on a pinned connection
+  (`4aae454`, `4326e0e`, `1ca0b10`), the active query database in Object
+  Explorer (`2874a6f`, `51cd9db`, `660bbca`, `aa2c8c7`, `fbab00c`'s
+  `StyleTreeCurrentSelected`), current-line highlight (`1d2063c`), SQL input
+  keeping its line endings (`56a219c`), opening `.sql` files from the
+  command line and the desktop entry (`808eb11`, `42bdeb2`), result-grid
+  edges (`bab00df`), picture brightness/contrast and gotuipic v0.0.3
+  (`abe5a4c`, `c6ab6cf`, `e2e6913`).
+- P11: chart tooltips through `charts.Pin` (`7be40cb`), scrollbar drags
+  (`38df344`), column widths kept across column changes (`8a7c238`), one
+  refresh control and connection identity (`bcdf7f4`, `ff18f68`), header
+  styling and titles (`7db3af8`, `4cbf700`).
+- P12: tree Left goes to the parent (`1d2063c`), gesture routing
+  (`38df344`, `f4e617b`), scroll clamp after collapse (`c1cf5cd`),
+  `StyleTreeSelected` (`fbab00c`), partly visible graph tiles (`ecb46e4`),
+  MC tree rendering (`30e0c2b`).
+- P14: shared replication panel headers (`597bb9f`).
+- P15: Microsoft Store packaging (`a71a4d2`, `50d9512`, `cdf8461`,
+  `f8a1bd3`, `44b1146`, `00ba8e0`) only through P15.2.5; `wintest.sh` env
+  (`36c62ca`).
+- P16: every `internal/cli` commit (safety classification, parameters,
+  output escaping, response-file encodings).
+
 ## P7.2.4 leftovers: what the copied code waits for
 
 Copied from gossms `765e0891e2a3` ahead of its callers:
@@ -176,9 +222,18 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   (P8.7a); there is no Delete key, as gossms.
 - **No Query Store** row or pane: PostgreSQL has none; `pg_stat_statements`
   is P11.
-- **Multi-line values are flattened** to one line (a comment, a view's or
-  function's definition): the full text is Properties' (P8.5) and Script
-  As's (P10).
+- **Multi-line values are flattened** to one line (a comment, a view's
+  definition): the full text is Properties' (P8.5) and Script As's (P10).
+  A function's, procedure's, trigger's and event trigger's definition is
+  the object view's (`detail_browser_object_pane.go`, gossms `d049b49`); a
+  view's comes with the composite View Details (§ Upstream drift).
+- **The object view's definition is plain text**: no highlighting until
+  P9.2's `sqledit` (gossms passes `sqledit.Highlighter` and runs
+  `sqledit.Configure`), and no wrapping until P9's Edit > Word Wrap
+  (gossms's `toggleWordWrap` sets it on the editor too). The Properties
+  sheets' Definition pages wait for the same highlighter. Its mouse routing
+  (refresh button, click and right-click in the editor) is unit-tested
+  only: tmux sends no mouse events.
 - **A relation's part folders re-read the whole part list** for a record
   (pgmo's part reads take no `ObjectFilter`, § P8.4 folder filter): one
   table's columns, cheap, but not narrowed.

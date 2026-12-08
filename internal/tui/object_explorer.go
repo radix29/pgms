@@ -236,16 +236,28 @@ func (oe *ObjectExplorer) Reload(n *explorerNode) {
 // above it while the write ran retires that node, and Reload of a retired
 // node does nothing. The folder, not the object's node, since the folder's
 // loader decides where and how the object is listed (a role that gained LOGIN
-// moves to Login Roles). A folder never loaded is not in the tree and needs
-// nothing: its next expand fetches the current list.
+// moves to Login Roles). A folder never loaded is not in the tree, and its
+// next expand fetches the current list; but Object Explorer Details may be
+// listing it in a composite (detail_browser_object_pane.go), which a miss
+// refreshes instead (gossms 7a4eea0).
 func (oe *ObjectExplorer) ReloadFolders(sc *db.ServerConn, match func(nodeData) bool) {
+	if !oe.reloadFolders(sc, match) {
+		oe.app.detailBrowser.InvalidateWhere(oe.app, func(n *explorerNode) bool {
+			return resolveConn(n) == sc && match(n.data)
+		})
+	}
+}
+
+// reloadFolders is ReloadFolders' tree half: whether any folder was
+// reloaded.
+func (oe *ObjectExplorer) reloadFolders(sc *db.ServerConn, match func(nodeData) bool) bool {
 	for _, r := range oe.tree.Roots() {
 		if r.data.conn != sc {
 			continue
 		}
 		if match(r.data) {
 			oe.Reload(r)
-			return
+			return true
 		}
 		var hits []*explorerNode
 		var walk func(*explorerNode)
@@ -262,8 +274,9 @@ func (oe *ObjectExplorer) ReloadFolders(sc *db.ServerConn, match func(nodeData) 
 		for _, n := range hits {
 			oe.Reload(n)
 		}
-		return
+		return len(hits) > 0
 	}
+	return false
 }
 
 // folderOf matches, for ReloadFolders, the folders of the given types that
