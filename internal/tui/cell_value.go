@@ -5,8 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/radix29/gokit/format"
+	"github.com/radix29/pgms/internal/format"
 	"github.com/radix29/pgms/internal/query"
+	"github.com/radix29/pgms/internal/tui/sqledit"
 	"github.com/radix29/tuikit/controls/editor"
 	"github.com/radix29/tuikit/theme"
 )
@@ -152,9 +153,9 @@ func (p *QueryPanel) columnKind(col int) query.ColumnKind {
 func (a *App) openCellValuePanel(k query.ColumnKind, column, value string) bool {
 	switch classifyCellKind(k, value) {
 	case cellJSON:
-		return a.openValuePanel(column, langJSON, prettyJSON(value, a.cfg.IndentWidth))
+		return a.openValuePanel(column, format.LangJSON, prettyJSON(value, a.cfg.IndentWidth))
 	case cellXML:
-		return a.openValuePanel(column, langXML, value)
+		return a.openValuePanel(column, format.LangXML, value)
 	case cellPicture:
 		return a.openPicturePanel(column, value)
 	}
@@ -173,70 +174,44 @@ const prettyJSONTimeout = 500 * time.Millisecond
 func prettyJSON(value string, indent int) string {
 	ctx, cancel := context.WithTimeout(context.Background(), prettyJSONTimeout)
 	defer cancel()
-	out, err := format.JSON(ctx, value, format.Options{IndentWidth: indent})
+	out, err := format.Format(ctx, format.LangJSON, value, format.Options{IndentWidth: indent})
 	if err != nil {
 		return value
 	}
 	return out
 }
 
-// valueLang is the language a query panel's text is in: SQL for a query
-// window, JSON or XML for a cell value opened by Show Value, which runs
-// nothing.
-type valueLang int
-
-const (
-	langSQL valueLang = iota
-	langJSON
-	langXML
-)
-
-// ext is the language's file extension.
-func (l valueLang) ext() string {
-	switch l {
-	case langJSON:
-		return ".json"
-	case langXML:
-		return ".xml"
-	}
-	return ".sql"
-}
-
-// name is the language as a refusal names it.
-func (l valueLang) name() string {
-	return strings.ToUpper(strings.TrimPrefix(l.ext(), "."))
-}
-
-// setLanguage makes l the panel's language and gives the editor its
-// highlighter. A fresh highlighter each time: the built-ins carry
-// per-Editor state and must not be shared.
-func (p *QueryPanel) setLanguage(l valueLang) {
+// setLanguage makes l the panel's language and gives the editor l's
+// highlighter (none for plain text). A fresh highlighter each time: the
+// built-ins carry per-Editor state and must not be shared
+// (controls.SetHighlighter).
+func (p *QueryPanel) setLanguage(l format.Language) {
 	p.lang = l
 	var h editor.Highlighter
 	switch l {
-	case langJSON:
-		h = editor.JSONHighlighter(theme.Active())
-	case langXML:
+	case format.LangSQL:
+		h = sqledit.Highlighter(theme.Active())
+	case format.LangXML:
 		h = editor.XMLHighlighter(theme.Active())
-	default:
-		return // the SQL highlighter NewQueryPanel installed
+	case format.LangJSON:
+		h = editor.JSONHighlighter(theme.Active())
 	}
 	p.editor.SetHighlighter(h)
 }
 
 // openValuePanel puts one cell's value in a new, unconnected query panel
 // titled after its column plus lang's extension, highlighted as lang.
-func (a *App) openValuePanel(column string, lang valueLang, value string) bool {
-	title := lang.name()
+func (a *App) openValuePanel(column string, lang format.Language, value string) bool {
+	title := lang.String()
 	if column != "" {
-		title = column + lang.ext()
+		title = column + lang.Ext()
 	}
 	a.queryPanelCnt++
 	qp := NewQueryPanel(a, title)
 	qp.editor.SetText(value)
 	// Read back from the editor, not from value: SetText expands tabs and
 	// folds CRLF, so seeding from value would leave the panel born dirty.
-	qp.savedText = qp.editor.Text()
+	qp.markSaved()
 	qp.setLanguage(lang)
 	a.panels.SetActiveIndex(a.panels.AddPanel(qp))
 	a.focusPanels()

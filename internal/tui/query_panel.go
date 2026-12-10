@@ -1,10 +1,14 @@
 package tui
 
 import (
+	"path/filepath"
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/radix29/gokit/textenc"
 	"github.com/radix29/pgms/internal/db"
+	"github.com/radix29/pgms/internal/format"
 	"github.com/radix29/pgms/internal/query"
 	"github.com/radix29/pgms/internal/tui/sqledit"
 	"github.com/radix29/tuikit/controls"
@@ -21,7 +25,8 @@ import (
 // errors). The run itself is query_panel_exec.go, drawing
 // query_panel_draw.go, input query_panel_input.go, the tabs
 // query_panel_tabs.go, Results To Text query_panel_text.go, Results To File
-// query_panel_export.go. Sorting, export, plans and files come with P9.7 and
+// query_panel_export.go, a grid's sort query_panel_sort.go. Files are
+// app_panel_actions.go, Format Document format_document.go; plans come with
 // P12.
 
 // ResultsMode selects how a query panel shows a run's result sets, as
@@ -48,9 +53,11 @@ type QueryPanel struct {
 	splitter    *layout.Splitter
 	active      bool
 	app         *App
-	// lang is the editor's language: SQL, or a cell value Show Value opened
-	// (cell_value.go), which runs nothing.
-	lang valueLang
+	// lang is what the editor's text is written in: it picks the highlighter
+	// and Edit > Format Document's formatter, and only SQL runs. Set only
+	// through setLanguage, so the two never disagree; the zero value, SQL,
+	// matches NewQueryPanel's editor.
+	lang format.Language
 	// resultsMode is Query > Results To Grid/Text/File's choice for this
 	// panel; runMode is the one the run in flight or the last run started
 	// with, which the menu can change mid-run.
@@ -86,14 +93,33 @@ type QueryPanel struct {
 	// connection bar's name for the server.
 	profile string
 
-	// savedText is the editor text Dirty compares against: "" until File >
-	// Save exists (P9.7), so any text at all is unsaved work, which
-	// EmergencySave keeps.
-	savedText string
-	// dirty caches Dirty's answer for document version dirtyVer.
+	filePath  string // last path opened or saved; "" if never saved
+	savedText string // editor text as of the last save/load; compared by Dirty; set only by markSaved
+	// fileEnc and fileEOL are how the opened file was encoded on disk, so
+	// Save writes it back in the same shape rather than converting to
+	// LF-separated UTF-8. Zero values suit a panel with no file
+	// (decodeTextFile).
+	fileEnc textenc.Encoding
+	fileEOL textenc.EOL
+	// dirty caches Dirty's answer for document version dirtyVer; dirtyValid
+	// false forces a recompute (markSaved clears it).
 	dirty      bool
 	dirtyVer   uint64
 	dirtyValid bool
+
+	// sorts is the column order picked for each grid tab of result, with a
+	// header click or the cell menu (query_panel_sort.go).
+	sorts resultSorts
+
+	// sortRun sorts a set too large to sort on the UI goroutine, and
+	// sortRunKey is the order it is producing.
+	sortRun    latest
+	sortRunKey sortRunKey
+
+	// formatRun is a Format Document too large for the UI goroutine, and
+	// formatJob what it read (format_document.go); nil when none is running.
+	formatRun latest
+	formatJob *formatJob
 
 	result    *query.Result // last run's result; nil until the first
 	activeTab int           // 0..len(result.Sets)-1 = grids; len(result.Sets) = Messages
@@ -112,11 +138,15 @@ type QueryPanel struct {
 	// the computed status line until the next run starts.
 	resultsNotice string
 
-	// messageErrorLines and messageLines are, per rendered line of the
-	// Messages tab, whether it belongs to an error and the 1-based editor
-	// line that error points at (0 for none).
+	// messageErrorLines, messageLines and messageCols are, per rendered
+	// line of the Messages tab, whether it belongs to an error, the 1-based
+	// editor line that error points at (0 for none) and the 0-based column
+	// on it. messageNotices is the notice the line belongs to, nil for any
+	// other message.
 	messageErrorLines []bool
 	messageLines      []int
+	messageCols       []int
+	messageNotices    []*pgconn.Notice
 	// wentToLine is set by goToMessageLine, so the click that called it
 	// leaves focus in the editor.
 	wentToLine bool
@@ -192,20 +222,43 @@ func NewQueryPanel(app *App, title string) *QueryPanel {
 	results.OnShowValue = func(col int, column, value string) bool {
 		return app.openCellValuePanel(p.columnKind(col), column, value)
 	}
+	results.OnHeaderClick = p.sortResultsByColumn
+	results.OnMenuItems = p.resultMenuItems
+	results.OnGridMenuItems = p.gridExportMenuItems
 	p.editor.OnRightClick = func(x, y int) { app.showClipboardMenu(p.editor, x, y) }
 	app.installCompletion(p.editor, func() (*db.ServerConn, string) { return p.conn, p.database })
 	return p
 }
 
-// Title returns the panel's tab title.
-func (p *QueryPanel) Title() string { return p.title }
+// Title returns the panel's tab title: the file's base name once associated
+// with one, otherwise the counter-based "Query N".
+func (p *QueryPanel) Title() string {
+	if p.filePath != "" {
+		return filepath.Base(p.filePath)
+	}
+	return p.title
+}
+
+// FilePath returns the path this panel was last opened from or saved to, ""
+// if never.
+func (p *QueryPanel) FilePath() string { return p.filePath }
+
+// markSaved records the editor's current text as the saved state. Every
+// write of savedText goes through here, so the Dirty cache never answers for
+// the old baseline.
+func (p *QueryPanel) markSaved() {
+	p.savedText = p.editor.Text()
+	p.dirtyValid = false
+}
 
 // Text is the editor's text, for EmergencySave (recoverablePanel).
 func (p *QueryPanel) Text() string { return p.editor.Text() }
 
-// Dirty reports whether the editor holds text not saved (layout.Dirty, the
-// tab's "*"). Cached per document version: the tab bar asks every frame,
-// and a recompute walks the document rather than building Text().
+// Dirty reports whether the editor holds changes not yet saved to filePath,
+// or any content at all for a panel never saved (layout.Dirty, the tab's
+// "*"). Cached per document version: the tab bar asks every frame, and a
+// recompute walks the document rather than building Text(). Text, not
+// versions: undoing back to the saved text reads as clean.
 func (p *QueryPanel) Dirty() bool {
 	doc := p.editor.Document()
 	if v := doc.Version(); !p.dirtyValid || v != p.dirtyVer {

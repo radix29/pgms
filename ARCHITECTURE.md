@@ -121,10 +121,11 @@ pgms/
 │       ├── app_explorer_data.go # the App's side of Object Explorer: loadChildren (background, latest, repair on panic), selection → status bar, database-privilege priming and Details, the node context menu, refreshSelected
 │       ├── app_events.go    # handleKey/handleGlobalKey (app-wide bindings), handleMouse, routeRelease, gesture ownership, overlay snapshot
 │       ├── app_focus.go     # explorer/panels focus, hiding and showing Object Explorer, Ctrl+Tab cycle, next/prev/jump panel
-│       ├── app_panel_close.go # closing a panel (Disposable, memory reclaim), Ctrl+W and requestQuit with their open-transaction prompts
-│       ├── app_query_actions.go # query panels from the App: New Query, connectForQueryPanel/dialQueryPanel (own RoleQuery connection + session), the Query menu, toolbar buttons, confirmOpenTransaction
+│       ├── app_panel_actions.go # File > Open (openPath: a query file decoded by its BOM, or a picture file by its bytes), `pgms file.sql` (OpenAtStartup, connected by the first connect)
+│       ├── app_panel_close.go # closing a panel (Disposable, memory reclaim), Ctrl+W and requestQuit with their open-transaction and unsaved-text prompts
+│       ├── app_query_actions.go # query panels from the App: New Query, connectForQueryPanel/dialQueryPanel (own RoleQuery connection + session), File > Save/Save As (writeQueryFile, the file's own encoding and line ends), the Query menu, toolbar buttons, confirmOpenTransaction
 │       ├── app_saves.go     # config.json saves off the UI goroutine (saveConfig, one job at a time) and FlushSaves after the loop
-│       ├── cell_value.go    # Show Value by column type OID: json/jsonb pretty-printed and xml in a highlighted value panel, a bytea picture in a PicturePanel, text sniffed by shape; the panel's valueLang
+│       ├── cell_value.go    # Show Value by column type OID: json/jsonb pretty-printed and xml in a highlighted value panel, a bytea picture in a PicturePanel, text sniffed by shape; setLanguage (format.Language → highlighter)
 │       ├── clipboard.go     # Copy/Cut/Paste/Select All over the active target (dialog field or panel host), the text-field right-click menu
 │       ├── completion_candidates.go # IntelliSense's popup rows: relations, schemas, routines, types, columns, references (pgsql.QuoteIdent on every insert), nameMatch, sortItems, softenExactMatches
 │       ├── completion_inventory.go # IntelliSense's metadata: one pgmo.Catalog per identity and database (completionKey), loaded on first use (latest, repair on panic), indexed by schema and name, search_path lookups, the editors waiting on a load
@@ -165,6 +166,7 @@ pgms/
 │       ├── explorer_objects.go # a database's folders and their loaders: one schema.name list per family, its System folder first (pgmo's ObjectFilter.System), extension members marked
 │       ├── explorer_relations.go # a table's, view's, materialized view's and foreign table's folders (Columns, Constraints, Indexes, Triggers, Policies, Partitions, Rules, Statistics) and their loaders
 │       ├── explorer_server.go # cluster-scope loaders: server folders, Databases (Template Databases first), Roles (Login/Group/System), Tablespaces, Settings
+│       ├── format_document.go # Edit > Format Document (Alt+Shift+F): the selection's lines or the whole text through internal/format, a selection guarded in the whole document, large texts off the UI goroutine (formatRun, abandonStaleFormat)
 │       ├── filter_dialog.go # Filter Settings: a Name (and Schema) row per filterable property, operator dropdown and value field, a value refused when it folds to no name
 │       ├── index_props.go   # Index Properties (a table's or materialized view's index): General (method, key, uniqueness, predicate, its CREATE INDEX read-only), Storage (tablespace, ALTER INDEX … SET (…)), Comment; definitionRow
 │       ├── help_dialog.go   # F1 help: the keyboard and mouse reference (helpLines) in a tuikit TextDialog
@@ -204,7 +206,8 @@ pgms/
 │       ├── query_panel_draw.go # the connection bar (server | user (pid) | database | transaction state), the results status line and its Max fetch rows alert
 │       ├── query_panel_exec.go # Execute/Execute Selection on the session in the background, Cancel (cancel request), Reconnect, Close, endTransaction, setResult
 │       ├── query_panel_input.go # keys (F5, Ctrl+Enter, Ctrl+R, Ctrl+PgUp/PgDn, splitter) and mouse routing with drag zones
-│       ├── query_panel_export.go # Results To File: the destination asked first, rows streamed to CSV (gokit export, NULL convention) through a temp file committed only by a clean run
+│       ├── query_panel_export.go # Results To File (the destination asked first, rows streamed to CSV through a temp file committed only by a clean run) and Export Results (the set on screen, in the order shown, to CSV/TSV/JSON/XML; gokit export, kinds by type OID)
+│       ├── query_panel_sort.go # the results grid's column sort: header click / cell menu, by type OID (integers, floats, numeric exactly, timestamptz by instant, NULL last), display-only permutation, large sets off the UI goroutine
 │       ├── query_panel_tabs.go # result tabs: a grid (or text) per set, Messages (error lines coloured, Enter/double-click goes to the error's line), alignment by column kind
 │       ├── query_panel_text.go # Results To Text: a set in psql's aligned format (centred headers, numbers right, "+" continuations, "(n rows)"), large sets formatted off the UI goroutine
 │       ├── role_membership.go # Role Properties' Member Of and Members pages: a toggle grid of Granted/Admin (+ Inherit/Set on 16+) per other role, one GRANT or REVOKE per change
@@ -215,6 +218,7 @@ pgms/
 │       ├── sequence_props.go # Sequence Properties: General (owner, every ALTER SEQUENCE option, Restart with, bounds following AS), Privileges, Comment
 │       ├── server_settings_props.go # Server Settings (the Settings folder's and each setting's Properties): Settings (pg_settings filtered, the selected one's details, ALTER SYSTEM SET/RESET then pg_reload_conf), Configuration Files (pg_file_settings, read-only)
 │       ├── table_props.go   # Table Properties: General (owner, row-level security), Columns and Constraints (read-only grid + detail), Storage (size, tablespace, storage parameters; storageForm, shared), Privileges, Comment
+│       ├── text_encoding.go # decodeTextFile/encodeTextFile: a query file's bytes ↔ editor text by its BOM and line ends (gokit textenc)
 │       ├── tablespace_props.go # Tablespace Properties: General (owner, location, size), Options (the four planner/I/O parameters), Privileges, Comment
 │       ├── status_history_dialog.go # every status message this session, newest first (click the status line)
 │       ├── status_menu.go   # the footer's ten numbered buttons (Midnight Commander's function-key bar): the focused pane's actions, Alt+1..9/Alt+0, More

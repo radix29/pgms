@@ -1,0 +1,22 @@
+create table if not exists public.t (id bigint generated always as identity primary key, name text not null default 'x', data jsonb, created timestamptz default now(), constraint t_name_key unique (name), foreign key (pid) references p (id) on delete cascade);
+create unlogged table s.u (a int);
+create type mood as (a int, b text);
+create type e as enum ('a', 'b');
+create or replace view v as select a, b from t where a > 0;
+create materialized view mv as select 1 with no data;
+create table t2 as select * from t;
+create or replace function f(a int, b text default 'x')
+returns table (x int)
+language sql stable security definer
+set search_path = pg_catalog
+as $$
+  select a;
+$$;
+create function g() returns int language sql begin atomic select 1; select 2; end;
+alter table t add column note text, alter column name set not null, drop column data, rename column a to b;
+alter table t owner to postgres;
+create index concurrently if not exists t_name_idx on t using btree (lower(name)) include (id) where name is not null;
+create trigger trg before insert or update on t for each row execute function f();
+comment on table t is 'a table';
+grant select, insert on all tables in schema public to reader;
+drop table if exists t, u cascade;

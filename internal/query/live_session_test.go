@@ -90,7 +90,7 @@ SELECT 1 AS one; SELECT 'two'::text AS two
 func TestLiveErrorStopsAndPoints(t *testing.T) {
 	s := liveSession(t)
 	script := "SELECT 1;\n\nSELECT *\n  FROM nosuch_p94;\nSELECT 2;"
-	res := s.Execute(context.Background(), script, WithLineOffset(10))
+	res := s.Execute(context.Background(), script, WithOrigin(Origin{Line: 10}))
 	if !res.Stopped || res.Statements != 2 || len(res.Sets) != 1 {
 		t.Fatalf("stopped %v statements %d sets %d", res.Stopped, res.Statements, len(res.Sets))
 	}
@@ -105,6 +105,38 @@ func TestLiveErrorStopsAndPoints(t *testing.T) {
 	if !strings.HasPrefix(last.Text, `ERROR:  42P01: relation "nosuch_p94" does not exist`) ||
 		!strings.Contains(last.Text, "\nLINE 14:   FROM nosuch_p94;\n") {
 		t.Errorf("text:\n%s", last.Text)
+	}
+}
+
+// TestLiveNoticesAndInternalPosition checks notices keep their order,
+// severity and a meaningful SQLSTATE, and an error in a PL/pgSQL query is
+// quoted as psql quotes it: LINE and caret in the QUERY text, after
+// DETAIL/HINT, no editor line.
+func TestLiveNoticesAndInternalPosition(t *testing.T) {
+	s := liveSession(t)
+	script := "DO $$ BEGIN RAISE WARNING 'w' USING HINT = 'h'; RAISE NOTICE 'n';\n" +
+		"PERFORM relnam\n FROM pg_catalog.pg_class; END $$"
+	res := s.Execute(context.Background(), script)
+	if len(res.Messages) != 3 {
+		t.Fatalf("messages %q", texts(res))
+	}
+	w, n, e := res.Messages[0], res.Messages[1], res.Messages[2]
+	if w.Text != "WARNING:  01000: w\nHINT:  h" || w.Severity() != "WARNING" {
+		t.Errorf("warning %q %q", w.Text, w.Severity())
+	}
+	if n.Text != "NOTICE:  n" || n.Severity() != "NOTICE" {
+		t.Errorf("notice %q %q", n.Text, n.Severity())
+	}
+	if e.Severity() != "ERROR" || e.Line != 0 {
+		t.Errorf("error severity %q line %d", e.Severity(), e.Line)
+	}
+	lines := strings.Split(e.Text, "\n")
+	if len(lines) != 7 || lines[0] != `ERROR:  42703: column "relnam" does not exist` ||
+		lines[1] != "LINE 1: SELECT relnam" || lines[2] != "               ^" ||
+		!strings.HasPrefix(lines[3], "HINT:  ") ||
+		lines[4] != "QUERY:  SELECT relnam" || lines[5] != " FROM pg_catalog.pg_class" ||
+		!strings.HasPrefix(lines[6], "CONTEXT:  PL/pgSQL function inline_code_block line 2 at PERFORM") {
+		t.Errorf("error text:\n%s", e.Text)
 	}
 }
 

@@ -631,7 +631,23 @@ protocol.
   SQLSTATE), `LINE n:` with a caret under the position, `QUERY`,
   `DETAIL`, `HINT`, `CONTEXT`; command tags verbatim (`INSERT 0 5`,
   `SELECT 3`). A notice leaves out CONTEXT, as psql's default
-  `SHOW_CONTEXT errors` does.
+  `SHOW_CONTEXT errors` does. Fields in libpq's order (LINE/caret,
+  DETAIL, HINT, QUERY, CONTEXT); an error in a function's query gets its
+  LINE/caret in the QUERY text from the internal position, and no editor
+  line. LOCATION and the SCHEMA/TABLE/… NAME fields are left out.
+- **A notice's SQLSTATE is shown unless it is 00000** (P9.6): psql's
+  verbose `NOTICE:  00000: n1` on every plain `RAISE NOTICE` says
+  nothing, a WARNING's `25P01` or a NOTICE's `42P07` does.
+- **Messages colours extend gossms's, never replace them** (P9.6): error
+  lines red as in gossms; a WARNING's lines in the theme's warning colour;
+  NOTICE/INFO/LOG/DEBUG are the script's own output (SSMS's PRINT), kept
+  plain but for the severity label in the info colour. Severity is matched
+  untranslated (`SeverityUnlocalized`), so a localized server colours alike.
+- **An error goes to its column, not only its line** (P9.6): gossms's
+  Enter/double-click on an error line, plus the position's column. An
+  executed selection is mapped back through `query.Origin` (its top row
+  and each line's start column), so Ctrl+Enter on a line's second
+  statement or a block selection lands on the offending character.
 - **Transaction state is the server's**: pgconn's `TxStatus` after each
   statement, never inferred from the SQL. A failed block is shown as such
   and left to the user's `ROLLBACK`; closing, reconnecting or quitting
@@ -687,3 +703,51 @@ P9.5's result rendering.
   own output cannot take: `{"key":` (an array is `{a,b}`), `[` … `]`
   starting like a JSON element, `<` opening a tag (a circle is
   `<(0,0),2>`).
+
+## Format Document, files, export: goSSMS's, PostgreSQL's words (2026-12-10)
+
+P9.7.
+
+- **One SQL style, goSSMS's Standard layout** (`internal/format`): clause
+  per line, leading commas, a subquery indented as a statement of its own,
+  a CREATE TABLE column per line; statements without rules (CREATE
+  FUNCTION, ALTER, GRANT, COPY, …) keep their own line breaks and only get
+  their indent and spacing fixed. No Lowercase style and no
+  `SQLFormatStyle` setting (§ P7.2.4 leftovers). T-SQL's control flow and
+  GO are gone: PL/pgSQL lives in dollar quotes, one token, never touched.
+  Statement starts are psql's `;` rule (`sqltext.Splitter`), so a BEGIN
+  ATOMIC body stays one statement; the query of CREATE VIEW / MATERIALIZED
+  VIEW / TABLE … AS starts its own line, EXPLAIN's, PREPARE … AS's and
+  DECLARE … FOR's stays on theirs.
+- **Keyword case is style, not safety, and follows pg_get_viewdef**:
+  PostgreSQL folds an unquoted name and keywords are case-blind, so
+  re-casing an ASCII word never changes meaning. Reserved (R) and
+  type/function-name (T) keywords are upper-cased wherever unqualified;
+  column-name (C) ones when called (`COALESCE(`) or BETWEEN/EXISTS/SETOF/
+  VALUES; unreserved (U) ones only where the layout knows them as keywords
+  (a statement's first word, a clause, a window frame, a column
+  constraint, a DDL statement outside parentheses and its name positions).
+  Type names, interval fields and called functions keep the case written
+  (`int`, `text`, `count(*)`). The word lists are `pg_get_keywords()` on
+  pg15 and pg18 merged.
+- **The guard compares layout tokens**: an operator's runes written
+  together are one token (`<>`, `->>`, `::`), so a split or merge is
+  refused as well as any change but whitespace and a keyword's ASCII case.
+- **Files are goSSMS's**: File > Open decodes by the BOM only (gokit
+  `textenc`) and Save writes the same encoding and majority line ending
+  back, through `fileutil.WriteAtomic`; a picture is opened by its bytes;
+  `pgms file.sql` opens it in the TUI (gossms's `modeOpenFile`), connected
+  by the first connect. Close and quit ask to save unsaved text after the
+  transaction question, as SSMS orders them.
+- **The grid sort compares by type OID**: integers and floats by value
+  (NaN last, as PostgreSQL), numeric exactly by its digits with ±Infinity
+  and NaN at the ends, timestamptz by instant across offsets, everything
+  else case-insensitively by code point; NULL last both ways. money is
+  text (`lc_monetary`'s form). Display only: Results To Text and a re-run
+  show the server's order.
+- **Export Results writes the set on screen in the order shown**, kinds by
+  OID (numbers bare in JSON, numeric as a string, json as a value).
+- **Recovered tabs are goSSMS's**: EmergencySave writes every unsaved
+  query panel to `config.RecoveredDir` under its title (a file's name once
+  it has one); reopening one is File > Open, as in goSSMS. No automatic
+  restore at the next start.

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -63,10 +64,16 @@ func TestPrintVersionFormat(t *testing.T) {
 }
 
 // TestSelectMode pins the mode rule: no arguments is the TUI, but only with
-// both stdin and stdout on a terminal; any argument but the version flags is
-// the command line, terminal or not.
+// both stdin and stdout on a terminal; one existing .sql file is the TUI with
+// it open; any other argument but the version flags is the command line,
+// terminal or not.
 func TestSelectMode(t *testing.T) {
 	const in, out = 10, 11
+	dir := t.TempDir()
+	script := filepath.Join(dir, "Q.SQL")
+	if err := os.WriteFile(script, []byte("select 1;\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	defer func(f func(int) bool) { isTerminal = f }(isTerminal)
 	for _, tc := range []struct {
 		name          string
@@ -86,6 +93,11 @@ func TestSelectMode(t *testing.T) {
 		{"--help", []string{"--help"}, true, true, modeCLI},
 		{"options only", []string{"-p", "x"}, true, true, modeCLI},
 		{"empty argument", []string{""}, true, true, modeCLI},
+		{"a .sql file", []string{script}, true, true, modeOpenFile},
+		{"a .sql file, piped", []string{script}, true, false, modeNoTerminal},
+		{"a missing .sql file", []string{filepath.Join(dir, "none.sql")}, true, true, modeCLI},
+		{"a directory named .sql", []string{dir + ".sql"}, true, true, modeCLI},
+		{"a .sql file and more", []string{script, "x"}, true, true, modeCLI},
 	} {
 		isTerminal = func(fd int) bool {
 			switch fd {

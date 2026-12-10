@@ -25,9 +25,9 @@ type Option func(*runOptions)
 
 // runOptions is what the Options set.
 type runOptions struct {
-	progress   *Progress
-	lineOffset int
-	maxRows    int
+	progress *Progress
+	origin   Origin
+	maxRows  int
 }
 
 // WithProgress reports the rows read into prog. Rows streamed to a RowSink
@@ -36,11 +36,32 @@ func WithProgress(prog *Progress) Option {
 	return func(o *runOptions) { o.progress = prog }
 }
 
-// WithLineOffset says the script starts on 0-based editor line n, as an
-// executed selection does, so an error's line counts from the editor's first
-// line, not the script's.
-func WithLineOffset(n int) Option {
-	return func(o *runOptions) { o.lineOffset = n }
+// Origin is where in the editor a script was taken from, so an error's
+// position names the editor's line and column rather than the script's: an
+// executed selection starts mid-buffer, and mid-line (Ctrl+Enter on a
+// line's second statement, a block selection on every line).
+type Origin struct {
+	// Line is the 0-based editor line the script's first line is on.
+	Line int
+
+	// Cols[i] is the rune column of its editor line that the script's line
+	// i starts at; a line past the end of Cols starts at column 0.
+	Cols []int
+}
+
+// editorPos maps the script's 0-based line row and rune column col to the
+// editor's 1-based line and 0-based column.
+func (o Origin) editorPos(row, col int) (line, c int) {
+	if row < len(o.Cols) {
+		col += o.Cols[row]
+	}
+	return o.Line + row + 1, col
+}
+
+// WithOrigin says where in the editor the script was taken from (Origin);
+// without it the script is the whole buffer.
+func WithOrigin(o Origin) Option {
+	return func(opts *runOptions) { opts.origin = o }
 }
 
 // WithMaxRows keeps at most n rows of each result set, retained in
@@ -218,7 +239,7 @@ func (s *Session) runStatement(r *run, st sqltext.Statement) stmtOutcome {
 		// The cancel the cut asked for: not a failure.
 		r.cutCancelled = true
 	case err != nil:
-		res.Messages = append(res.Messages, statementError(r.ctx, err, st, r.opts.lineOffset)...)
+		res.Messages = append(res.Messages, statementError(r.ctx, err, st, r.opts.origin)...)
 		return stmtFailed
 	default:
 		res.Messages = append(res.Messages, Message{Text: tag.String(), Tag: tag.String()})
@@ -319,9 +340,9 @@ func (s *Session) streamSet(rr *pgconn.ResultReader, fields []pgconn.FieldDescri
 // the server's error worded as psql words it, or for a failure of the
 // connection itself its text. A cancel the caller asked for adds nothing of
 // its own here; Execute closes the run with CancelledMessage.
-func statementError(ctx context.Context, err error, st sqltext.Statement, lineOffset int) []Message {
+func statementError(ctx context.Context, err error, st sqltext.Statement, origin Origin) []Message {
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok {
-		return []Message{errorMessage(pe, st, lineOffset)}
+		return []Message{errorMessage(pe, st, origin)}
 	}
 	if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || pgmo.IsQueryCanceled(err)) {
 		return nil

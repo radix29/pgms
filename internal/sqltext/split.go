@@ -132,6 +132,15 @@ type splitter struct {
 	head           [4]byte // the lower-cased initial of each of the first four words that is CREATE, OR, REPLACE, FUNCTION or PROCEDURE; 0 for another
 }
 
+// Splitter is splitter for a caller walking the tokens itself (Format
+// Document marks statement starts by it), so every statement boundary pgms
+// draws is psql's. The zero value is ready.
+type Splitter struct{ s splitter }
+
+// Feed takes t, a token Next began in ModeNormal in buf, and reports whether
+// it is the ';' that ends the statement.
+func (s *Splitter) Feed(buf []rune, t Token) bool { return s.s.feed(buf, t) }
+
 // feed takes t, a token Next began in ModeNormal in buf, and reports whether
 // it is the ';' that ends the statement, which also resets the splitter.
 func (s *splitter) feed(buf []rune, t Token) bool {

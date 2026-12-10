@@ -3,13 +3,13 @@ package tui
 import (
 	"runtime/debug"
 
+	"github.com/radix29/tuikit/dialogs"
 	"github.com/radix29/tuikit/layout"
 )
 
 // app_panel_close.go is closing a panel and quitting. A query panel with an
-// open transaction asks first (confirmOpenTransaction); gossms's save
-// prompt for unsaved text comes with File > Save (P9.7), and until then
-// EmergencySave is what keeps a crashed session's text.
+// open transaction asks first (confirmOpenTransaction), then one with
+// unsaved text asks to save it (gossms's save prompts).
 
 // closePanelAt removes the panel at index i, first releasing what it owns
 // through layout.Disposable (a query panel's dedicated connection, an
@@ -46,7 +46,8 @@ func (a *App) releaseClosedPanelMemory() {
 // A panel whose layout.Closable reports false can't be closed; the tab bar
 // omits its [x] and this is Ctrl+W's backstop.
 //
-// A query panel whose session holds an open transaction asks first.
+// A query panel whose session holds an open transaction or whose editor has
+// unsaved changes asks first, the transaction first, as SSMS does.
 func (a *App) requestClosePanel(i int) {
 	p := a.panels.PanelAt(i)
 	if !layout.PanelClosable(p) {
@@ -57,7 +58,25 @@ func (a *App) requestClosePanel(i int) {
 		a.closePanelAt(i)
 		return
 	}
-	a.confirmOpenTransaction(qp, "closing the window", func() { a.closePanelByPointer(qp) })
+	a.confirmOpenTransaction(qp, "closing the window", func() {
+		if !qp.Dirty() {
+			a.closePanelByPointer(qp)
+			return
+		}
+		// Three-way, not Yes/No: "No" here discards the panel's unsaved
+		// text, so Escape must not silently mean it.
+		a.confirmDialog().ShowConfirmCancel("Close Query",
+			qp.Title()+" has unsaved changes. Save before closing?",
+			func(answer dialogs.ConfirmAnswer) {
+				switch answer {
+				case dialogs.ConfirmYes:
+					a.saveQueryPanel(qp, false, func() { a.closePanelByPointer(qp) })
+				case dialogs.ConfirmNo:
+					a.closePanelByPointer(qp)
+				}
+				// ConfirmCancel: the panel stays open, unsaved.
+			})
+	})
 }
 
 // closePanelByPointer closes p by finding its index now: a prompt's
@@ -72,13 +91,14 @@ func (a *App) closePanelByPointer(p layout.Panel) {
 }
 
 // requestQuit implements Ctrl+Q / File > Exit: offers to commit every query
-// panel's open transaction before tearing the screen down, and abandons the
-// quit if a prompt is cancelled or a commit fails. It reports whether
-// quitting went through; a prompt quits from its callback.
+// panel's open transaction and save every unsaved one before tearing the
+// screen down, and abandons the quit if a prompt is cancelled, a commit
+// fails or a Save is backed out of. It reports whether quitting went
+// through; a prompt quits from its callback.
 func (a *App) requestQuit() (quitting bool) {
 	var pending []*QueryPanel
 	for i := range a.panels.Count() {
-		if qp, ok := a.panels.PanelAt(i).(*QueryPanel); ok && qp.hasOpenTransaction() {
+		if qp, ok := a.panels.PanelAt(i).(*QueryPanel); ok && qp.needsQuitPrompt() {
 			pending = append(pending, qp)
 		}
 	}
@@ -90,20 +110,44 @@ func (a *App) requestQuit() (quitting bool) {
 	return false
 }
 
+// needsQuitPrompt reports whether quitting would lose something of p's.
+func (p *QueryPanel) needsQuitPrompt() bool {
+	return p.Dirty() || p.hasOpenTransaction()
+}
+
 // askBeforeQuit walks panels from index i, asking about each one's open
-// transaction, and quits once it runs off the end. Recursion through the
-// dialogs' callbacks, since each answer (and its COMMIT) must land before
-// the next question; panels are re-checked as reached, as one may have
-// closed meanwhile.
+// transaction and then its unsaved changes, and quits once it runs off the
+// end. Recursion through the dialogs' callbacks, since each answer (and its
+// COMMIT or write) must land before the next question; panels are
+// re-checked as reached, as one may have closed meanwhile, or an earlier
+// Save As written the file another one shows.
 func (a *App) askBeforeQuit(panels []*QueryPanel, i int) {
-	for i < len(panels) && (!a.panelHosted(panels[i]) || !panels[i].hasOpenTransaction()) {
+	for i < len(panels) && (!a.panelHosted(panels[i]) || !panels[i].needsQuitPrompt()) {
 		i++
 	}
 	if i >= len(panels) {
 		a.quit()
 		return
 	}
-	a.confirmOpenTransaction(panels[i], "exiting", func() { a.askBeforeQuit(panels, i+1) })
+	qp := panels[i]
+	next := func() { a.askBeforeQuit(panels, i+1) }
+	a.confirmOpenTransaction(qp, "exiting", func() {
+		if !qp.Dirty() {
+			next()
+			return
+		}
+		a.confirmDialog().ShowConfirmCancel("Exit pgMS",
+			qp.Title()+" has unsaved changes. Save before exiting?",
+			func(answer dialogs.ConfirmAnswer) {
+				switch answer {
+				case dialogs.ConfirmYes:
+					a.saveQueryPanel(qp, false, next)
+				case dialogs.ConfirmNo:
+					next()
+				}
+				// ConfirmCancel: abandon the quit; every panel stays as it is.
+			})
+	})
 }
 
 func (a *App) closeActivePanel() {

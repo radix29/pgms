@@ -49,6 +49,7 @@ func (a *App) connectServer(ctx context.Context, opts config.Connection, done fu
 				a.explorer.ExpandNode(a.addServerRoot(sc))
 				a.setStatus("Connected to " + sc.Label())
 				a.rememberConnection(opts)
+				a.connectStartupPanel(sc)
 			}
 		})
 	})

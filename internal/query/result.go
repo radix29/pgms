@@ -79,6 +79,32 @@ type Message struct {
 	Tag string
 }
 
+// Severity is the server's severity of an error or notice, untranslated
+// (ERROR, FATAL, PANIC, WARNING, NOTICE, INFO, LOG, DEBUG) whatever the
+// session's lc_messages, so it can be matched; "ERROR" for an error that is
+// not the server's (a lost connection), "" for a command tag or pgMS's own
+// note.
+func (m Message) Severity() string {
+	switch {
+	case m.Err != nil:
+		return severityOf(m.Err.SeverityUnlocalized, m.Err.Severity)
+	case m.Notice != nil:
+		return severityOf(m.Notice.SeverityUnlocalized, m.Notice.Severity)
+	case m.IsError:
+		return "ERROR"
+	}
+	return ""
+}
+
+// severityOf is the untranslated severity, falling back to the localized
+// one from a server before 9.6, which sends only that.
+func severityOf(unlocalized, localized string) string {
+	if unlocalized != "" {
+		return unlocalized
+	}
+	return localized
+}
+
 // TxStatus is the session's transaction state as the server last reported
 // it (ReadyForQuery): docs/ui-rules.md, transaction state is shown, never
 // guessed.

@@ -18,42 +18,65 @@ import (
 //	HINT:  …
 
 // errorMessage is the Messages entry for the server's error pe, raised by
-// statement st of a script starting on 0-based editor line lineOffset. Its
-// position, when it has one, is a 1-based character offset into st.Text,
-// which gives the editor line and column and psql's LINE/caret pair.
-func errorMessage(pe *pgconn.PgError, st sqltext.Statement, lineOffset int) Message {
+// statement st of a script taken from the editor at origin. Its position,
+// when it has one, is a 1-based character offset into st.Text, which gives
+// the editor line and column and psql's LINE/caret pair. An error inside a
+// function's query (PL/pgSQL's PERFORM, a SQL function) has an internal
+// position instead, into the QUERY text: psql quotes that line, numbered
+// within the query, and the editor has no line to go to.
+func errorMessage(pe *pgconn.PgError, st sqltext.Statement, origin Origin) Message {
 	m := Message{IsError: true, Err: pe}
 	var b strings.Builder
 	writeHeader(&b, pe.Severity, pe.Code, pe.Message)
-	if pe.Position > 0 {
-		row, col, text, ok := positionIn(st.Text, int(pe.Position))
-		if ok {
-			m.Line = lineOffset + st.Line + row + 1
-			m.Col = col
+	switch {
+	case pe.Position > 0:
+		if row, col, text, ok := positionIn(st.Text, int(pe.Position)); ok {
+			scriptCol := col
 			if row == 0 {
-				m.Col += st.Col
+				scriptCol += st.Col
 			}
-			label := "LINE " + strconv.Itoa(m.Line) + ": "
-			b.WriteString("\n" + label + text)
-			b.WriteString("\n" + strings.Repeat(" ", len(label)+col) + "^")
+			m.Line, m.Col = origin.editorPos(st.Line+row, scriptCol)
+			// The caret sits under the statement's line as psql quotes it.
+			writeCaret(&b, m.Line, text, col)
+		}
+	case pe.InternalPosition > 0 && pe.InternalQuery != "":
+		if row, col, text, ok := positionIn(pe.InternalQuery, int(pe.InternalPosition)); ok {
+			writeCaret(&b, row+1, text, col)
 		}
 	}
+	writeFields(&b, pe.Detail, pe.Hint)
 	if pe.InternalQuery != "" {
 		b.WriteString("\nQUERY:  " + pe.InternalQuery)
 	}
-	writeFields(&b, pe.Detail, pe.Hint, pe.Where)
+	if pe.Where != "" {
+		b.WriteString("\nCONTEXT:  " + pe.Where)
+	}
 	m.Text = b.String()
 	return m
+}
+
+// writeCaret writes psql's LINE n: pair: line text, then a caret under its
+// character col.
+func writeCaret(b *strings.Builder, n int, text string, col int) {
+	label := "LINE " + strconv.Itoa(n) + ": "
+	b.WriteString("\n" + label + text)
+	b.WriteString("\n" + strings.Repeat(" ", len(label)+col) + "^")
 }
 
 // noticeMessage is the Messages entry for the server's notice n (RAISE
 // NOTICE, a WARNING, a DROP … IF EXISTS that found nothing). Its CONTEXT is
 // left out, as psql's default SHOW_CONTEXT errors leaves it: every RAISE
-// in a function would otherwise carry a line naming the function.
+// in a function would otherwise carry a line naming the function. Its
+// SQLSTATE is written as an error's is, except 00000 (successful
+// completion), which every plain RAISE NOTICE carries and says nothing.
 func noticeMessage(n *pgconn.Notice) Message {
+	code := n.Code
+	if code == "00000" {
+		code = ""
+	}
 	var b strings.Builder
-	writeHeader(&b, n.Severity, "", n.Message)
-	writeFields(&b, n.Detail, n.Hint, "")
+	writeHeader(&b, n.Severity, code, n.Message)
+	writeFields(&b, n.Detail, n.Hint)
 	return Message{Text: b.String(), Notice: n}
 }
 
@@ -69,14 +92,13 @@ func writeHeader(b *strings.Builder, severity, code, text string) {
 	b.WriteString(text)
 }
 
-// writeFields writes the DETAIL, HINT and CONTEXT lines that are set.
-func writeFields(b *strings.Builder, detail, hint, where string) {
-	for _, f := range [...]struct{ label, text string }{
-		{"DETAIL", detail}, {"HINT", hint}, {"CONTEXT", where},
-	} {
-		if f.text != "" {
-			b.WriteString("\n" + f.label + ":  " + f.text)
-		}
+// writeFields writes the DETAIL and HINT lines that are set.
+func writeFields(b *strings.Builder, detail, hint string) {
+	if detail != "" {
+		b.WriteString("\nDETAIL:  " + detail)
+	}
+	if hint != "" {
+		b.WriteString("\nHINT:  " + hint)
 	}
 }
 

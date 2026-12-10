@@ -10,6 +10,9 @@ one build for Linux/macOS/Windows, no CGO, no build tags. It is the
 PostgreSQL counterpart of **goSSMS** (`~/go/gossms`) and must look, feel and
 behave like it, adapted to PostgreSQL. Reuse goSSMS's structure, UX,
 keybindings, conventions and test approach; copy nothing SQL Server-specific.
+**What gossms already implements, pgms ports — its mechanism, names and
+structure — rather than re-designing; only the PostgreSQL-specific part is
+new** (the author, 2026-12-10).
 
 - Module `github.com/radix29/pgms` (GPL-3.0-or-later). Depends on
   `github.com/radix29/pgmo` (the author's management-object library,

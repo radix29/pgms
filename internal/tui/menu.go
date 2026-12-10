@@ -27,11 +27,18 @@ func (a *App) buildMenus() []controls.Menu {
 			{Label: "Disconnect", Action: func() { a.disconnectActive() },
 				Enabled: func() bool { return a.selectedServerConn() != nil }},
 			{Divider: true},
+			{Label: "Open", Shortcut: "Ctrl+O", Action: func() { a.openQueryFile() }},
 			{Label: "Close", Shortcut: "Ctrl+W", Action: func() { a.closeActivePanel() },
 				Enabled: func() bool {
 					p := a.panels.ActivePanel()
 					return p != nil && layout.PanelClosable(p)
 				}},
+			{Divider: true},
+			{Label: "Save", Shortcut: "Ctrl+S", Action: func() { a.saveQuery(false) },
+				Enabled: a.canSaveActivePanel},
+			{Label: "Save As...", Action: func() { a.saveQuery(true) },
+				Enabled: a.canSaveActivePanel},
+			exportResultsMenu(a.activeQueryPanel),
 			{Divider: true},
 			{Label: "Exit", Shortcut: "Ctrl+Q", Action: func() { a.requestQuit() }},
 		}},
@@ -50,6 +57,9 @@ func (a *App) buildMenus() []controls.Menu {
 			{Divider: true},
 			{Label: "Select All", Shortcut: "Ctrl+A", Action: func() { a.selectAllInTarget() },
 				Enabled: func() bool { return a.activeClipboardTarget() != nil }},
+			{Divider: true},
+			{Label: "Format Document", Shortcut: "Alt+Shift+F", Action: func() { a.formatActiveDocument() },
+				Enabled: a.canFormatActiveDocument},
 		}},
 		{Label: "View", Items: []controls.MenuItem{
 			{Label: "Object Explorer", Action: func() { a.focusExplorer() }},

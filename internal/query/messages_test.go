@@ -44,7 +44,7 @@ func TestErrorMessage(t *testing.T) {
 	st := sqltext.Statement{Text: "SELECT nope FROM t;", Line: 2, Col: 4}
 	pe := &pgconn.PgError{Severity: "ERROR", Code: "42703", Message: `column "nope" does not exist`,
 		Position: 8, Hint: "Perhaps you meant x.", Where: "somewhere"}
-	m := errorMessage(pe, st, 10)
+	m := errorMessage(pe, st, Origin{Line: 10})
 	if m.Line != 13 || m.Col != 11 || !m.IsError || m.Err != pe {
 		t.Fatalf("line %d col %d", m.Line, m.Col)
 	}
@@ -59,17 +59,85 @@ func TestErrorMessage(t *testing.T) {
 		t.Errorf("text:\n%s\nwant:\n%s", m.Text, want)
 	}
 	// No position: the header and fields alone, no line.
-	m = errorMessage(&pgconn.PgError{Severity: "FATAL", Code: "57P01", Message: "terminating"}, st, 0)
+	m = errorMessage(&pgconn.PgError{Severity: "FATAL", Code: "57P01", Message: "terminating"}, st, Origin{})
 	if m.Line != 0 || m.Text != "FATAL:  57P01: terminating" {
 		t.Errorf("%d %q", m.Line, m.Text)
 	}
 }
 
-// A notice leaves CONTEXT out, as psql's default does.
+// An executed selection's origin shifts the line, and the column of each
+// script line by where that line starts in the editor; the caret stays
+// under the statement's text as psql quotes it.
+func TestErrorMessageOrigin(t *testing.T) {
+	pe := &pgconn.PgError{Severity: "ERROR", Code: "42703", Message: "m", Position: 13}
+	// Ctrl+Enter on "SELECT 1; SELECT x,\n  nope" from editor column 10 of
+	// line 3: the statement's second line starts at column 4 there (a block
+	// selection's left edge).
+	st := sqltext.Statement{Text: "SELECT x,\n  nope", Line: 0, Col: 0}
+	m := errorMessage(pe, st, Origin{Line: 3, Cols: []int{10, 4}})
+	if m.Line != 5 || m.Col != 6 {
+		t.Errorf("line %d col %d, want 5 6", m.Line, m.Col)
+	}
+	if want := "ERROR:  42703: m\nLINE 5:   nope\n          ^"; m.Text != want {
+		t.Errorf("text:\n%s\nwant:\n%s", m.Text, want)
+	}
+	// On the selection's first line the statement's own column adds too.
+	st = sqltext.Statement{Text: "SELECT nope", Line: 0, Col: 3}
+	pe.Position = 8
+	if m = errorMessage(pe, st, Origin{Line: 3, Cols: []int{10}}); m.Line != 4 || m.Col != 20 {
+		t.Errorf("first line: line %d col %d, want 4 20", m.Line, m.Col)
+	}
+}
+
+// An error inside a function's query: psql's caret under the QUERY text's
+// line, numbered within it; DETAIL and HINT before QUERY, CONTEXT last.
+func TestErrorMessageInternalPosition(t *testing.T) {
+	pe := &pgconn.PgError{Severity: "ERROR", SeverityUnlocalized: "ERROR", Code: "42703", Message: "m",
+		InternalQuery: "SELECT a\n FROM nope", InternalPosition: 16, Detail: "d", Hint: "h", Where: "w"}
+	m := errorMessage(pe, sqltext.Statement{Text: "DO $$…$$"}, Origin{Line: 7})
+	want := strings.Join([]string{
+		"ERROR:  42703: m",
+		"LINE 2:  FROM nope",
+		"              ^",
+		"DETAIL:  d",
+		"HINT:  h",
+		"QUERY:  SELECT a",
+		" FROM nope",
+		"CONTEXT:  w",
+	}, "\n")
+	if m.Text != want || m.Line != 0 {
+		t.Errorf("line %d text:\n%s\nwant:\n%s", m.Line, m.Text, want)
+	}
+}
+
+// A notice leaves CONTEXT out, as psql's default does, and SQLSTATE 00000.
 func TestNoticeMessage(t *testing.T) {
-	m := noticeMessage(&pgconn.Notice{Severity: "WARNING", Message: "w", Detail: "d", Where: "PL/pgSQL"})
-	if m.Text != "WARNING:  w\nDETAIL:  d" || m.Notice == nil || m.IsError {
+	m := noticeMessage(&pgconn.Notice{Severity: "WARNING", Code: "25P01", Message: "w", Detail: "d", Where: "PL/pgSQL"})
+	if m.Text != "WARNING:  25P01: w\nDETAIL:  d" || m.Notice == nil || m.IsError {
 		t.Errorf("%+v", m)
+	}
+	m = noticeMessage(&pgconn.Notice{Severity: "NOTICE", Code: "00000", Message: "n"})
+	if m.Text != "NOTICE:  n" {
+		t.Errorf("%q", m.Text)
+	}
+}
+
+// Severity is the untranslated one, so a German server's FEHLER still
+// matches ERROR.
+func TestMessageSeverity(t *testing.T) {
+	for _, c := range []struct {
+		m    Message
+		want string
+	}{
+		{Message{IsError: true, Err: &pgconn.PgError{Severity: "FEHLER", SeverityUnlocalized: "ERROR"}}, "ERROR"},
+		{Message{Notice: &pgconn.Notice{Severity: "WARNUNG", SeverityUnlocalized: "WARNING"}}, "WARNING"},
+		{Message{Notice: &pgconn.Notice{Severity: "INFO"}}, "INFO"},
+		{Message{IsError: true, Text: "conn lost"}, "ERROR"},
+		{Message{Tag: "SELECT 1"}, ""},
+	} {
+		if got := c.m.Severity(); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.m, got, c.want)
+		}
 	}
 }
 

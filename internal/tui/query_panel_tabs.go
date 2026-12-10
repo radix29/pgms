@@ -2,9 +2,11 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gdamore/tcell/v3"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/radix29/pgms/internal/query"
 	"github.com/radix29/tuikit/controls"
 	"github.com/radix29/tuikit/controls/editor"
@@ -15,14 +17,31 @@ import (
 // then Messages (gossms's query_panel_tabs.go adapted; the plan tab is
 // P12).
 
-// messagesHighlighter colours a Messages line belonging to an error.
+// messagesHighlighter colours a Messages line red when it belongs to an
+// error (gossms's rule), and a notice's by its severity: a WARNING's every
+// line in the warning colour; a NOTICE, INFO, LOG or DEBUG keeps its text
+// plain, as SSMS's PRINT output is, with its severity label ("NOTICE:") in
+// the info colour.
 func (p *QueryPanel) messagesHighlighter(doc *editor.Document, idx int) []editor.ColorRun {
-	if idx >= len(p.messageErrorLines) || !p.messageErrorLines[idx] {
+	pal := theme.Active()
+	on := func(c tcell.Color) tcell.Style { return tcell.StyleDefault.Background(pal.EditorBg).Foreground(c) }
+	line := doc.Line(idx)
+	if idx < len(p.messageErrorLines) && p.messageErrorLines[idx] {
+		return []editor.ColorRun{{Start: 0, Len: len(line), Style: on(pal.Error)}}
+	}
+	if idx >= len(p.messageNotices) || p.messageNotices[idx] == nil {
 		return nil
 	}
-	pal := theme.Active()
-	errStyle := tcell.StyleDefault.Background(pal.EditorBg).Foreground(pal.Error)
-	return []editor.ColorRun{{Start: 0, Len: len(doc.Line(idx)), Style: errStyle}}
+	n := p.messageNotices[idx]
+	if (query.Message{Notice: n}).Severity() == "WARNING" {
+		return []editor.ColorRun{{Start: 0, Len: len(line), Style: on(pal.Warning)}}
+	}
+	// The label is the (localized) severity the notice's first line opens
+	// with; its DETAIL and HINT lines do not.
+	if label := []rune(n.Severity + ":"); n.Severity != "" && slices.Equal(line[:min(len(label), len(line))], label) {
+		return []editor.ColorRun{{Start: 0, Len: len(label), Style: on(pal.Info)}}
+	}
+	return nil
 }
 
 // tabCount is how many result tabs there are: one per set, plus Messages.
@@ -108,9 +127,7 @@ func (p *QueryPanel) renderActiveTab() {
 		p.showResultsText(set)
 		return
 	}
-	// The set itself, not its Rows: it is the grid's NullSource.
-	p.results.SetSource(set.Columns, set)
-	p.results.SetColumnAlignments(resultColumnAligns(set))
+	p.showResultSet(set)
 }
 
 // resultColumnAligns right-aligns set's number columns, as psql and SSMS's
@@ -126,33 +143,45 @@ func resultColumnAligns(set query.ResultSet) []controls.ColumnAlign {
 }
 
 // setMessages installs msgs into the Messages editor, one rendered line per
-// line of each message's text, keeping messageErrorLines and messageLines
-// in step.
+// line of each message's text, keeping messageErrorLines, messageLines,
+// messageCols and messageNotices in step.
 func (p *QueryPanel) setMessages(msgs []query.Message) {
 	var textLines []string
 	var errLines []bool
-	var lineNos []int
+	var lineNos, cols []int
+	var notices []*pgconn.Notice
 	for _, m := range msgs {
 		for l := range strings.SplitSeq(m.Text, "\n") {
 			textLines = append(textLines, l)
 			errLines = append(errLines, m.IsError)
 			lineNos = append(lineNos, m.Line)
+			cols = append(cols, m.Col)
+			notices = append(notices, m.Notice)
 		}
 	}
 	p.messageErrorLines = errLines
 	p.messageLines = lineNos
+	p.messageCols = cols
+	p.messageNotices = notices
 	p.messages.SetText(strings.Join(textLines, "\n"))
 }
 
-// goToMessageLine moves the editor's caret to the line the error on
-// Messages line idx points at, and focuses the editor: Enter or a
-// double-click there. Reports whether idx had a line to go to.
+// goToMessageLine moves the editor's caret to the character the error on
+// Messages line idx points at (the server's error position), and focuses
+// the editor: Enter or a double-click there. Reports whether idx had a
+// line to go to.
+//
+// The place is where the error was when the script ran: an edit since then
+// can leave it pointing elsewhere, as in SSMS (gossms's rule).
 func (p *QueryPanel) goToMessageLine(idx int) bool {
 	if idx < 0 || idx >= len(p.messageLines) || p.messageLines[idx] <= 0 {
 		return false
 	}
-	line := p.messageLines[idx]
-	p.editor.GoToLine(line - 1)
+	line, col := p.messageLines[idx], p.messageCols[idx]
+	// GoToLine's column is 0; an empty range places the caret on the
+	// column instead, scrolled into view and clamped to the buffer.
+	p.editor.SelectRange(line-1, col, line-1, col)
+	p.editor.ClearSelection()
 	p.setResultsFocused(false)
 	p.wentToLine = true
 	p.app.setStatus(fmt.Sprintf("Line %d", line))

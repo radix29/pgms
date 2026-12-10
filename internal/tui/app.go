@@ -138,6 +138,12 @@ type App struct {
 	// queryPanelCnt numbers new query panels' titles ("Query N").
 	queryPanelCnt int
 
+	// startupPath is the file OpenAtStartup named, "" for none, and
+	// startupPanel the query panel Run opened it in until the first connect
+	// connects it (connectStartupPanel).
+	startupPath  string
+	startupPanel *QueryPanel
+
 	// reclaiming is true while releaseClosedPanelMemory's background
 	// FreeOSMemory is running, so closing several panels in a row queues one
 	// reclaim rather than one per panel.
@@ -175,6 +181,8 @@ func (a *App) Run() error {
 	applyColorTheme(s, a.cfg.Theme)
 	a.buildUI()
 	a.layoutAll()
+	// Before the Connect dialog, so the dialog opens over the file's panel.
+	a.openStartupFile()
 	// Open Connect on startup — nothing works without a server. modals.Sync
 	// must run before the first draw: draw renders the open dialogs, which
 	// are otherwise synced only inside the event loop, so the dialog would not
@@ -260,6 +268,7 @@ func (a *App) handleEvent(ev tcell.Event) (quit bool, need frameNeed) {
 	// Re-sync before drawing: the event just handled may have opened or
 	// closed a dialog, and draw() renders straight from modals.Open().
 	a.modals.Sync()
+	a.abandonStaleFormat()
 	return false, need
 }
 

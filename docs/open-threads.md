@@ -120,9 +120,9 @@ action, in gossms's position, its key added to `helpLines` in the same change
   Cursor/Cancel/Reconnect/Refresh IntelliSense, the toolbar's query
   buttons, the Ctrl+Tab middle stop, the open-transaction prompts, the
   clipboard arms, the drop's insert and Options' indent landed with P9.4;
-  Results To Text/Grid/File with P9.5):
-  Ctrl+O/S, File > Open/Save/Save As/Export and `requestQuit`'s and
-  `requestClosePanel`'s save prompts (P9.7), Edit's editor items, Find/Replace (Ctrl+F, F3), Alt+Z, Alt+Shift+F; the
+  Results To Text/Grid/File with P9.5; Ctrl+O/S, File > Open/Save/Save
+  As/Export Results, the save prompts and Alt+Shift+F with P9.7):
+  Edit's editor items, Find/Replace (Ctrl+F, F3), Alt+Z; the
   plan items and toggles (P12); the status bar's "N servers connected" /
   "N tasks running" suffixes.
 - **Later**: Tools > Activity Monitor (P11), Background Tasks and the
@@ -497,14 +497,10 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   and a session too; a tab sharing Object Explorer's pool would lose its
   `application_name` and die with Object Explorer's disconnect.
 - **Every row is kept** in memory up to Max fetch rows (Options, 0 for
-  none; P9.5). The grid's sort and Export Results are P9.7.
-- **No save prompt** on close or quit for unsaved text: there is no
-  File > Save until P9.7. EmergencySave keeps a crashed session's text.
+  none; P9.5).
 - **A statement that failed after describing its columns** (a cancelled
   `SELECT pg_sleep(…)`, a row-time error) leaves its set as a tab, with
   the rows read before the failure, as goSSMS keeps a partial grid.
-- **The error's line, not its column**: Messages' Enter/double-click goes
-  to the line; the caret on the offending character is P9.6.
 - **Script Changes still goes to the clipboard** (§ P8.5a): opening it in
   a query window (gossms's `openQueryWithText`) now has its target, but
   retires `ScriptDialog` and changes three callers; a step of its own.
@@ -530,9 +526,22 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 - **Results To Text** shows tabs and control characters as the editor
   does, not as psql escapes them; a header with a line break is laid out
   like a cell.
-- **File > Open of a picture** (gossms's `NewPicturePanelBytes`) and the
-  picture panel's Ctrl+S come with File > Open/Save (P9.7); Save As is on
-  its toolbar.
+
+## P9.7 Format Document, files, export: what they leave out
+
+- **A BEGIN ATOMIC body is not laid out**: CREATE FUNCTION has no clause
+  rules, so its body keeps the source's lines, as any routine header
+  does. A dollar-quoted body is never formatted (one token).
+- **CTE SEARCH/CYCLE clauses, MERGE's RETURNING (17+), TABLESAMPLE's
+  REPEATABLE, OVERRIDING in odd places** are laid out inline and their
+  unreserved words keep their case.
+- **The grid sort is code-point order**, not the column's collation; a
+  money column sorts as text (its `lc_monetary` form); a non-ISO
+  DateStyle's timestamptz falls back to text.
+- **Recovered files are not offered at start**: they wait in
+  `config.RecoveredDir` for File > Open, as goSSMS has it.
+- **File > Open has no .plan file** (gossms's .sqlplan): the EXPLAIN
+  viewer is P12.
 
 ## gokit: two copies until gossms switches
 

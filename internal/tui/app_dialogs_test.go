@@ -9,6 +9,7 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/radix29/pgms/internal/config"
+	"github.com/radix29/tuikit/dialogs"
 )
 
 // withScreen gives d the screen registering it would (ModalDialog.SetScreen),
@@ -139,4 +140,12 @@ func TestDialogsAreBuiltOnFirstUseOnly(t *testing.T) {
 	if n := len(a.modals.Registered()); n != 2 {
 		t.Errorf("after helpDialog(): %d registered, want 2", n)
 	}
+}
+
+// installDialog puts d in a's slot for its type, replacing whatever dialogOf
+// built, for a test that needs a fresh dialog or one it built itself
+// (dialogs.Replace). It does not register d: a test that routes input
+// through a.modals registers it itself.
+func installDialog[T Dialog](a *App, d T) T {
+	return dialogs.Replace(&a.modals, d)
 }

@@ -4,18 +4,21 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"path/filepath"
 
+	"github.com/radix29/gokit/fileutil"
 	"github.com/radix29/pgms/internal/config"
 	"github.com/radix29/pgms/internal/db"
+	"github.com/radix29/pgms/internal/format"
 	"github.com/radix29/pgms/internal/query"
 	"github.com/radix29/tuikit/controls"
 	"github.com/radix29/tuikit/dialogs"
 )
 
 // app_query_actions.go is what the Query menu, the toolbar and the footer do
-// with query panels: open one, connect it, run, cancel, reconnect, and the
-// open-transaction prompt that guards ending a session (gossms's
-// app_panel_actions.go, app_query_actions.go and the query half of
+// with query panels: open one, connect it, run, cancel, reconnect, save it
+// to a file, and the open-transaction prompt that guards ending a session
+// (gossms's app_panel_actions.go, app_query_actions.go and the query half of
 // app_connections.go and app_panel_close.go, adapted).
 
 // newQueryPanel opens a query panel on the selected Object Explorer
@@ -204,6 +207,84 @@ func (p *QueryPanel) refreshCompletionCache() {
 	}
 	p.app.reloadCompletion(p.conn, p.database)
 	p.app.setStatus("Refreshing IntelliSense for " + p.database + "...")
+}
+
+// saveQuery runs File > Save (saveAs=false) or File > Save As... (saveAs=true).
+func (a *App) saveQuery(saveAs bool) {
+	// A picture panel holds no editable text — its Save is the cell's
+	// original bytes.
+	if pp, ok := a.panels.ActivePanel().(*PicturePanel); ok {
+		a.savePicturePanel(pp, saveAs)
+		return
+	}
+	qp := a.activeQueryPanel()
+	if qp == nil {
+		a.setStatus("No active query to save")
+		return
+	}
+	a.saveQueryPanel(qp, saveAs, nil)
+}
+
+// canSaveActivePanel gates File > Save / Save As...: a query panel saves its
+// text, a picture panel its picture; nothing else has anything to write.
+func (a *App) canSaveActivePanel() bool {
+	if a.activeQueryPanel() != nil {
+		return true
+	}
+	_, ok := a.panels.ActivePanel().(*PicturePanel)
+	return ok
+}
+
+// saveQueryPanel saves qp — straight to qp.filePath when it has one and saveAs
+// is false, otherwise via a path prompt — calling then only once the write
+// succeeds, so requestClosePanel's panel closes only after the changes land.
+func (a *App) saveQueryPanel(qp *QueryPanel, saveAs bool, then func()) {
+	if !saveAs && qp.filePath != "" {
+		if a.writeQueryFile(qp, qp.filePath) && then != nil {
+			then()
+		}
+		return
+	}
+	initial := qp.filePath
+	if initial == "" {
+		// The panel's own extension, not always .sql: a JSON cell value
+		// offered as query.sql would turn SQL on the save (writeQueryFile).
+		initial = "query" + qp.lang.Ext()
+	}
+	title := "Save Query"
+	if saveAs {
+		title = "Save Query As"
+	}
+	a.fileDialog().ShowSave(title, initial, func(path string) {
+		if a.writeQueryFile(qp, path) && then != nil {
+			then()
+		}
+	})
+}
+
+// writeQueryFile writes qp's editor content to path, reporting whether it
+// succeeded so callers can proceed only then.
+//
+// The bytes are re-encoded in whatever shape the panel's file was opened in; a
+// panel never opened from a file writes LF-separated UTF-8, fileEnc/fileEOL's
+// zero value. WriteAtomic for the same reason config.Save uses it: a plain
+// os.WriteFile truncates first, so a full disk mid-write leaves the user with
+// neither their script nor the file it replaced.
+func (a *App) writeQueryFile(qp *QueryPanel, path string) bool {
+	if err := fileutil.WriteAtomic(path, encodeTextFile(qp.editor.Text(), qp.fileEnc, qp.fileEOL), 0o644); err != nil {
+		a.setStatus(fmt.Sprintf("Save failed: %v", err))
+		return false
+	}
+	qp.filePath = path
+	// Saved under a known extension, the panel becomes that kind of file — a
+	// script saved as doc.json highlights (and formats) as JSON from now on.
+	// Any other extension leaves the language alone.
+	if l, ok := format.LanguageForExt(filepath.Ext(path)); ok && l != qp.lang {
+		qp.setLanguage(l)
+	}
+	qp.markSaved()
+	a.setStatus("Saved to " + path)
+	return true
 }
 
 // queryReconnectable is Reconnect's Enabled: a panel that had a connection,

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/radix29/pgms/internal/format"
 	"github.com/radix29/pgms/internal/query"
 )
 
@@ -19,10 +21,23 @@ import (
 func (p *QueryPanel) Execute() {
 	p.editor.CloseCompletion()
 	if sel := p.editor.SelectedText(); sel != "" {
-		p.runQuery(sel, p.editor.SelectionTopRow())
+		p.runQuery(sel, p.selectionOrigin(sel))
 		return
 	}
-	p.runQuery(p.editor.Text(), 0)
+	p.runQuery(p.editor.Text(), query.Origin{})
+}
+
+// selectionOrigin is where sel, the editor's selected text, sits in the
+// editor: its top row, and the column each of its lines starts at (the
+// selection's start column on the first, 0 on a stream selection's later
+// lines, a block selection's left edge on every line).
+func (p *QueryPanel) selectionOrigin(sel string) query.Origin {
+	top := p.editor.SelectionTopRow()
+	o := query.Origin{Line: top, Cols: make([]int, strings.Count(sel, "\n")+1)}
+	for i := range o.Cols {
+		o.Cols[i], _ = p.editor.SelectionStartCol(top + i)
+	}
+	return o
 }
 
 // ExecuteSelection runs only the selection, saying so when there is none
@@ -30,7 +45,7 @@ func (p *QueryPanel) Execute() {
 func (p *QueryPanel) ExecuteSelection() {
 	p.editor.CloseCompletion()
 	if sel := p.editor.SelectedText(); sel != "" {
-		p.runQuery(sel, p.editor.SelectionTopRow())
+		p.runQuery(sel, p.selectionOrigin(sel))
 		return
 	}
 	p.app.setStatus("No selection to execute")
@@ -96,6 +111,8 @@ func (p *QueryPanel) Close() {
 		p.cancel()
 	}
 	p.textRun.Cancel()
+	p.sortRun.Abandon()
+	p.formatRun.Abandon()
 	p.closeConnection()
 }
 
@@ -184,17 +201,19 @@ func (p *QueryPanel) clearResults() {
 	p.textMemo.key, p.textMemo.lines = textKey{}, nil
 	p.messageErrorLines = nil
 	p.messageLines = nil
+	p.messageCols = nil
+	p.messageNotices = nil
 	p.layoutChildren() // the tab bar's row goes back to the results area
 }
 
-// runQuery runs text, which starts on 0-based editor line firstLine (so an
-// error's line is the editor's), on the panel's session. Under Results To
+// runQuery runs text, taken from the editor at origin (so an error's line
+// and column are the editor's), on the panel's session. Under Results To
 // File it asks for the file first: rows stream there as they are read, so
 // the destination must exist before the first one.
-func (p *QueryPanel) runQuery(text string, firstLine int) {
+func (p *QueryPanel) runQuery(text string, origin query.Origin) {
 	switch {
-	case p.lang != langSQL:
-		p.app.setStatus(fmt.Sprintf("This tab holds a %s value, not SQL — nothing to execute", p.lang.name()))
+	case p.lang != format.LangSQL:
+		p.app.setStatus(fmt.Sprintf("This tab holds a %s value, not SQL — nothing to execute", p.lang))
 		return
 	case text == "":
 		p.resultsNotice = "No query to execute"
@@ -204,7 +223,7 @@ func (p *QueryPanel) runQuery(text string, firstLine int) {
 			// The run the user asked for, once the dialog connects this
 			// window: the Connect dialog stands between a lost session and
 			// a new one, so nothing runs on a session nobody connected.
-			p.app.connectDialog().ShowForQueryPanel(p, func() { p.runQuery(text, firstLine) })
+			p.app.connectDialog().ShowForQueryPanel(p, func() { p.runQuery(text, origin) })
 		}
 	case p.executing:
 		p.app.setStatus("A query is already executing in this panel")
@@ -218,12 +237,12 @@ func (p *QueryPanel) runQuery(text string, firstLine int) {
 			case !p.connected():
 				p.app.setStatus(p.notConnectedMessage())
 			default:
-				p.startRun(text, firstLine, path)
+				p.startRun(text, origin, path)
 			}
 		})
 		return
 	default:
-		p.startRun(text, firstLine, "")
+		p.startRun(text, origin, "")
 		return
 	}
 	p.showResultsPane() // the notice is drawn on the results status line
@@ -235,7 +254,7 @@ func (p *QueryPanel) runQuery(text string, firstLine int) {
 // elapsed-time ticker for the run's duration, and repairs all three after a
 // panic. exportPath is set for a Results To File run, which streams every
 // row there instead of retaining it.
-func (p *QueryPanel) startRun(text string, firstLine int, exportPath string) {
+func (p *QueryPanel) startRun(text string, origin query.Origin, exportPath string) {
 	p.clearResults()
 	p.runMode = ResultsModeGrid
 	if exportPath != "" {
@@ -245,7 +264,7 @@ func (p *QueryPanel) startRun(text string, firstLine int, exportPath string) {
 	p.showResultsPane()
 	prog := &query.Progress{}
 	// Read here, on the UI goroutine: Options may change cfg mid-run.
-	opts := []query.Option{query.WithProgress(prog), query.WithLineOffset(firstLine),
+	opts := []query.Option{query.WithProgress(prog), query.WithOrigin(origin),
 		query.WithMaxRows(p.app.cfg.MaxFetchRows)}
 	neutralize := !p.app.cfg.ExportKeepFormulas
 	// Snapshotted: closeConnection and connectForQueryPanel replace it on

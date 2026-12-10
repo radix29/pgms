@@ -10,6 +10,7 @@ import (
 	"github.com/radix29/pgms/internal/config"
 	"github.com/radix29/pgms/internal/db"
 	"github.com/radix29/pgms/internal/query"
+	"github.com/radix29/tuikit/theme"
 )
 
 // newQueryApp is a frame App with one query panel open and focused.
@@ -89,14 +90,18 @@ func testResult() *query.Result {
 		Sets: []query.ResultSet{set},
 		Messages: []query.Message{
 			{Text: "SELECT 2", Tag: "SELECT 2"},
-			{Text: "ERROR:  42601: syntax error\nLINE 3: SELEC\n        ^", IsError: true, Line: 3, Err: &pgconn.PgError{Code: "42601"}},
+			{Text: "WARNING:  w", Notice: &pgconn.Notice{Severity: "WARNING"}},
+			{Text: "NOTICE:  n\nHINT:  h", Notice: &pgconn.Notice{Severity: "NOTICE"}},
+			{Text: "ERROR:  42601: syntax error\nLINE 3: SELEC\n          ^", IsError: true, Line: 3, Col: 2,
+				Err: &pgconn.PgError{Severity: "ERROR", Code: "42601"}},
 		},
 		Statements: 2,
 	}
 }
 
-// A result with an error opens on Messages, its lines coloured and tied to
-// the error's editor line; Enter there takes the caret to it.
+// A result with an error opens on Messages, its lines coloured by severity
+// and tied to the error's editor line and column; Enter there takes the
+// caret to that character.
 func TestQuerySetResult(t *testing.T) {
 	a, qp := newQueryApp(t)
 	qp.editor.SetText("SELECT 1;\nSELECT 2;\nSELEC")
@@ -107,9 +112,27 @@ func TestQuerySetResult(t *testing.T) {
 	if !qp.onMessagesTab() {
 		t.Fatal("an error run should open on Messages")
 	}
-	if !slices.Equal(qp.messageErrorLines, []bool{false, true, true, true}) ||
-		!slices.Equal(qp.messageLines, []int{0, 3, 3, 3}) {
-		t.Fatalf("error lines %v, lines %v", qp.messageErrorLines, qp.messageLines)
+	if !slices.Equal(qp.messageErrorLines, []bool{false, false, false, false, true, true, true}) ||
+		!slices.Equal(qp.messageLines, []int{0, 0, 0, 0, 3, 3, 3}) ||
+		!slices.Equal(qp.messageCols, []int{0, 0, 0, 0, 2, 2, 2}) {
+		t.Fatalf("error lines %v, lines %v, cols %v", qp.messageErrorLines, qp.messageLines, qp.messageCols)
+	}
+	pal := theme.Active()
+	doc := qp.messages.Document()
+	for idx, want := range []struct {
+		len int
+		fg  tcell.Color
+	}{{0, 0}, {11, pal.Warning}, {7, pal.Info}, {0, 0}, {27, pal.Error}} {
+		runs := qp.messagesHighlighter(doc, idx)
+		if want.len == 0 {
+			if len(runs) != 0 {
+				t.Errorf("line %d coloured: %+v", idx, runs)
+			}
+			continue
+		}
+		if len(runs) != 1 || runs[0].Len != want.len || runs[0].Style.GetForeground() != want.fg {
+			t.Errorf("line %d runs %+v, want len %d", idx, runs, want.len)
+		}
 	}
 	if !strings.Contains(a.statusText, "with errors") {
 		t.Errorf("status %q", a.statusText)
@@ -118,11 +141,14 @@ func TestQuerySetResult(t *testing.T) {
 		t.Error("a tag line went somewhere")
 	}
 	qp.setResultsFocused(true)
-	if !qp.goToMessageLine(1) || qp.resultsFocused {
+	if qp.goToMessageLine(1) {
+		t.Error("a warning line went somewhere")
+	}
+	if !qp.goToMessageLine(5) || qp.resultsFocused {
 		t.Fatal("the error line did not take focus to the editor")
 	}
-	if row, _ := qp.editor.CursorPos(); row != 2 {
-		t.Errorf("caret on row %d, want 2", row)
+	if row, col := qp.editor.CursorPos(); row != 2 || col != 2 || qp.editor.HasSelection() {
+		t.Errorf("caret at %d,%d, want 2,2 without a selection", row, col)
 	}
 	// Ctrl+PgUp to the grid: numeric columns right-aligned, NULLs marked.
 	qp.setActiveTab(0)

@@ -161,6 +161,12 @@ func NewPicturePanel(app *App, title, hexValue string) *PicturePanel {
 	return newPicturePanel(app, title, func() (decodedPicture, error) { return decodePicture(hexValue) })
 }
 
+// NewPicturePanelBytes creates a panel for a picture already in bytes: a
+// picture file File > Open read.
+func NewPicturePanelBytes(app *App, title string, data []byte) *PicturePanel {
+	return newPicturePanel(app, title, func() (decodedPicture, error) { return decodePictureBytes(data) })
+}
+
 // newPicturePanel creates the panel and runs decode off the UI goroutine.
 func newPicturePanel(app *App, title string, decode func() (decodedPicture, error)) *PicturePanel {
 	pp := new(PicturePanel{app: app, title: title, loading: true})

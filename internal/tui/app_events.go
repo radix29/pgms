@@ -106,12 +106,17 @@ func (a *App) handleGlobalKey(ev *tcell.EventKey) (handled, quit bool) {
 		}
 	case tcell.KeyCtrlO:
 		// Ctrl+Shift+O arrives as KeyCtrlO+ModShift only via core.NormalizeKey
-		// on modern-protocol terminals; plain Ctrl+O is Open (P9). F9 works
-		// everywhere.
+		// on modern-protocol terminals; elsewhere it's plain Ctrl+O (open
+		// file). F9 works everywhere.
 		if ev.Modifiers()&tcell.ModShift != 0 {
 			a.connectDialog().Show()
-			return true, false
+		} else {
+			a.openQueryFile()
 		}
+		return true, false
+	case tcell.KeyCtrlS:
+		a.saveQuery(false)
+		return true, false
 	case tcell.KeyTab:
 		// tcell has no KeyCtrlTab: Ctrl(+Shift)+Tab arrive as KeyTab with ModCtrl (and
 		// ModShift) on modern-protocol terminals. Elsewhere, including emulators that
@@ -181,6 +186,14 @@ func (a *App) handleGlobalKey(ev *tcell.EventKey) (handled, quit bool) {
 		if ev.Modifiers()&^tcell.ModShift == tcell.ModAlt {
 			if r := core.EvRune(ev); r == 'g' || r == 'G' {
 				a.toggleGroupBySchema()
+				return true, false
+			}
+			// Alt+Shift+F is Edit > Format Document, as in VS Code; plain
+			// Alt+F counts too. A no-op without a query panel.
+			if r := core.EvRune(ev); r == 'f' || r == 'F' {
+				if a.activeQueryPanel() != nil {
+					a.formatActiveDocument()
+				}
 				return true, false
 			}
 		}

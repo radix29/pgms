@@ -1,0 +1,13 @@
+/* file header
+   spanning lines */
+
+select a, -- first
+  b /* inline */, c
+from t -- trailing
+-- own line before where
+
+where x = 1;
+
+
+-- between statements
+select 1;

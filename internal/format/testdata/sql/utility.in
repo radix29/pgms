@@ -1,0 +1,20 @@
+begin;
+set local statement_timeout = '5s';
+set transaction isolation level serializable;
+set search_path to public, extra;
+show work_mem;
+explain (analyze, buffers) select * from t where a = 1;
+explain analyze select a, b from t;
+prepare p (int) as select * from t where a = $1;
+execute p(1);
+declare c cursor with hold for select a, b from t;
+fetch 10 from c;
+copy t (a, b) from stdin with (format csv);
+copy (select a, b from t) to stdout;
+do $$
+begin
+  raise notice 'x';
+end
+$$;
+vacuum (verbose, analyze) t;
+commit;

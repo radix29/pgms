@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/radix29/pgms/internal/format"
 	"github.com/radix29/pgms/internal/query"
 )
 
@@ -97,7 +98,7 @@ func TestOpenCellValuePanelPrettyJSON(t *testing.T) {
 		t.Fatal("not claimed")
 	}
 	qp := a.activeQueryPanel()
-	if qp == nil || qp.Title() != "doc.json" || qp.lang != langJSON || qp.Dirty() {
+	if qp == nil || qp.Title() != "doc.json" || qp.lang != format.LangJSON || qp.Dirty() {
 		t.Fatalf("panel %v", qp)
 	}
 	if got := qp.editor.Text(); !strings.Contains(got, "\n") || !strings.Contains(got, `"c": null`) {
