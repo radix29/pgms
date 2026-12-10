@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"path/filepath"
+
 	"github.com/gdamore/tcell/v3"
 
 	"github.com/radix29/tuikit/dialogs"
@@ -57,6 +59,23 @@ func newAppKeyDiagDialog(a *App) *dialogs.KeyDiagnosticsDialog {
 	return dialogs.NewKeyDiagnosticsDialog(dialogs.KeyDiagnosticsSpec{OnCopy: a.copyWithStatus})
 }
 
+// newAppFileDialog is the file dialog Results To File and the picture
+// panel's Save As pick their destination with; an existing file is
+// overwritten only after a confirmation.
+func newAppFileDialog(a *App) *dialogs.FileDialog {
+	d := dialogs.NewFileDialog()
+	d.OnConfirmOverwrite = func(path string, proceed func()) {
+		a.confirmDialog().ShowConfirm("Confirm Save As",
+			filepath.Base(path)+" already exists. Overwrite it?",
+			func(confirmed bool) {
+				if confirmed {
+					proceed()
+				}
+			})
+	}
+	return d
+}
+
 // newAppProgressDialog is the progress dialog runWithProgress drives.
 func newAppProgressDialog(*App) *dialogs.ProgressDialog {
 	d := dialogs.NewProgressDialog()
@@ -93,6 +112,7 @@ func (a *App) confirmTypedDialog() *dialogs.TypedConfirmDialog {
 	return dialogOf(a, appless(dialogs.NewTypedConfirmDialog))
 }
 func (a *App) progressDialog() *dialogs.ProgressDialog { return dialogOf(a, newAppProgressDialog) }
+func (a *App) fileDialog() *dialogs.FileDialog         { return dialogOf(a, newAppFileDialog) }
 func (a *App) newSchemaDialog() *NewSchemaDialog       { return dialogOf(a, NewNewSchemaDialog) }
 func (a *App) newSequenceDialog() *NewSequenceDialog   { return dialogOf(a, NewNewSequenceDialog) }
 func (a *App) newRoleDialog() *NewRoleDialog           { return dialogOf(a, NewNewRoleDialog) }

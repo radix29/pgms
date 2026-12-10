@@ -20,8 +20,19 @@ import (
 // bar, one tab per result set plus Messages (command tags, notices,
 // errors). The run itself is query_panel_exec.go, drawing
 // query_panel_draw.go, input query_panel_input.go, the tabs
-// query_panel_tabs.go. Results To Text/File, sorting, export, plans and
-// files come with P9.5–P9.7 and P12.
+// query_panel_tabs.go, Results To Text query_panel_text.go, Results To File
+// query_panel_export.go. Sorting, export, plans and files come with P9.7 and
+// P12.
+
+// ResultsMode selects how a query panel shows a run's result sets, as
+// SSMS's Query > Results To Grid/Text/File.
+type ResultsMode int
+
+const (
+	ResultsModeGrid ResultsMode = iota
+	ResultsModeText
+	ResultsModeFile
+)
 
 // QueryPanel holds a SQL editor and its results, on a session of its own.
 // It implements layout.Panel.
@@ -31,9 +42,19 @@ type QueryPanel struct {
 	editor   *editor.Editor
 	results  *controls.DataGrid
 	messages *editor.Editor // read-only; backs the Messages tab
-	splitter *layout.Splitter
-	active   bool
-	app      *App
+	// resultsText is read-only and backs a result set's tab under Results To
+	// Text (textTabActive).
+	resultsText *editor.Editor
+	splitter    *layout.Splitter
+	active      bool
+	app         *App
+	// lang is the editor's language: SQL, or a cell value Show Value opened
+	// (cell_value.go), which runs nothing.
+	lang valueLang
+	// resultsMode is Query > Results To Grid/Text/File's choice for this
+	// panel; runMode is the one the run in flight or the last run started
+	// with, which the menu can change mid-run.
+	resultsMode, runMode ResultsMode
 
 	// resultsShown is false until the first run, or the first notice a run
 	// attempt leaves (showResultsPane): until then the editor takes the
@@ -107,8 +128,18 @@ type QueryPanel struct {
 	// dragZone is the sub-region that claimed the Button1 press being held.
 	dragZone core.Gesture[queryDragZone]
 
-	executing bool
-	cancel    func()
+	// textMemo is the last Results To Text rendering and what it was
+	// rendered from, so switching tabs back does not format again.
+	textMemo struct {
+		key   textKey
+		lines *editor.LineBuffer
+	}
+	// textRun formats a set too large to format on the UI goroutine, and
+	// textRunKey is the rendering it is formatting.
+	textRun    latest
+	textRunKey textKey
+	executing  bool
+	cancel     func()
 	// ending is "Committing" or "Rolling back" while endTransaction holds
 	// the latch with no cancel, "" otherwise.
 	ending string
@@ -143,7 +174,7 @@ func NewQueryPanel(app *App, title string) *QueryPanel {
 		results:  results,
 		splitter: layout.NewStackSplitter("─── Results ─── " + layout.ResizeHint),
 	}
-	results.SetStatusStyle(theme.StyleGridStatus)
+	results.SetStatusStyle(p.resultsStatusStyle)
 	p.editor.SetIndentWidth(app.cfg.IndentWidth)
 	p.editor.SetIndentRule(sqledit.IndentRule)
 	sqledit.Configure(p.editor)
@@ -152,6 +183,15 @@ func NewQueryPanel(app *App, title string) *QueryPanel {
 	p.messages.SetReadOnly(true)
 	p.messages.OnDoubleClick = p.goToMessageLine
 	p.messages.OnRightClick = func(x, y int) { app.showClipboardMenu(p.messages, x, y) }
+	p.resultsText = editor.NewEditor(nil)
+	p.resultsText.SetReadOnly(true)
+	p.resultsText.SetIndentWidth(app.cfg.IndentWidth)
+	p.resultsText.OnRightClick = func(x, y int) { app.showClipboardMenu(p.resultsText, x, y) }
+	// A json, xml or picture cell opens in a panel of its own instead of the
+	// grid's popup, decided by the column's type OID (cell_value.go).
+	results.OnShowValue = func(col int, column, value string) bool {
+		return app.openCellValuePanel(p.columnKind(col), column, value)
+	}
 	p.editor.OnRightClick = func(x, y int) { app.showClipboardMenu(p.editor, x, y) }
 	app.installCompletion(p.editor, func() (*db.ServerConn, string) { return p.conn, p.database })
 	return p
@@ -236,6 +276,21 @@ func (p *QueryPanel) layoutChildren() {
 	}
 	p.results.SetBounds(bottom.X, respY, bottom.W, respH)
 	p.messages.SetBounds(bottom.X, respY, bottom.W, msgH)
+	p.resultsText.SetBounds(bottom.X, respY, bottom.W, msgH)
+}
+
+// SetResultsMode changes how results show (Query > Results To …); the
+// active tab re-renders at once, so Grid and Text apply to the result on
+// screen. File applies from the next run.
+func (p *QueryPanel) SetResultsMode(m ResultsMode) {
+	p.resultsMode = m
+	label := map[ResultsMode]string{
+		ResultsModeGrid: "Results To Grid",
+		ResultsModeText: "Results To Text",
+		ResultsModeFile: "Results To File",
+	}[m]
+	p.renderActiveTab()
+	p.app.setStatus(label + " selected for " + p.Title())
 }
 
 // showResultsPane lays out the results area below the editor; see
@@ -266,6 +321,7 @@ func (p *QueryPanel) syncFocusVisuals() {
 	p.editor.Focus(p.editorHasFocus())
 	p.results.Focus(p.resultsHasFocus())
 	p.messages.Focus(p.resultsHasFocus())
+	p.resultsText.Focus(p.resultsHasFocus())
 }
 
 // setResultsFocused moves keyboard focus between the editor and results.
@@ -291,6 +347,9 @@ func (p *QueryPanel) FocusedClipboardTarget() core.ClipboardTarget {
 	}
 	if p.onMessagesTab() {
 		return p.messages
+	}
+	if p.textTabActive() {
+		return p.resultsText
 	}
 	if _, ok := p.activeResultSet(); ok {
 		return p.results

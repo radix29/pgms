@@ -12,8 +12,8 @@ import (
 )
 
 // query_panel_tabs.go is the results area's tabs: one grid per result set,
-// then Messages (gossms's query_panel_tabs.go adapted; Results To Text and
-// the plan tab are later phases).
+// then Messages (gossms's query_panel_tabs.go adapted; the plan tab is
+// P12).
 
 // messagesHighlighter colours a Messages line belonging to an error.
 func (p *QueryPanel) messagesHighlighter(doc *editor.Document, idx int) []editor.ColorRun {
@@ -42,6 +42,16 @@ func (p *QueryPanel) onMessagesTab() bool {
 	idx := p.messagesTabIndex()
 	return idx >= 0 && p.activeTab == idx
 }
+
+// textTabActive reports whether the active tab is a result set shown as
+// text (Results To Text) rather than the grid.
+func (p *QueryPanel) textTabActive() bool {
+	return !p.onMessagesTab() && p.resultsMode == ResultsModeText && p.result != nil
+}
+
+// gridTabActive reports whether the grid is what the results area shows:
+// neither Messages nor Results To Text. Only then does its popup get input.
+func (p *QueryPanel) gridTabActive() bool { return !p.onMessagesTab() && !p.textTabActive() }
 
 // resultTabs is the tab labels: "Results" alone for one set, "Results N"
 // for several, then Messages.
@@ -90,34 +100,29 @@ func (p *QueryPanel) renderActiveTab() {
 		p.setMessages(p.result.Messages)
 		return
 	}
-	if set, ok := p.activeResultSet(); ok {
-		// The set itself, not its Rows: it is the grid's NullSource.
-		p.results.SetSource(set.Columns, set)
-		p.results.SetColumnAlignments(resultColumnAligns(set))
+	set, ok := p.activeResultSet()
+	if !ok {
+		return
 	}
+	if p.resultsMode == ResultsModeText {
+		p.showResultsText(set)
+		return
+	}
+	// The set itself, not its Rows: it is the grid's NullSource.
+	p.results.SetSource(set.Columns, set)
+	p.results.SetColumnAlignments(resultColumnAligns(set))
 }
 
-// resultColumnAligns right-aligns set's numeric columns, as SSMS's grid
-// does. Per-type rendering is P9.5's; the numeric built-ins are known by
-// OID already.
+// resultColumnAligns right-aligns set's number columns, as psql and SSMS's
+// grid do (query.ColumnKind.RightAligned).
 func resultColumnAligns(set query.ResultSet) []controls.ColumnAlign {
 	aligns := make([]controls.ColumnAlign, len(set.ColumnOIDs))
-	for i, oid := range set.ColumnOIDs {
-		if numericOID(oid) {
+	for i, k := range set.Kinds() {
+		if k.RightAligned() {
 			aligns[i] = controls.AlignRight
 		}
 	}
 	return aligns
-}
-
-// numericOID reports whether oid is a built-in numeric type: int2, int4,
-// int8, oid, float4, float8, numeric, money.
-func numericOID(oid uint32) bool {
-	switch oid {
-	case 21, 23, 20, 26, 700, 701, 1700, 790:
-		return true
-	}
-	return false
 }
 
 // setMessages installs msgs into the Messages editor, one rendered line per

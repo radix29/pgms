@@ -16,10 +16,14 @@ type ResultSet struct {
 
 	// ColumnOIDs is each column's type OID, parallel to Columns; ColumnTypes
 	// its name where pgx knows the type (the built-in ones), "" otherwise.
-	// Cells are the server's text output for every type (P9.5 renders per
-	// OID).
+	// Cells are the server's text output for every type; the OID decides
+	// alignment, Show Value and export typing (coltype.go).
 	ColumnOIDs  []uint32
 	ColumnTypes []string
+
+	// Truncated reports that the statement had more rows than WithMaxRows
+	// allowed: Rows holds the first max, and the statement was cancelled.
+	Truncated bool
 
 	// nulls marks the cells holding a SQL NULL, one bit per cell in row-major
 	// order (row*len(Columns)+col). A NULL's text is "NULL", so the text alone
@@ -113,14 +117,24 @@ type Result struct {
 	// psql meta-command) is not.
 	Statements int
 
-	// Stopped reports that an error ended the script before its last
-	// statement: PostgreSQL rejects everything after an error inside a
-	// transaction block, and psql's ON_ERROR_STOP is the habit.
+	// Stopped reports that an error, or a set cut at Max fetch rows, ended
+	// the script before its last statement: PostgreSQL rejects everything
+	// after an error inside a transaction block, and psql's ON_ERROR_STOP is
+	// the habit.
 	Stopped bool
 
 	// Tx is the session's transaction state after the run, cancelled runs
 	// included.
 	Tx TxStatus
+
+	// MaxRows is the WithMaxRows cap the run used, 0 for none.
+	MaxRows int
+
+	// RowsWritten totals the rows handed to a RowSink (ExecuteToSink), and
+	// SinkSetsTruncated counts the sets streamed there that WithMaxRows cut
+	// short; the retaining path marks ResultSet.Truncated instead.
+	RowsWritten       int
+	SinkSetsTruncated int
 
 	// SessionLost reports that the run's session is gone (the connection
 	// broke, the backend was terminated), taking its temporary tables,
@@ -144,6 +158,8 @@ func (r *Result) HasErrors() bool { return slices.ContainsFunc(r.Messages, isErr
 func isError(m Message) bool { return m.IsError }
 
 func (r *Result) addError(s string) { r.Messages = append(r.Messages, Message{Text: s, IsError: true}) }
+
+func (r *Result) addNote(s string) { r.Messages = append(r.Messages, Message{Text: s}) }
 
 // Progress is a live row counter for a running script: the executor bumps it
 // per row read so a caller can show progress before the Result arrives.

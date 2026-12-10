@@ -119,10 +119,10 @@ action, in gossms's position, its key added to `helpLines` in the same change
 - **P9 Query panel** (Ctrl+N, F5, the Query menu's Execute/Execute at
   Cursor/Cancel/Reconnect/Refresh IntelliSense, the toolbar's query
   buttons, the Ctrl+Tab middle stop, the open-transaction prompts, the
-  clipboard arms, the drop's insert and Options' indent landed with P9.4):
+  clipboard arms, the drop's insert and Options' indent landed with P9.4;
+  Results To Text/Grid/File with P9.5):
   Ctrl+O/S, File > Open/Save/Save As/Export and `requestQuit`'s and
-  `requestClosePanel`'s save prompts (P9.7), Results To Text/File (P9.5),
-  Edit's editor items, Find/Replace (Ctrl+F, F3), Alt+Z, Alt+Shift+F; the
+  `requestClosePanel`'s save prompts (P9.7), Edit's editor items, Find/Replace (Ctrl+F, F3), Alt+Z, Alt+Shift+F; the
   plan items and toggles (P12); the status bar's "N servers connected" /
   "N tasks running" suffixes.
 - **Later**: Tools > Activity Monitor (P11), Background Tasks and the
@@ -496,11 +496,8 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   at most its idle connection) and its session. goSSMS's tab holds a pool
   and a session too; a tab sharing Object Explorer's pool would lose its
   `application_name` and die with Object Explorer's disconnect.
-- **Every row is kept** in memory: Max fetch rows (Options) is read by
-  P9.5, which stops reading and cancels. Cells are the server's text
-  output for every type; per-OID rendering, Results To Text/File and the
-  grid's sort and export are P9.5/P9.7. Only the built-in numeric types
-  right-align.
+- **Every row is kept** in memory up to Max fetch rows (Options, 0 for
+  none; P9.5). The grid's sort and Export Results are P9.7.
 - **No save prompt** on close or quit for unsaved text: there is no
   File > Save until P9.7. EmergencySave keeps a crashed session's text.
 - **A statement that failed after describing its columns** (a cancelled
@@ -515,6 +512,27 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   another database's node opens a tab there.
 - **The connection bar names the server as connected through**: a service
   connection reads "service pg18", not the host it resolved to.
+
+## P9.5 results: what they leave out
+
+- **Max fetch rows inside a transaction block fails it**: the cut is a
+  cancel request (57014), and PostgreSQL fails the block on any error.
+  Messages says so and the bar shows the failed state; a portal row limit
+  (`Execute` with a max-rows count) would avoid it but needs the
+  protocol below pgconn's `ExecParams`. A set that ended before the cancel
+  landed keeps the transaction.
+- **A user type's name is unknown**: `ColumnTypes` is pgx's name for the
+  built-ins, "" for an enum, a composite or an extension's type (they are
+  text-kind, left-aligned). Nothing shows the names yet; a header tooltip
+  or Output Column Metadata would need `format_type` over the tab's pool.
+- **bytea_output 'escape'** cells are not sniffed for pictures (only `\x…`
+  hex is).
+- **Results To Text** shows tabs and control characters as the editor
+  does, not as psql escapes them; a header with a line break is laid out
+  like a cell.
+- **File > Open of a picture** (gossms's `NewPicturePanelBytes`) and the
+  picture panel's Ctrl+S come with File > Open/Save (P9.7); Save As is on
+  its toolbar.
 
 ## gokit: two copies until gossms switches
 

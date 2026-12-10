@@ -13,7 +13,7 @@ import (
 func (p *QueryPanel) HandleKey(ev *tcell.EventKey) bool {
 	// The grid's context menu or Show Value popup gets every key: both are
 	// centred on the screen, whatever holds focus.
-	if !p.onMessagesTab() && p.results.OverlayActive() {
+	if p.gridTabActive() && p.results.OverlayActive() {
 		return p.results.HandleKey(ev)
 	}
 	// So does the editor's completion popup.
@@ -52,7 +52,11 @@ func (p *QueryPanel) HandleKey(ev *tcell.EventKey) bool {
 		p.layoutChildren()
 		return true
 	}
-	if p.onMessagesTab() {
+	if p.textTabActive() {
+		if p.resultsText.HandleKey(ev) {
+			return true
+		}
+	} else if p.onMessagesTab() {
 		if ev.Key() == tcell.KeyEnter && ev.Modifiers() == tcell.ModNone {
 			if row, _ := p.messages.CursorPos(); p.goToMessageLine(row) {
 				return true
@@ -74,14 +78,14 @@ func (p *QueryPanel) HandleKey(ev *tcell.EventKey) bool {
 // OverlayActive implements layout.OverlayPanel: the grid's popup or the
 // editor's completion is open.
 func (p *QueryPanel) OverlayActive() bool {
-	return (!p.onMessagesTab() && p.results.OverlayActive()) || p.editor.OverlayActive()
+	return (p.gridTabActive() && p.results.OverlayActive()) || p.editor.OverlayActive()
 }
 
 // HandleMouse routes mouse events to the splitter, the result tabs, the
 // editor or the results area.
 func (p *QueryPanel) HandleMouse(ev *tcell.EventMouse) bool {
 	// An open popup gets every event, as in HandleKey.
-	if !p.onMessagesTab() && p.results.OverlayActive() {
+	if p.gridTabActive() && p.results.OverlayActive() {
 		p.setResultsFocused(true)
 		return p.results.HandleMouse(ev)
 	}
@@ -101,6 +105,9 @@ func (p *QueryPanel) HandleMouse(ev *tcell.EventMouse) bool {
 			handled = true
 		}
 		if p.messages.HandleMouse(ev) {
+			handled = true
+		}
+		if p.resultsText.HandleMouse(ev) {
 			handled = true
 		}
 		if p.results.HandleMouse(ev) {
@@ -152,8 +159,11 @@ func (p *QueryPanel) HandleMouse(ev *tcell.EventMouse) bool {
 
 // resultsHandleMouse dispatches to the results widget showing.
 func (p *QueryPanel) resultsHandleMouse(ev *tcell.EventMouse) bool {
-	if p.onMessagesTab() {
+	switch {
+	case p.onMessagesTab():
 		return p.messages.HandleMouse(ev)
+	case p.textTabActive():
+		return p.resultsText.HandleMouse(ev)
 	}
 	return p.results.HandleMouse(ev)
 }

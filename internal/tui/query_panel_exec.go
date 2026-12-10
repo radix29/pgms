@@ -95,6 +95,7 @@ func (p *QueryPanel) Close() {
 	if p.executing && p.cancel != nil {
 		p.cancel()
 	}
+	p.textRun.Cancel()
 	p.closeConnection()
 }
 
@@ -178,15 +179,23 @@ func (p *QueryPanel) clearResults() {
 	p.activeTab = 0
 	p.results.SetData(nil, nil)
 	p.messages.SetText("")
+	p.resultsText.SetText("")
+	p.textRun.Abandon()
+	p.textMemo.key, p.textMemo.lines = textKey{}, nil
 	p.messageErrorLines = nil
 	p.messageLines = nil
 	p.layoutChildren() // the tab bar's row goes back to the results area
 }
 
 // runQuery runs text, which starts on 0-based editor line firstLine (so an
-// error's line is the editor's), on the panel's session.
+// error's line is the editor's), on the panel's session. Under Results To
+// File it asks for the file first: rows stream there as they are read, so
+// the destination must exist before the first one.
 func (p *QueryPanel) runQuery(text string, firstLine int) {
 	switch {
+	case p.lang != langSQL:
+		p.app.setStatus(fmt.Sprintf("This tab holds a %s value, not SQL — nothing to execute", p.lang.name()))
+		return
 	case text == "":
 		p.resultsNotice = "No query to execute"
 	case !p.connected():
@@ -200,8 +209,21 @@ func (p *QueryPanel) runQuery(text string, firstLine int) {
 	case p.executing:
 		p.app.setStatus("A query is already executing in this panel")
 		return
+	case p.resultsMode == ResultsModeFile:
+		p.promptResultsFile(func(path string) {
+			// Re-checked: the dialog is modal, the connection is not.
+			switch {
+			case p.executing:
+				p.app.setStatus("A query is already executing in this panel")
+			case !p.connected():
+				p.app.setStatus(p.notConnectedMessage())
+			default:
+				p.startRun(text, firstLine, path)
+			}
+		})
+		return
 	default:
-		p.startRun(text, firstLine)
+		p.startRun(text, firstLine, "")
 		return
 	}
 	p.showResultsPane() // the notice is drawn on the results status line
@@ -211,12 +233,21 @@ func (p *QueryPanel) runQuery(text string, firstLine int) {
 // startRun executes text on the session in the background. It holds the
 // single-flight latch, the cancel CancelExecution reaches and the
 // elapsed-time ticker for the run's duration, and repairs all three after a
-// panic.
-func (p *QueryPanel) startRun(text string, firstLine int) {
+// panic. exportPath is set for a Results To File run, which streams every
+// row there instead of retaining it.
+func (p *QueryPanel) startRun(text string, firstLine int, exportPath string) {
 	p.clearResults()
+	p.runMode = ResultsModeGrid
+	if exportPath != "" {
+		p.runMode = ResultsModeFile
+	}
 	p.resultsNotice = ""
 	p.showResultsPane()
 	prog := &query.Progress{}
+	// Read here, on the UI goroutine: Options may change cfg mid-run.
+	opts := []query.Option{query.WithProgress(prog), query.WithLineOffset(firstLine),
+		query.WithMaxRows(p.app.cfg.MaxFetchRows)}
+	neutralize := !p.app.cfg.ExportKeepFormulas
 	// Snapshotted: closeConnection and connectForQueryPanel replace it on
 	// the UI goroutine while the run is in flight.
 	sess := p.session
@@ -236,7 +267,13 @@ func (p *QueryPanel) startRun(text string, firstLine int) {
 		// ticker waking the event loop for the life of the process.
 		defer cancel()
 		defer close(done)
-		res := sess.Execute(ctx, text, query.WithProgress(prog), query.WithLineOffset(firstLine))
+		var res *query.Result
+		var export exportOutcome
+		if exportPath != "" {
+			res, export = runToFile(ctx, sess, text, exportPath, neutralize, opts)
+		} else {
+			res = sess.Execute(ctx, text, opts...)
+		}
 		// Read while ctx is live: the deferred cancel sets ctx.Err itself.
 		cancelled := ctx.Err() != nil
 		p.app.postAndWake(func() {
@@ -249,6 +286,9 @@ func (p *QueryPanel) startRun(text string, firstLine int) {
 			}
 			lost := p.noteSessionState(sess, res)
 			p.setResult(res, cancelled)
+			if exportPath != "" {
+				p.reportExport(res, exportPath, export)
+			}
 			if lost {
 				p.app.setStatus("Connection lost — the session's state is gone; use Query > Reconnect")
 			}

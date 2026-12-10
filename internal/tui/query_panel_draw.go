@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/gdamore/tcell/v3"
@@ -28,10 +29,14 @@ func (p *QueryPanel) Draw(s tcell.Screen) {
 		p.tabBar().Draw(s)
 	}
 	p.results.SetStatus(p.resultsStatusText())
-	if p.onMessagesTab() {
+	switch {
+	case p.onMessagesTab():
 		p.messages.Draw(s)
 		p.drawResultsStatus(s)
-	} else {
+	case p.textTabActive():
+		p.resultsText.Draw(s)
+		p.drawResultsStatus(s)
+	default:
 		p.results.SetTrailingSeparator(theme.Active().ShowGridTrailingSeparator)
 		p.results.Draw(s)
 		p.results.DrawOverlay(s)
@@ -87,21 +92,66 @@ func (p *QueryPanel) notConnectedMessage() string {
 	return notConnectedMessage
 }
 
-// drawResultsStatus paints the status line under the Messages tab, which
-// the grid (drawing its own) does not cover.
+// drawResultsStatus paints the status line under the Messages and Results
+// To Text tabs, which the grid (drawing its own) does not cover.
 func (p *QueryPanel) drawResultsStatus(s tcell.Screen) {
 	if p.statusRect.H != 1 {
 		return
 	}
-	style := theme.StyleGridStatus()
+	style := p.resultsStatusStyle()
 	core.FillRect(s, p.statusRect, ' ', style)
 	core.DrawTextRight(s, p.statusRect.X+1, p.statusRect.Y, p.statusRect.W-2, style, p.resultsStatusText())
 }
 
-// resultsStatusText is the results area's status line for the active tab:
-// the one-shot notice, the live "Executing..." counter, or the last run's
-// figures.
+// resultsStatusStyle is the status line's style: the usual one, or an alert
+// while the line carries truncatedNotice, which must not read as a routine
+// count.
+func (p *QueryPanel) resultsStatusStyle() tcell.Style {
+	if p.truncatedNotice() == "" {
+		return theme.StyleGridStatus()
+	}
+	return theme.StyleAlert()
+}
+
+// truncatedNotice is the status line's shout that Max fetch rows cut a
+// result short: for the active set on a grid or text tab, for any set on
+// Messages. "" when nothing was cut, or the line shows something else (a
+// notice, a run in flight).
+func (p *QueryPanel) truncatedNotice() string {
+	if p.resultsNotice != "" || p.executing || p.result == nil {
+		return ""
+	}
+	// The cap is the cut set's own length, not cfg's: Options may have
+	// changed it since the run.
+	cut := -1
+	if set, ok := p.activeResultSet(); ok {
+		if set.Truncated {
+			cut = len(set.Rows)
+		}
+	} else if i := slices.IndexFunc(p.result.Sets, func(rs query.ResultSet) bool { return rs.Truncated }); i >= 0 {
+		cut = len(p.result.Sets[i].Rows)
+	} else if p.result.SinkSetsTruncated > 0 { // Results To File
+		cut = p.result.MaxRows
+	}
+	if cut < 0 {
+		return ""
+	}
+	return fmt.Sprintf("MORE ROWS NOT FETCHED - MAX FETCH ROWS IS %d", cut)
+}
+
+// resultsStatusText is the results area's status line for the active tab,
+// led by truncatedNotice when a result was cut short.
 func (p *QueryPanel) resultsStatusText() string {
+	text := p.statusDetailText()
+	if n := p.truncatedNotice(); n != "" {
+		return n + " | " + text
+	}
+	return text
+}
+
+// statusDetailText is the status line without truncatedNotice: the one-shot
+// notice, the live "Executing..." counter, or the last run's figures.
+func (p *QueryPanel) statusDetailText() string {
 	if p.resultsNotice != "" {
 		return p.resultsNotice
 	}
@@ -122,9 +172,18 @@ func (p *QueryPanel) resultsStatusText() string {
 	if p.onMessagesTab() {
 		return fmt.Sprintf("%s | %d message(s)", elapsed, len(p.result.Messages))
 	}
+	if p.runMode == ResultsModeFile && len(p.result.Sets) == 0 {
+		return fmt.Sprintf("%s | %d row(s) written", elapsed, p.result.RowsWritten)
+	}
 	set, ok := p.activeResultSet()
 	if !ok {
 		return elapsed
+	}
+	if p.textTabActive() {
+		if p.textFormatting() {
+			return fmt.Sprintf("%s | Formatting %d rows...", elapsed, len(set.Rows))
+		}
+		return fmt.Sprintf("%s | %d rows", elapsed, len(set.Rows))
 	}
 	row, col := 0, 0
 	if len(set.Rows) > 0 {

@@ -12,6 +12,7 @@ package query
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -26,9 +27,11 @@ type Option func(*runOptions)
 type runOptions struct {
 	progress   *Progress
 	lineOffset int
+	maxRows    int
 }
 
-// WithProgress reports the rows read into prog.
+// WithProgress reports the rows read into prog. Rows streamed to a RowSink
+// count too.
 func WithProgress(prog *Progress) Option {
 	return func(o *runOptions) { o.progress = prog }
 }
@@ -40,8 +43,63 @@ func WithLineOffset(n int) Option {
 	return func(o *runOptions) { o.lineOffset = n }
 }
 
+// WithMaxRows keeps at most n rows of each result set, retained in
+// Result.Sets (marking a set that had more ResultSet.Truncated) or streamed
+// to a RowSink (counted in Result.SinkSetsTruncated). n <= 0 means no cap.
+//
+// Reaching the cap stops reading and cancels the statement: no cursor, so a
+// statement runs exactly as typed (docs/decisions.md § Results). The cancel
+// is a cancel request, so the session survives; inside a transaction block
+// it fails the transaction, as any cancel does, and Messages says so. The
+// script's later statements are not sent, as after an error.
+func WithMaxRows(n int) Option {
+	return func(o *runOptions) { o.maxRows = max(n, 0) }
+}
+
+// RowSink receives result rows as they are read instead of retaining them
+// in Result.Sets, so Results To File is bounded by the file, not memory.
+//
+// BeginSet runs before a set's first row with its column names and type
+// OIDs, EndSet after its last with the row count, for every set BeginSet was
+// called for, a failed one included. A returned error stops the set's
+// statement (cancelled) and the script, and is reported in Messages.
+//
+// Row's isNull parallels cells and marks SQL NULLs (text "NULL", as in a
+// ResultSet). Both slices are reused for the next row: consume them before
+// returning.
+type RowSink interface {
+	BeginSet(columns []string, oids []uint32) error
+	Row(cells []string, isNull []bool) error
+	EndSet(rows int) error
+}
+
 // CancelledMessage ends the Messages of a cancelled run.
 const CancelledMessage = "Query was cancelled by user."
+
+// run is one Execute in progress: what its statements share.
+type run struct {
+	ctx  context.Context
+	opts runOptions
+	sink RowSink
+	res  *Result
+
+	// sets counts the result sets read, retained or streamed: the 1-based
+	// number a Max fetch rows note names.
+	sets int
+
+	// cutCancelled is set once a Max fetch rows cancel stopped a statement
+	// on the server (57014), which inside a transaction block failed it.
+	cutCancelled bool
+}
+
+// stmtOutcome is how runStatement left the script.
+type stmtOutcome int
+
+const (
+	stmtDone   stmtOutcome = iota // completed: the script goes on
+	stmtFailed                    // an error: the script stops
+	stmtCut                       // stopped at Max fetch rows: the script stops
+)
 
 // Execute runs script's statements on the session in order. The first error
 // stops the script (Result.Stopped): inside a transaction block PostgreSQL
@@ -51,12 +109,23 @@ const CancelledMessage = "Query was cancelled by user."
 // UseCancelRequests), which fails with 57014 and leaves the session — and an
 // open transaction, now failed — in place.
 func (s *Session) Execute(ctx context.Context, script string, opts ...Option) *Result {
+	return s.execute(ctx, script, nil, opts)
+}
+
+// ExecuteToSink is Execute streaming every row to sink: Result.Sets comes
+// back empty and Result.RowsWritten totals the rows written.
+func (s *Session) ExecuteToSink(ctx context.Context, script string, sink RowSink, opts ...Option) *Result {
+	return s.execute(ctx, script, sink, opts)
+}
+
+func (s *Session) execute(ctx context.Context, script string, sink RowSink, opts []Option) *Result {
 	start := time.Now()
-	var o runOptions
+	r := &run{ctx: ctx, sink: sink, res: &Result{}}
 	for _, opt := range opts {
-		opt(&o)
+		opt(&r.opts)
 	}
-	res := &Result{}
+	res := r.res
+	res.MaxRows = r.opts.maxRows
 	defer func() { res.Elapsed = time.Since(start) }()
 
 	s.busy.Lock()
@@ -80,10 +149,15 @@ func (s *Session) Execute(ctx context.Context, script string, opts ...Option) *R
 			break
 		}
 		res.Statements++
-		if !s.runStatement(ctx, st, &o, res) {
-			res.Stopped = i < len(stmts)-1
-			break
+		out := s.runStatement(r, st)
+		if out == stmtDone {
+			continue
 		}
+		res.Stopped = i < len(stmts)-1
+		if out == stmtCut && res.Stopped {
+			res.addNote("The rest of the script was cancelled at Max fetch rows; its remaining statements did not run.")
+		}
+		break
 	}
 	if ctx.Err() != nil {
 		res.addError(CancelledMessage)
@@ -94,50 +168,98 @@ func (s *Session) Execute(ctx context.Context, script string, opts ...Option) *R
 	}
 	res.SessionLost = s.lost.Load()
 	res.Tx = TxStatus(pc.TxStatus())
+	if r.cutCancelled && res.Tx == TxFailed && ctx.Err() == nil {
+		res.addError("Cancelling the statement at Max fetch rows failed the open transaction: ROLLBACK to continue.")
+	}
 	return res
 }
 
 // runStatement sends st through the extended protocol, results in text
-// format, and records its rows, its command tag or its error on res. It
-// reports whether the script goes on.
+// format, and records its rows, its command tag or its error on r.res.
 //
 // The extended protocol takes one statement per Parse, which is what the
 // splitter hands it; the simple protocol would accept "SELECT 1; SELECT 2"
 // in one message, and pgx would merge their results.
-func (s *Session) runStatement(ctx context.Context, st sqltext.Statement, o *runOptions, res *Result) bool {
+//
+// The statement runs under a context of its own, so a set stopped at Max
+// fetch rows (or by a failing sink) cancels this statement alone: rr.Close
+// then reads off what the server sent before the cancel landed.
+func (s *Session) runStatement(r *run, st sqltext.Statement) stmtOutcome {
+	ctx, stop := context.WithCancel(r.ctx)
+	defer stop()
+	res := r.res
 	rr := s.conn.PgConn().ExecParams(ctx, st.Text, nil, nil, nil, nil)
+	cut := false
+	var sinkErr error
 	if fields := rr.FieldDescriptions(); len(fields) > 0 {
-		res.Sets = append(res.Sets, s.readSet(rr, fields, o.progress))
+		r.sets++
+		if r.sink != nil {
+			var n int
+			n, cut, sinkErr = s.streamSet(rr, fields, r)
+			res.RowsWritten += n
+			if cut {
+				res.SinkSetsTruncated++
+			}
+		} else {
+			set := s.readSet(rr, fields, r.opts)
+			cut = set.Truncated
+			res.Sets = append(res.Sets, set)
+		}
+	}
+	if cut || sinkErr != nil {
+		stop()
 	}
 	tag, err := rr.Close()
-	if err != nil {
-		res.Messages = append(res.Messages, statementError(ctx, err, st, o.lineOffset)...)
-		return false
+	switch {
+	case sinkErr != nil:
+		res.Messages = append(res.Messages, Message{Text: sinkErr.Error(), IsError: true})
+		return stmtFailed
+	case err != nil && cut && r.ctx.Err() == nil && (pgmo.IsQueryCanceled(err) || errors.Is(err, context.Canceled)):
+		// The cancel the cut asked for: not a failure.
+		r.cutCancelled = true
+	case err != nil:
+		res.Messages = append(res.Messages, statementError(r.ctx, err, st, r.opts.lineOffset)...)
+		return stmtFailed
+	default:
+		res.Messages = append(res.Messages, Message{Text: tag.String(), Tag: tag.String()})
 	}
-	res.Messages = append(res.Messages, Message{Text: tag.String(), Tag: tag.String()})
-	return true
+	if cut {
+		res.addNote(fmt.Sprintf("Result set %d: only the first %d rows were fetched (Max fetch rows).", r.sets, r.opts.maxRows))
+		return stmtCut
+	}
+	return stmtDone
+}
+
+// describe is a set's column names, type OIDs and pgx's names for the types.
+func (s *Session) describe(fields []pgconn.FieldDescription) (names []string, oids []uint32, types []string) {
+	n := len(fields)
+	names, oids, types = make([]string, n), make([]uint32, n), make([]string, n)
+	tm := s.conn.TypeMap()
+	for i, f := range fields {
+		names[i] = f.Name
+		oids[i] = f.DataTypeOID
+		if t, ok := tm.TypeForOID(f.DataTypeOID); ok {
+			types[i] = t.Name
+		}
+	}
+	return names, oids, types
 }
 
 // readSet reads the rows of the statement rr is running into a ResultSet,
-// each cell the server's text output, packed into a cellArena. A read that
-// fails part-way keeps the rows before it; rr.Close reports the failure.
-func (s *Session) readSet(rr *pgconn.ResultReader, fields []pgconn.FieldDescription, prog *Progress) ResultSet {
+// each cell the server's text output, packed into a cellArena. A positive
+// maxRows stops at that many rows: a further row marks the set Truncated and
+// is left unread, for runStatement to cancel. A read that fails part-way
+// keeps the rows before it; rr.Close reports the failure.
+func (s *Session) readSet(rr *pgconn.ResultReader, fields []pgconn.FieldDescription, o runOptions) ResultSet {
+	var rs ResultSet
+	rs.Columns, rs.ColumnOIDs, rs.ColumnTypes = s.describe(fields)
 	n := len(fields)
-	rs := ResultSet{
-		Columns:     make([]string, n),
-		ColumnOIDs:  make([]uint32, n),
-		ColumnTypes: make([]string, n),
-	}
-	tm := s.conn.TypeMap()
-	for i, f := range fields {
-		rs.Columns[i] = f.Name
-		rs.ColumnOIDs[i] = f.DataTypeOID
-		if t, ok := tm.TypeForOID(f.DataTypeOID); ok {
-			rs.ColumnTypes[i] = t.Name
-		}
-	}
 	a := &cellArena{}
 	for rr.NextRow() {
+		if o.maxRows > 0 && len(rs.Rows) == o.maxRows {
+			rs.Truncated = true
+			break
+		}
 		vals := rr.Values()
 		row := a.row(n)
 		for i := range min(n, len(vals)) {
@@ -149,9 +271,48 @@ func (s *Session) readSet(rr *pgconn.ResultReader, fields []pgconn.FieldDescript
 			row[i] = a.str(vals[i])
 		}
 		rs.Rows = append(rs.Rows, row)
-		prog.AddRow()
+		o.progress.AddRow()
 	}
 	return rs
+}
+
+// streamSet writes the rows of the statement rr is running to r.sink,
+// retaining none, and returns the rows written. cut reports a set stopped at
+// maxRows, as readSet's Truncated; err a sink failure, which leaves the rest
+// unread for runStatement to cancel.
+func (s *Session) streamSet(rr *pgconn.ResultReader, fields []pgconn.FieldDescription, r *run) (n int, cut bool, err error) {
+	names, oids, _ := s.describe(fields)
+	// Paired with BeginSet on every exit, so a failed set still closes;
+	// EndSet's own error surfaces only when nothing else failed.
+	defer func() {
+		if endErr := r.sink.EndSet(n); endErr != nil && err == nil {
+			err = endErr
+		}
+	}()
+	if err = r.sink.BeginSet(names, oids); err != nil {
+		return 0, false, err
+	}
+	row := make([]string, len(fields))
+	isNull := make([]bool, len(fields))
+	for rr.NextRow() {
+		if r.opts.maxRows > 0 && n == r.opts.maxRows {
+			return n, true, nil
+		}
+		vals := rr.Values()
+		for i := range row {
+			if i >= len(vals) || vals[i] == nil {
+				row[i], isNull[i] = "NULL", true
+				continue
+			}
+			row[i], isNull[i] = string(vals[i]), false
+		}
+		if err = r.sink.Row(row, isNull); err != nil {
+			return n, false, err
+		}
+		n++
+		r.opts.progress.AddRow()
+	}
+	return n, false, nil
 }
 
 // statementError is the Messages entries for err, which ended statement st:

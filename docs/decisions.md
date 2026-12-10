@@ -644,3 +644,46 @@ protocol.
   sub-protocol needs a file the editor does not have; psql's `\copy` or
   a server-side file instead) and psql meta-commands (`\d`, `\i`), which
   are not SQL.
+
+## Results: the server's text, kinds by OID, psql's text layout (2026-12-10)
+
+P9.5's result rendering.
+
+- **Cells are the server's text output**, never re-formatted. Swept on
+  pg15 and pg18, it already is psql's rendering of every type: `numeric`
+  to its last digit (`NaN`, `1e30` in full), `timestamptz` in the
+  session's `TimeZone`, `interval` per `IntervalStyle`, arrays, ranges,
+  `json` as stored and `jsonb` normalised, `bytea` per `bytea_output`
+  (`\x…` by default), `uuid`, `inet`/`cidr`, geometric types, `money` in
+  the session's `lc_monetary`. Formatting a second time could only
+  disagree with psql and the session's settings.
+- **The type OID decides the rest** (`query.ColumnKind`): numbers
+  (int2/4/8, float4/8, oid, xid, xid8, cid) and decimals (numeric, money)
+  right-align, as psql's `column_type_alignment`; json/jsonb, xml and
+  bytea pick Show Value's panel; the kind types an export (gokit
+  `export.Kind`: decimals as JSON strings, bool `t`/`f` as true/false).
+  RowDescription reports a domain's base type, so a domain over int4
+  aligns as int4; an enum or other user type is text.
+- **Max fetch rows stops reading and cancels the statement**, on a
+  context of its own so the cancel is pgmo's cancel request (the session
+  survives, 57014 swallowed as asked-for). No cursor and no row-limited
+  portal: the statement runs as typed. The script stops there, as
+  goSSMS's does (a cut set means the run was not seen whole); inside a
+  transaction block the cancel fails it, and Messages says so.
+- **Results To Text is psql's aligned format** (border 1): centred
+  headers, numbers right, the last column unpadded, `+` where a cell's
+  line break goes on, `(n rows)` — a golden test holds it to psql -X's
+  bytes. goSSMS's SSMS look would be foreign to a PostgreSQL user, as
+  Messages are psql's words for the same reason. Columns are cut at
+  Options' max text column length, with no ellipsis, as goSSMS does.
+- **NULL is goSSMS's convention**: the grid and text show `NULL` (psql's
+  default shows nothing), a NULL is told from the string `'NULL'` by the
+  set's null bitmap; in a CSV file a NULL is an empty field, an empty
+  string `""` (gokit `export.RecordWriter`, PostgreSQL COPY CSV's rule).
+- **Show Value by type, then by shape**: json/jsonb open pretty-printed
+  (gokit `format.JSON`, half a second at most on the UI goroutine), xml
+  highlighted, a bytea whose first bytes are a picture in gossms's
+  picture viewer. A text column is sniffed only for shapes PostgreSQL's
+  own output cannot take: `{"key":` (an array is `{a,b}`), `[` … `]`
+  starting like a JSON element, `<` opening a tag (a circle is
+  `<(0,0),2>`).

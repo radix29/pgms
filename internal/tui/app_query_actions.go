@@ -227,7 +227,20 @@ func (a *App) queryMenu() controls.Menu {
 			Enabled: func() bool { return queryReconnectable(a.activeQueryPanel()) }},
 		{Divider: true},
 		{Label: "Refresh IntelliSense Cache", Shortcut: "Ctrl+R", Action: a.refreshCompletionCache, Enabled: anyPanel},
+		{Divider: true},
+		a.resultsModeItem("Results To Text", ResultsModeText),
+		a.resultsModeItem("Results To Grid", ResultsModeGrid),
+		a.resultsModeItem("Results To File", ResultsModeFile),
 	}}
+}
+
+// resultsModeItem is the Query menu's Results To item for mode, checked
+// while it is the active query panel's.
+func (a *App) resultsModeItem(label string, mode ResultsMode) controls.MenuItem {
+	return controls.MenuItem{Label: label,
+		Action:  func() { a.withQueryPanel(func(qp *QueryPanel) { qp.SetResultsMode(mode) }) },
+		Enabled: func() bool { return a.activeQueryPanel() != nil },
+		Checked: func() bool { qp := a.activeQueryPanel(); return qp != nil && qp.resultsMode == mode }}
 }
 
 // queryToolbar is the toolbar's query buttons (gossms's buildToolbar's
