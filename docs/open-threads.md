@@ -615,6 +615,20 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 - **Modal**: a long VACUUM FULL holds the window until it finishes or is
   cancelled; a Background Task form (P10.3's) would free it.
 
+## P11.1 activity collection: what it leaves out
+
+- **The monitor's own transactions are not subtracted** (about three a
+  second at the 2-second rate): pg_stat_database cannot tell them apart.
+- **No per-relation I/O on 15**: `pg_statio_*` is per database; the
+  cluster's I/O there is `pg_stat_database`'s and `pg_stat_bgwriter`'s
+  blocks, with no extends, evictions or writebacks.
+- **Latencies read 0 unless `track_io_timing` is on** (off on the lab
+  clusters); the dashboard should say so rather than draw 0 ms.
+- **`pgbench` is not installed** on the development machine
+  (`pg_wrapper: pgbench was not found in /usr/lib/postgresql/18/bin`),
+  though `testing.md` lists it; P11's 30-minute exit run needs it, or a load
+  of the test's own as P11.1's 40-second watch used.
+
 ## gokit: two copies until gossms switches
 
 gokit (D11) was extracted from gossms `765e0891e2a3`; gossms still has its own

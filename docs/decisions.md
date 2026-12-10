@@ -920,3 +920,47 @@ P10.4.
   which tables, materialized views and their parts now carry
   (`nodeData.Grants`); the database's owner from the tree's database node.
 
+## Activity collection: gossms's collector, PostgreSQL's counters, waits as a gauge (2026-12-10)
+
+P11.1.
+
+- **gossms's collector and store, ported as they are**: one Collector per
+  monitored server, its rate, pause, Trigger and coalesced controls, the
+  failure backoff, a 30-minute store whose newest 60 samples keep their
+  Detail. gossms's TempDB collector, Poller, helper procedures (sp_block,
+  sp_WhoIsActive), memory clerks and schedulers have no PostgreSQL
+  counterpart here: temp files are `pg_stat_database`'s, the blocking tree
+  is pgmo's `BlockingTree` (P11.3).
+- **No permission prologue**: every statistics view is readable by any role.
+  What `pg_stat_activity` withholds without `pg_read_all_stats` (another
+  role's state and wait) is counted as `SessionStats.Hidden` — a partial
+  picture the dashboard can say so of — not refused as gossms refuses
+  without VIEW SERVER STATE.
+- **Waits are a gauge**: PostgreSQL keeps no cumulative wait totals, so a
+  sample counts the processes working at the read by `wait_event_type`
+  (CPU for a working one that waits on nothing) — sampled average active
+  sessions, as pg_activity and Performance Insights show them. Working:
+  state active or fastpath; a stateless server process unless it waits on
+  Activity (its idle main loop) or Extension (an extension's idle worker,
+  pg_cron's launcher); never an Activity wait (a WAL sender reports active
+  while idle). Measured on pg15 and pg18. The reading session is left out.
+  The categories are the server's own type names, so labels read as
+  `pg_stat_activity` does.
+- **Rates over the server's clock**: each reading's `SampledAt`
+  (`statement_timestamp()`), not the client's, so a slow round trip does
+  not dilute them. A counter that went backwards, or a row whose
+  `stats_reset` moved, contributes nothing for that interval; a database or
+  `pg_stat_io` row absent from the previous read too.
+- **I/O on 15 is cluster blocks**: reads, hits and read time from
+  `pg_stat_database`, writes from the background writer's, the backends'
+  and the checkpoints' buffers (`IOFromBlocks`); `pg_statio_*` counts the
+  same per relation in each database, which a per-relation view (P11.2)
+  may read. From 16 `pg_stat_io`, WAL's rows (18) kept out of the data
+  total and counted as WAL writes/syncs, which 18 moved there from
+  `pg_stat_wal`; backend buffer writes from `pg_stat_io` from 16, from
+  `pg_stat_bgwriter` on 15.
+- **Cache hit with no lookups is 100%**: nothing missed the cache; a 0 would
+  draw an idle server as a cold one.
+- **The monitor's own reads count**: each is its own transaction, about
+  three a second at the 2-second rate, in TPS and buffer hits — as
+  gossms's own batches count in Batch Requests/sec.
