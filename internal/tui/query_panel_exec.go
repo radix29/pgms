@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -98,8 +99,12 @@ func (p *QueryPanel) Reconnect() {
 		old := p.conn
 		p.closeConnection()
 		p.app.connectForQueryPanel(p, old, p.database, func() {
-			p.app.setStatus(fmt.Sprintf("Reconnected to %s — new session (PID %d); the previous session's temporary tables, settings and transaction are gone",
-				connectTarget(old.Opts), p.pid))
+			gone := "temporary tables, settings and transaction"
+			if len(p.pins) > 0 {
+				gone = "temporary tables, transaction and settings but the toolbar's"
+			}
+			p.app.setStatus(fmt.Sprintf("Reconnected to %s — new session (PID %d); the previous session's %s are gone",
+				connectTarget(old.Opts), p.pid, gone))
 		})
 	})
 }
@@ -128,6 +133,7 @@ func (p *QueryPanel) closeConnection() {
 		p.conn.Close()
 	}
 	p.tx = query.TxIdle
+	p.settings = query.Settings{}
 }
 
 // endTransactionTimeout bounds the COMMIT or ROLLBACK a close, reconnect or
@@ -155,11 +161,16 @@ func (p *QueryPanel) endTransaction(commit bool, then func()) {
 		defer cancel()
 		err := sess.EndTransaction(ctx, commit)
 		state := sess.State()
+		// A ROLLBACK undoes a SET made inside the block.
+		settings, read := sess.Settings()
 		lost := sess.Lost()
 		p.app.postAndWake(func() {
 			p.executing, p.ending = false, ""
 			if p.session == sess {
 				p.tx = state.Tx
+				if read {
+					p.settings = settings
+				}
 			}
 			switch {
 			case err != nil && commit && errors.Is(err, query.ErrCommitRolledBack):
@@ -265,7 +276,7 @@ func (p *QueryPanel) startRun(text string, origin query.Origin, exportPath strin
 	prog := &query.Progress{}
 	// Read here, on the UI goroutine: Options may change cfg mid-run.
 	opts := []query.Option{query.WithProgress(prog), query.WithOrigin(origin),
-		query.WithMaxRows(p.app.cfg.MaxFetchRows)}
+		query.WithMaxRows(p.app.cfg.MaxFetchRows), query.WithAutocommit(!p.manualCommit)}
 	neutralize := !p.app.cfg.ExportKeepFormulas
 	// Snapshotted: closeConnection and connectForQueryPanel replace it on
 	// the UI goroutine while the run is in flight.
@@ -333,6 +344,13 @@ func (p *QueryPanel) noteSessionState(sess *query.Session, res *query.Result) (l
 		return true
 	}
 	p.tx = res.Tx
+	if res.SettingsRead {
+		pathChanged := !slices.Equal(p.settings.Schemas, res.Settings.Schemas)
+		p.settings = res.Settings
+		if pathChanged {
+			p.app.reloadCompletionPath(p)
+		}
+	}
 	return false
 }
 

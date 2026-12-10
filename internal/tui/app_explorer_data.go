@@ -114,7 +114,8 @@ func (a *App) showContextMenu(node *explorerNode, x, y int) {
 // every node and Disconnect on the server's, P8.4 the folder filter, P8.5
 // Properties (last, after Refresh), P8.7a Rename / Move to Schema / Delete,
 // P8.7b a folder's New <object>..., P9.4 New Query (first, on every node of
-// an open connection, in the node's database); Script As (P10) joins them
+// an open connection, in the node's database), P9.8 Use Database above it
+// on a database; Script As (P10) joins them
 // in gossms's position. Shared groups are spliced above
 // Refresh (insertBeforeRefresh), as SSMS does; which types get one is
 // decided by its own predicate (filterProps), not here.
@@ -139,7 +140,12 @@ func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
 	if sc := resolveConn(node); isConnected(sc) && node.data.Type != NodeLoading && node.data.Type != NodeError {
 		dbName := node.data.DBName
 		newQuery := controls.MenuItem{Label: "New Query", Action: func() { a.openQueryWithText(sc, dbName, "") }}
-		items = append([]controls.MenuItem{newQuery, {Divider: true}}, items...)
+		lead := []controls.MenuItem{newQuery, {Divider: true}}
+		if node.data.Type == NodeDatabase {
+			// Above New Query, as gossms's databaseMenuItems has it (P9.8).
+			lead = append([]controls.MenuItem{a.useDatabaseMenuItem(sc, node)}, lead...)
+		}
+		items = append(lead, items...)
 	}
 	return items
 }

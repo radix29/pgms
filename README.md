@@ -23,7 +23,9 @@ installer, client libraries or separate drivers.
   New, Rename, Move to Schema and Delete on every family that has them
   (CASCADE only when ticked), each gated on what the connected role may do.
 - **Query editor** with PostgreSQL highlighting (dollar quotes included),
-  completion that follows `search_path`, Format Document, results to grid,
+  completion that follows `search_path`, a session toolbar (database,
+  `search_path`, `statement_timeout`, Autocommit off), Format Document,
+  results to grid,
   text or file, notices and errors with SQLSTATE, and Show Value for JSON,
   arrays and pictures in `bytea` cells.
 - **Script As** and Generate Scripts for every object family.

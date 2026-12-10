@@ -17,6 +17,10 @@ import (
 // the active tab.
 func (p *QueryPanel) Draw(s tcell.Screen) {
 	layout.DrawTitleBar(s, p.rect, p.connInfoText(), p.editorHasFocus(), "")
+	if p.toolRect.H == 1 {
+		p.layoutSessionTools()
+		p.sessionTools.Draw(s, p.toolRect, nil, false)
+	}
 
 	p.editor.Draw(s)
 	if !p.resultsShown {

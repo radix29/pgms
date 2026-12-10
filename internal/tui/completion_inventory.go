@@ -221,8 +221,9 @@ func (inv *completionInventory) relationVisible(path []string, r *pgmo.CatalogRe
 	return inv.relation(path, "", r.Name) == r
 }
 
-// searchPath is the path names resolve through: the catalog's (the
-// database's pool sessions'), until a query tab passes its own session's.
+// searchPath is the path names resolve through by default: the catalog's
+// (the database's pool sessions'); a query tab passes its own session's
+// (sqlCompletion.searchPath).
 func (inv *completionInventory) searchPath() []string {
 	if inv.catalog == nil {
 		return nil

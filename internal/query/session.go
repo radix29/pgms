@@ -60,6 +60,9 @@ type SessionState struct {
 
 	// Tx is the transaction state.
 	Tx TxStatus
+
+	// Settings is what Open read of the session's settings (P9.8).
+	Settings Settings
 }
 
 // ErrSessionLost is what a run on a lost Session reports instead of running.
@@ -75,11 +78,15 @@ func Open(ctx context.Context, srv *pgmo.Server, database string) (*Session, Ses
 	}
 	s.conn = conn
 	s.pid = conn.PgConn().PID()
-	if err := conn.QueryRow(ctx, "SELECT pg_catalog.current_database()").Scan(&s.database); err != nil {
+	var set Settings
+	if err := conn.QueryRow(ctx, "SELECT pg_catalog.current_database(), "+settingsQuery[len("SELECT "):]).
+		Scan(&s.database, &set.SearchPath, &set.StatementTimeout, &set.Schemas); err != nil {
 		s.Close()
 		return nil, SessionState{}, err
 	}
-	return s, s.state(), nil
+	st := s.state()
+	st.Settings = set
+	return s, st, nil
 }
 
 // onNotice is the session's pgmo.NoticeHandler: the notice joins the run in

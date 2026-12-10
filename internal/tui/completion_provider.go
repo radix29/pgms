@@ -35,13 +35,30 @@ type sqlCompletion struct {
 	// since is when the editor's host opened: a snapshot read before it is
 	// reloaded once, so an object created since is offered.
 	since time.Time
-	buf   []rune
+	// path, when set, answers the search_path to resolve through in place
+	// of the database's pool's: a query tab's own session's (P9.8). nil or
+	// an empty answer falls back to the catalog's.
+	path func() []string
+	buf  []rune
 }
 
-// installCompletion makes ed complete names of database on sc.
-func (a *App) installCompletion(ed *editor.Editor, target func() (*db.ServerConn, string)) {
+// installCompletion makes ed complete names of database on sc, returning
+// the provider so a host can give it its own search_path.
+func (a *App) installCompletion(ed *editor.Editor, target func() (*db.ServerConn, string)) *sqlCompletion {
 	c := &sqlCompletion{app: a, ed: ed, target: target, since: time.Now()}
 	ed.SetCompletionProvider(c.provide)
+	return c
+}
+
+// searchPath is the path c resolves bare names through: its host's own, or
+// the catalog's.
+func (c *sqlCompletion) searchPath(inv *completionInventory) []string {
+	if c.path != nil {
+		if p := c.path(); len(p) > 0 {
+			return p
+		}
+	}
+	return inv.searchPath()
 }
 
 // loadingCompletionItem stands in for catalog names until the inventory's
@@ -154,7 +171,7 @@ func (c *sqlCompletion) candidates(pos *completionPosition, inv *completionInven
 		}
 		return []editor.CompletionItem{loadingCompletionItem}
 	}
-	path := inv.searchPath()
+	path := c.searchPath(inv)
 	switch {
 	case cur.AfterCast:
 		return c.typeItems(inv, path, nil, cur.Prefix)

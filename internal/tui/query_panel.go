@@ -77,10 +77,24 @@ type QueryPanel struct {
 	// opened on conn; nil exactly when conn is nil or closed.
 	session *query.Session
 	// database is the session's current_database(). Fixed by the
-	// connection: PostgreSQL has no USE (docs/ui-rules.md).
+	// connection: PostgreSQL has no USE (docs/ui-rules.md), so the
+	// toolbar's picker opens a new one (changeDatabase).
 	database string
 	// pid is the session's backend process id, shown in the connection bar.
 	pid uint32
+	// settings is the session's search_path, statement_timeout and
+	// current_schemas as last read (after every run), shown on the session
+	// toolbar; pins are the settings chosen there, set again on the tab's
+	// next session (query_panel_session.go).
+	settings query.Settings
+	pins     []sessionPin
+	// manualCommit is the toolbar's Autocommit off: each run opens a
+	// transaction block as psql's AUTOCOMMIT off does.
+	manualCommit bool
+	// sessionTools is the session settings toolbar, on row toolRect under
+	// the connection bar.
+	sessionTools controls.ToolRow
+	toolRect     core.Rect
 	// tx is the session's transaction state after its last statement,
 	// read from pgconn, never guessed (docs/ui-rules.md). It decides whether
 	// closing, reconnecting or quitting asks to commit first.
@@ -183,6 +197,7 @@ type queryDragZone int
 
 const (
 	qZoneSplitter queryDragZone = iota
+	qZoneTools
 	qZoneTabs
 	qZoneEditor
 	qZoneResults
@@ -205,6 +220,7 @@ func NewQueryPanel(app *App, title string) *QueryPanel {
 		splitter: layout.NewStackSplitter("─── Results ─── " + layout.ResizeHint),
 	}
 	results.SetStatusStyle(p.resultsStatusStyle)
+	p.buildSessionTools()
 	p.editor.SetIndentWidth(app.cfg.IndentWidth)
 	p.editor.SetIndentRule(sqledit.IndentRule)
 	sqledit.Configure(p.editor)
@@ -226,7 +242,7 @@ func NewQueryPanel(app *App, title string) *QueryPanel {
 	results.OnMenuItems = p.resultMenuItems
 	results.OnGridMenuItems = p.gridExportMenuItems
 	p.editor.OnRightClick = func(x, y int) { app.showClipboardMenu(p.editor, x, y) }
-	app.installCompletion(p.editor, func() (*db.ServerConn, string) { return p.conn, p.database })
+	app.installCompletion(p.editor, func() (*db.ServerConn, string) { return p.conn, p.database }).path = p.sessionPath
 	return p
 }
 
@@ -297,14 +313,26 @@ func docEquals(doc *editor.Document, s string) bool {
 // results.
 func (p *QueryPanel) SetBounds(x, y, w, h int) {
 	p.rect = core.Rect{X: x, Y: y, W: w, H: h}
-	// Row 0 is the connection bar; the splitter manages everything below it.
-	p.splitter.SetBounds(x, y+1, w, h-1)
+	// Row 0 is the connection bar, row 1 the session toolbar; the splitter
+	// manages everything below them.
+	p.toolRect = core.Rect{X: x, Y: y + 1, W: w, H: 1}
+	p.splitter.SetBounds(x, y+queryPanelHeaderRows, w, h-queryPanelHeaderRows)
 	p.layoutChildren()
+	p.layoutSessionTools()
+}
+
+// queryPanelHeaderRows is the connection bar and the session toolbar.
+const queryPanelHeaderRows = 2
+
+// layoutSessionTools places the toolbar's cells for their current labels.
+func (p *QueryPanel) layoutSessionTools() {
+	p.refreshSessionLabels()
+	p.sessionTools.Layout(p.toolRect, "")
 }
 
 func (p *QueryPanel) layoutChildren() {
 	if !p.resultsShown {
-		p.editor.SetBounds(p.rect.X, p.rect.Y+1, p.rect.W, p.rect.H-1)
+		p.editor.SetBounds(p.rect.X, p.rect.Y+queryPanelHeaderRows, p.rect.W, p.rect.H-queryPanelHeaderRows)
 		p.tabRect, p.statusRect = core.Rect{}, core.Rect{}
 		return
 	}

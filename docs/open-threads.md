@@ -482,7 +482,7 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 - **Not resolved**: a PL/pgSQL body's own variables and its `DECLARE`d
   names (the body is completed as SQL); `U&"…"` names (escapes undecoded);
   a parenthesised join's alias; columns added by a recursive CTE's
-  `SEARCH`/`CYCLE`; the session's own `search_path` (P9.8); temporary
+  `SEARCH`/`CYCLE`; temporary
   tables (another session's schema; the query panel's own temp schema
   could be read with its session).
 - **Not offered**: routine signatures/argument hints; DDL-specific lists
@@ -504,8 +504,9 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 - **Script Changes still goes to the clipboard** (§ P8.5a): opening it in
   a query window (gossms's `openQueryWithText`) now has its target, but
   retires `ScriptDialog` and changes three callers; a step of its own.
-- **The database is the connection's**: no picker yet (P9.8); New Query on
-  another database's node opens a tab there.
+- **The database is the connection's**: the toolbar's picker (P9.8)
+  opens a new connection; New Query on another database's node opens a tab
+  there.
 - **The connection bar names the server as connected through**: a service
   connection reads "service pg18", not the host it resolved to.
 
@@ -542,6 +543,22 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   `config.RecoveredDir` for File > Open, as goSSMS has it.
 - **File > Open has no .plan file** (gossms's .sqlplan): the EXPLAIN
   viewer is P12.
+
+## P9.8 session settings: what they leave out
+
+- **An empty search_path cannot be typed**: the prompt refuses an empty
+  value; `SET search_path = ''` in the editor does it, and the toolbar
+  shows it after the run. No Reset to the role's default either (`RESET`
+  in the editor).
+- **A script's own SET is not pinned**: Reconnect and a database change
+  set again only what was chosen on the toolbar.
+- **The settings read after a run is one more round trip**, inside an open
+  transaction too; a `statement_timeout` short enough to cancel
+  `current_setting` there would fail the transaction.
+- **Other settings** (`work_mem`, `role`, `timezone`, `application_name`)
+  have no cell: SET in the editor.
+- **Autocommit off is not saved** with the window or in Options: each tab
+  starts with it on, as psql starts.
 
 ## gokit: two copies until gossms switches
 

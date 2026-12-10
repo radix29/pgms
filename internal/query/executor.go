@@ -28,6 +28,8 @@ type runOptions struct {
 	progress *Progress
 	origin   Origin
 	maxRows  int
+	// manualCommit is WithAutocommit(false).
+	manualCommit bool
 }
 
 // WithProgress reports the rows read into prog. Rows streamed to a RowSink
@@ -187,8 +189,11 @@ func (s *Session) execute(ctx context.Context, script string, sink RowSink, opts
 	if pc.IsClosed() {
 		s.lost.Store(true)
 	}
-	res.SessionLost = s.lost.Load()
 	res.Tx = TxStatus(pc.TxStatus())
+	// Read back on every run but a failed transaction's: a script's own
+	// SET changes them as the toolbar does.
+	res.Settings, res.SettingsRead = s.readSettings()
+	res.SessionLost = s.lost.Load()
 	if r.cutCancelled && res.Tx == TxFailed && ctx.Err() == nil {
 		res.addError("Cancelling the statement at Max fetch rows failed the open transaction: ROLLBACK to continue.")
 	}
@@ -209,6 +214,13 @@ func (s *Session) runStatement(r *run, st sqltext.Statement) stmtOutcome {
 	ctx, stop := context.WithCancel(r.ctx)
 	defer stop()
 	res := r.res
+	if r.opts.manualCommit && TxStatus(s.conn.PgConn().TxStatus()) == TxIdle && !noBegin(st.Text) {
+		// Autocommit off: the block psql opens, unannounced as psql's is.
+		if _, err := s.conn.PgConn().Exec(ctx, "BEGIN").ReadAll(); err != nil {
+			res.Messages = append(res.Messages, statementError(r.ctx, err, st, r.opts.origin)...)
+			return stmtFailed
+		}
+	}
 	rr := s.conn.PgConn().ExecParams(ctx, st.Text, nil, nil, nil, nil)
 	cut := false
 	var sinkErr error

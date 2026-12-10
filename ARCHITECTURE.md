@@ -207,6 +207,7 @@ pgms/
 │       ├── query_panel_exec.go # Execute/Execute Selection on the session in the background, Cancel (cancel request), Reconnect, Close, endTransaction, setResult
 │       ├── query_panel_input.go # keys (F5, Ctrl+Enter, Ctrl+R, Ctrl+PgUp/PgDn, splitter) and mouse routing with drag zones
 │       ├── query_panel_export.go # Results To File (the destination asked first, rows streamed to CSV through a temp file committed only by a clean run) and Export Results (the set on screen, in the order shown, to CSV/TSV/JSON/XML; gokit export, kinds by type OID)
+│       ├── query_panel_session.go # the session settings toolbar under the connection bar (P9.8): Database picker (a new connection — no USE; Use Database on a database node, the active window's database emphasised), search_path and statement_timeout (set_config, set again on the next session), Autocommit off (psql's); the Query menu's items for them
 │       ├── query_panel_sort.go # the results grid's column sort: header click / cell menu, by type OID (integers, floats, numeric exactly, timestamptz by instant, NULL last), display-only permutation, large sets off the UI goroutine
 │       ├── query_panel_tabs.go # result tabs: a grid (or text) per set, Messages (error lines coloured, Enter/double-click goes to the error's line), alignment by column kind
 │       ├── query_panel_text.go # Results To Text: a set in psql's aligned format (centred headers, numbers right, "+" continuations, "(n rows)"), large sets formatted off the UI goroutine

@@ -587,7 +587,7 @@ inventory) over one pgmo read, `Database.Catalog`.
   (the first schema holding it); a shadowed or off-path user relation is
   offered schema-qualified; `information_schema` and other system schemas
   off the path only after their name. A query tab's own session path
-  replaces the pool's in P9.8.
+  replaces the pool's (P9.8, § Session settings).
 - **Names are exact** (`docs/db-rules.md`): a bare word is folded before it
   is looked up, a quoted one kept; matching the *typed prefix* is
   case-insensitive, as a convenience. Every insert goes through
@@ -751,3 +751,43 @@ P9.7.
   query panel to `config.RecoveredDir` under its title (a file's name once
   it has one); reopening one is File > Open, as in goSSMS. No automatic
   restore at the next start.
+
+## Session settings: a toolbar row, set_config, psql's AUTOCOMMIT off (2026-12-10)
+
+P9.8.
+
+- **A toolbar row of its own** under the connection bar, a `ToolRow` as
+  gossms's Plan Compare pickers are: Database ▾, search_path, Timeout,
+  Autocommit, each a value on its cell; the Query menu reaches each cell
+  through the same gate, for the keyboard. The app's icon Toolbar holds no
+  values.
+- **The database picker is a new connection**: PostgreSQL has no USE.
+  Choosing a database (the picker, or Object Explorer's Use Database —
+  gossms's item, above New Query, with the active window's database
+  emphasised) asks about an open transaction as Reconnect does, then dials
+  `RoleQuery` again with the database replaced; a failed dial leaves the
+  tab where it was. Every database is listed, one nobody may connect to
+  withheld with the reason.
+- **search_path and statement_timeout go through
+  `set_config($1, $2, false)`**: bound values, no quoting, and the server
+  validates them (its message, DETAIL and HINT in an alert). Refused inside
+  a transaction block: a bad value would fail the user's transaction, and a
+  ROLLBACK would undo the shown setting. A value set there is pinned and set
+  again on the tab's next session (Reconnect, a database change), as SSMS
+  re-issues a window's query options.
+- **What the toolbar shows is read, not remembered**: `current_setting`
+  for both and `current_schemas(true)` after every run (a script's own SET
+  shows) and after a close/reconnect prompt's COMMIT or ROLLBACK — except
+  in a failed transaction, which answers only ROLLBACK; the last reading
+  stands there. IntelliSense resolves the tab's bare names through that
+  `current_schemas`, not the pool's.
+- **Autocommit off is psql's AUTOCOMMIT off**: a BEGIN, unannounced,
+  before a statement run while the session is idle, except those psql's
+  `command_no_begin` exempts (transaction control, and what calls
+  PreventInTransactionBlock: VACUUM, CLUSTER without arguments, CREATE/DROP
+  DATABASE and TABLESPACE, `… INDEX CONCURRENTLY`, REINDEX DATABASE/SYSTEM
+  and `… CONCURRENTLY`, ALTER SYSTEM, DISCARD ALL); SAVEPOINT gets one, as
+  in psql. The block stays open for the user's COMMIT or ROLLBACK; the
+  close, reconnect and quit prompts guard it as any other. It is the
+  window's choice, read at each run, and turning it back on leaves an open
+  block open.

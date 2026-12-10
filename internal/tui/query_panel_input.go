@@ -129,6 +129,11 @@ func (p *QueryPanel) HandleMouse(ev *tcell.EventMouse) bool {
 		p.dragZone.Arm(ev, qZoneSplitter)
 		return true
 	}
+	// The toolbar acts on the press; qZoneTools swallows the drag.
+	if ev.Buttons() == tcell.Button1 && p.sessionTools.Press(p.toolRect, mx, my, p.app.contextMenu, p.rect) {
+		p.dragZone.Arm(ev, qZoneTools)
+		return true
+	}
 	if p.tabRect.H == 1 && my == p.tabRect.Y && ev.Buttons() == tcell.Button1 {
 		p.dragZone.Arm(ev, qZoneTabs)
 		p.tabBar().HandleMouse(ev)

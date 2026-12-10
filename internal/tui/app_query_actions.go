@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/radix29/gokit/fileutil"
 	"github.com/radix29/pgms/internal/config"
@@ -101,15 +103,20 @@ func (a *App) dialQueryPanel(ctx context.Context, qp *QueryPanel, opts config.Co
 	done func(err error) bool, onConnected func()) {
 	target := cmp.Or(profile, connectTarget(opts))
 	qp.connectingTo, qp.connectingDB = target, opts.Database
+	pins := slices.Clone(qp.pins)
 	a.setStatus(fmt.Sprintf("Connecting to %s...", target))
 
 	a.safego("connecting the query panel", func() {
 		newConn, err := db.Connect(ctx, opts, db.RoleQuery)
 		var sess *query.Session
 		var state query.SessionState
+		var pinFailures []string
 		if err == nil {
 			octx, cancel := context.WithTimeout(newConn.Server.Context(), childFetchTimeout)
 			sess, state, err = query.Open(octx, newConn.Server, "")
+			if err == nil && len(pins) > 0 {
+				state.Settings, pinFailures = applyPins(octx, sess, pins, state.Settings)
+			}
 			cancel()
 			if err != nil {
 				newConn.Close()
@@ -140,10 +147,14 @@ func (a *App) dialQueryPanel(ctx context.Context, qp *QueryPanel, opts config.Co
 				qp.closeConnection()
 			}
 			qp.conn, qp.session, qp.profile = newConn, sess, profile
-			qp.database, qp.pid, qp.tx = state.Database, state.PID, state.Tx
+			qp.database, qp.pid, qp.tx, qp.settings = state.Database, state.PID, state.Tx, state.Settings
 			a.setStatus(fmt.Sprintf("Connected to %s, database %s (PID %d)", target, state.Database, state.PID))
 			if onConnected != nil {
 				onConnected()
+			}
+			if len(pinFailures) > 0 {
+				a.alertDialog().ShowAlert("Session Settings",
+					"The new session did not take the toolbar's settings:\n"+strings.Join(pinFailures, "\n"))
 			}
 		})
 	})
@@ -297,7 +308,7 @@ func queryReconnectable(qp *QueryPanel) bool {
 // are P12, Results To Text/File P9.5).
 func (a *App) queryMenu() controls.Menu {
 	anyPanel := func() bool { return a.activeQueryPanel() != nil }
-	return controls.Menu{Label: "Query", Items: []controls.MenuItem{
+	return controls.Menu{Label: "Query", Items: append(append([]controls.MenuItem{
 		{Label: "New Query", Shortcut: "Ctrl+N", Action: a.newQueryPanel},
 		{Divider: true},
 		{Label: "Execute", Shortcut: "F5", Action: a.executeActiveQuery, Enabled: anyPanel},
@@ -307,12 +318,14 @@ func (a *App) queryMenu() controls.Menu {
 		{Label: "Reconnect", Action: a.reconnectActiveQuery,
 			Enabled: func() bool { return queryReconnectable(a.activeQueryPanel()) }},
 		{Divider: true},
+	}, a.sessionMenuItems()...), []controls.MenuItem{
+		{Divider: true},
 		{Label: "Refresh IntelliSense Cache", Shortcut: "Ctrl+R", Action: a.refreshCompletionCache, Enabled: anyPanel},
 		{Divider: true},
 		a.resultsModeItem("Results To Text", ResultsModeText),
 		a.resultsModeItem("Results To Grid", ResultsModeGrid),
 		a.resultsModeItem("Results To File", ResultsModeFile),
-	}}
+	}...)}
 }
 
 // resultsModeItem is the Query menu's Results To item for mode, checked

@@ -356,6 +356,11 @@ func (oe *ObjectExplorer) row(n *explorerNode, depth int) controls.TreeNode {
 	if n.data.Filter.active() {
 		label += " (filtered)"
 	}
+	// The active query window's database is drawn emphasised (P9.8).
+	current := false
+	if n.data.Type == NodeDatabase && oe.app.panels != nil {
+		current = activeDatabase(oe.app.activeQueryPanel(), resolveConn(n), n.data.DBName)
+	}
 	style := oe.app.cfg.IconStyle
 	icon := nodeIcon(n.data, style, n.Expanded)
 	return controls.TreeNode{
@@ -363,6 +368,7 @@ func (oe *ObjectExplorer) row(n *explorerNode, depth int) controls.TreeNode {
 		Icon:     icon,
 		IconText: nodeIconText(icon, style),
 		Dim:      n.data.dimmed(),
+		Emphasis: current,
 		HasKids:  hasChildren(n.data.Type),
 	}
 }

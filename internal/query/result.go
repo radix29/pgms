@@ -153,6 +153,12 @@ type Result struct {
 	// included.
 	Tx TxStatus
 
+	// Settings is the session's settings after the run; SettingsRead is
+	// false when they could not be read (a failed transaction answers only
+	// ROLLBACK, a lost session nothing), and the last known stand.
+	Settings     Settings
+	SettingsRead bool
+
 	// MaxRows is the WithMaxRows cap the run used, 0 for none.
 	MaxRows int
 
