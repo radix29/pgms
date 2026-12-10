@@ -35,6 +35,11 @@ type DetailBrowser struct {
 	// the button a no-op.
 	OnRefresh func()
 
+	// OnRowEnter opens the selected row's child after the grid declines plain
+	// Enter, as a double-click does (gossms 8032d32); false when the row
+	// names none.
+	OnRowEnter func(row int) bool
+
 	// refreshRect is the title bar's refresh button, positioned by SetBounds;
 	// zero-width when the panel is too narrow to fit it.
 	refreshRect core.Rect
@@ -150,6 +155,7 @@ const detailTitlePrefix = "Object Explorer Details"
 func NewDetailBrowser() *DetailBrowser {
 	grid := controls.NewDataGrid()
 	grid.SetCellCursor(true)
+	grid.SetFrameEdges(true, true) // flush in the panel frame: docs/ui-rules.md § Panels
 	// Numeric columns right-align.
 	grid.SetAutoAlign(listAutoAlign)
 	db := new(DetailBrowser{
@@ -556,6 +562,7 @@ func (db *DetailBrowser) Draw(s tcell.Screen) {
 		db.grid.DrawOverlay(s)
 		return
 	}
+	db.grid.SetTrailingSeparator(true)
 	db.grid.Draw(s)
 	db.drawCharts(s)
 	db.drawChartTooltip(s)
@@ -575,7 +582,15 @@ func (db *DetailBrowser) HandleKey(ev *tcell.EventKey) bool {
 		db.tooltip = nil
 		return true
 	}
-	return db.grid.HandleKey(ev)
+	if db.grid.HandleKey(ev) {
+		return true
+	}
+	if ev.Key() == tcell.KeyEnter && ev.Modifiers() == tcell.ModNone && db.OnRowEnter != nil {
+		if row := db.grid.SelectedRow(); row >= 0 {
+			return db.OnRowEnter(row)
+		}
+	}
+	return false
 }
 
 // dbDragZone names what owns the current mouse gesture.
@@ -690,6 +705,8 @@ func (a *App) newDetailBrowser() *DetailBrowser {
 			db.grid.ShowValue()
 		}
 	}
+	// Enter opens the same child; on a row naming none it does nothing.
+	db.OnRowEnter = func(row int) bool { return a.drillIntoRow(db, row) }
 	db.grid.OnMenuItems = func() []controls.MenuItem {
 		items := db.sortMenuItems()
 		if ops := a.detailMenuItems(db); len(ops) > 0 {

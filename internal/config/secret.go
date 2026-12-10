@@ -93,7 +93,10 @@ func decryptPassword(key []byte, c Connection) (string, bool) {
 		return "", true
 	}
 	encoded, ok := strings.CutPrefix(c.Password, aadPrefix)
-	if !ok {
+	// The prefix alone is not an empty password (that is stored as ""):
+	// secret.Open would open "" as one, and Save then re-seal it over the
+	// stored value (gossms d5a405d).
+	if !ok || encoded == "" {
 		return "", false
 	}
 	return secret.Open(key, encoded, connectionAAD(c))

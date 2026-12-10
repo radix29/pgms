@@ -7,7 +7,9 @@ import (
 	"github.com/gdamore/tcell/v3"
 	"github.com/radix29/pgms/internal/config"
 	"github.com/radix29/tuikit/controls"
+	"github.com/radix29/tuikit/core"
 	"github.com/radix29/tuikit/dialogs"
+	"github.com/radix29/tuikit/theme"
 	"github.com/radix29/tuikit/tuikittest"
 )
 
@@ -68,9 +70,79 @@ func TestFrameDrawsEveryRegion(t *testing.T) {
 	if x, y, ok := scr.Find("Object Explorer Details"); !ok || y < 1 || y >= 29 || x < 30 {
 		t.Errorf("Object Explorer Details at (%d,%d), found %v; want in the panel area", x, y, ok)
 	}
-	if y := scr.RowOf("F1 Help"); y != 29 {
-		t.Errorf("status message on row %d, want 29 (the last)", y)
+	if y := scr.RowOf("Ready"); y != 28 {
+		t.Errorf("status message on row %d, want 28 (above the button row)", y)
 	}
+	if y := scr.RowOf("10Quit"); y != 29 {
+		t.Errorf("footer buttons on row %d, want 29 (the last)", y)
+	}
+}
+
+// The panels share one frame (PanelManager.SetFramed), whose left edge is the
+// splitter bar it shares with Object Explorer's (SetJoinedFrames): ┬/┴ drawn
+// active, since it belongs to whichever side has focus. The rest of the
+// frame follows the real focus, in every built-in theme and size, and with
+// no panel open; a hidden explorer leaves the panels a frame of their own at
+// column 0.
+func TestWorkspaceFrameTracksLayoutAndFocus(t *testing.T) {
+	saved := *theme.Active()
+	t.Cleanup(func() { theme.SetPalette(saved) })
+	a := newFrameApp(100, 30)
+	s := screenOf(a)
+	check := func(focused bool) {
+		t.Helper()
+		a.draw()
+		r := a.panels.Bounds()
+		if r != a.explorerSplit.SecondRect() {
+			t.Fatalf("panels at %v, want the splitter's second rect %v", r, a.explorerSplit.SecondRect())
+		}
+		style := theme.StyleBorder()
+		if focused {
+			style = theme.StyleActiveBorder()
+		}
+		type point struct {
+			x, y  int
+			ch    rune
+			style tcell.Style
+		}
+		left := []point{{r.X, r.Y, '┬', theme.StyleActiveBorder()}, {r.X, r.Bottom() - 1, '┴', theme.StyleActiveBorder()}}
+		if a.explorerHidden() {
+			left = []point{{r.X, r.Y, '┌', style}, {r.X, r.Bottom() - 1, '└', style}}
+		}
+		for _, p := range append(left,
+			point{r.Right() - 1, r.Y, '┐', style}, point{r.Right() - 1, r.Bottom() - 1, '┘', style},
+			point{r.X + r.W/2, r.Bottom() - 1, '─', style},
+		) {
+			if s.RuneAt(p.x, p.y) != p.ch || s.StyleAt(p.x, p.y) != p.style {
+				t.Fatalf("(%d,%d) = %q, want %q in the right style; panels %v", p.x, p.y, s.RuneAt(p.x, p.y), p.ch, r)
+			}
+		}
+	}
+	for _, palette := range []theme.Palette{theme.Default, theme.Light, theme.MC, theme.MCRetro} {
+		theme.SetPalette(palette)
+		for _, size := range []core.Rect{{W: 100, H: 30}, {W: 60, H: 18}, {W: 20, H: 5}} {
+			s.SetSize(size.W, size.H)
+			a.layoutAll()
+			a.focusExplorer()
+			check(false)
+			a.focusPanels()
+			check(true)
+			a.hideExplorer()
+			check(true)
+			if x := a.panels.Bounds().X; x != 0 {
+				t.Fatalf("hidden explorer: panels start at column %d, want 0", x)
+			}
+			a.showExplorer()
+			check(true)
+		}
+	}
+	a.panels.RemovePanel(0)
+	s.SetSize(100, 30)
+	a.layoutAll()
+	a.focusExplorer()
+	check(false)
+	a.focusPanels()
+	check(true)
 }
 
 // F1 opens Help, F10 opens the menu bar, and a click on the status row opens
@@ -95,7 +167,7 @@ func TestGlobalKeysOpenTheirOverlays(t *testing.T) {
 		t.Fatal("a second F10 did not close the menu bar")
 	}
 
-	a.testClickAt(10, 29)
+	a.testClickAt(10, 28)
 	if a.modals.Top() != Dialog(a.statusHistoryDialog) {
 		t.Fatalf("status-row click: top dialog = %T, want Status History", a.modals.Top())
 	}

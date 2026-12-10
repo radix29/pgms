@@ -856,6 +856,38 @@ func TestLoadMarksAnUndecryptablePasswordUnreadable(t *testing.T) {
 	}
 }
 
+// A stored password that is the prefix alone opens as nothing: it is
+// unreadable, and Save writes it back as it was rather than sealing "" over it.
+func TestPrefixOnlyPasswordRemainsUnreadableOnSave(t *testing.T) {
+	cfgDir := scratchConfigDir(t)
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c := testConn(aadPrefix)
+	c.RememberPassword = true
+	data, err := json.Marshal(&Config{Connections: []Connection{c}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(cfgDir, "config.json")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Load()
+	if len(cfg.Connections) != 1 {
+		t.Fatalf("loaded %d connections, want 1", len(cfg.Connections))
+	}
+	if !cfg.Connections[0].PasswordUnreadable() {
+		t.Error("prefix-only password was not marked unreadable")
+	}
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if got := readStoredPassword(t, path); got != aadPrefix {
+		t.Errorf("saved password = %q, want original %q", got, aadPrefix)
+	}
+}
+
 // A log past the limit moves to .1 and a fresh one starts; one under it is
 // appended to. Only one generation is kept.
 func TestOpenLogFileRotatesOnlyPastTheLimit(t *testing.T) {

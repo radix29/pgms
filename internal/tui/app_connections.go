@@ -135,6 +135,7 @@ func (a *App) disconnect(sc *db.ServerConn) {
 	}
 	// Before the tree drops the nodes: PurgeConn finds them by connection.
 	a.detailBrowser.PurgeConn(sc)
+	a.purgeCompletion(sc)
 	a.explorer.RemoveRootByConn(sc)
 	a.setStatus("Disconnected")
 }

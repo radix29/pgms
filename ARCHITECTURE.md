@@ -110,7 +110,7 @@ pgms/
 │   ├── cli/                 # the command line (P16): spec, args, connect, output, safety, audit, agent, cmd, clitest
 │   └── tui/                 # the application: app shell, Object Explorer, Details, Properties, query panels, dialogs
 │       ├── sqledit/         # what makes a tuikit editor a PostgreSQL editor: highlighter, line states, Ctrl+Enter statement, indent, word rules
-│       ├── sqlparse/        # completion scope: tokens, CTEs, aliases, clause state
+│       ├── sqlparse/        # completion scope: tokens, cursor context, the query tree (CTEs, derived tables, aliases, set operations, DML targets), clause state
 │       ├── planview/        # EXPLAIN viewer control: graph, tree, JSON, text tabs
 │       ├── dashboard/       # Activity Monitor dashboard layouts over a plain view model
 │       ├── gate/            # may this connection be offered this action? privileges and role attributes; fails open
@@ -124,6 +124,11 @@ pgms/
 │       ├── app_panel_close.go # closing a panel (Disposable, memory reclaim), Ctrl+W, requestQuit
 │       ├── app_saves.go     # config.json saves off the UI goroutine (saveConfig, one job at a time) and FlushSaves after the loop
 │       ├── clipboard.go     # Copy/Cut/Paste/Select All over the active target (dialog field or panel host), the text-field right-click menu
+│       ├── completion_candidates.go # IntelliSense's popup rows: relations, schemas, routines, types, columns, references (pgsql.QuoteIdent on every insert), nameMatch, sortItems, softenExactMatches
+│       ├── completion_inventory.go # IntelliSense's metadata: one pgmo.Catalog per identity and database (completionKey), loaded on first use (latest, repair on panic), indexed by schema and name, search_path lookups, the editors waiting on a load
+│       ├── completion_keywords.go # IntelliSense's keyword lists per position: a statement's first word, after a FROM item, beside an expression's columns
+│       ├── completion_provider.go # the SQL editor's completion provider (installCompletion): the cursor's statement and scope (sqlparse), then relations, columns, members, types or keywords by position
+│       ├── completion_relations.go # resolving a statement's references to columns: relations through the search_path, CTEs ahead of tables, derived tables' and CTE bodies' select lists, functions' result columns, alias column lists
 │       ├── connect_dialog.go # Connect to Server: fields, Service and SSL Mode choices, the editable Connection String tab (pgmo.ParseConnectionString), the attempt's spinner and cancel
 │       ├── connect_dialog_draw.go # its layout (two panes or one by terminal width), tab bar, password hint, spinner
 │       ├── connect_dialog_history.go # its History pane: saved connections, row labels, Delete and Profile...
@@ -199,7 +204,8 @@ pgms/
 │       ├── server_settings_props.go # Server Settings (the Settings folder's and each setting's Properties): Settings (pg_settings filtered, the selected one's details, ALTER SYSTEM SET/RESET then pg_reload_conf), Configuration Files (pg_file_settings, read-only)
 │       ├── table_props.go   # Table Properties: General (owner, row-level security), Columns and Constraints (read-only grid + detail), Storage (size, tablespace, storage parameters; storageForm, shared), Privileges, Comment
 │       ├── tablespace_props.go # Tablespace Properties: General (owner, location, size), Options (the four planner/I/O parameters), Privileges, Comment
-│       ├── status_history_dialog.go # every status message this session, newest first (click the status bar)
+│       ├── status_history_dialog.go # every status message this session, newest first (click the status line)
+│       ├── status_menu.go   # the footer's ten numbered buttons (Midnight Commander's function-key bar): the focused pane's actions, Alt+1..9/Alt+0, More
 │       ├── tree_node.go     # NodeType (the tree's node kinds), nodeData (the PostgreSQL payload of a node), nodeKey
 │       ├── tree_node_icons.go # nodeIcon: a node's glyph per icon style, folder open/closed, dimmed
 │       ├── tree_node_kinds.go # nodeKinds: one row per NodeType (folder/object/expandable, display name, glyphs)

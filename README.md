@@ -35,6 +35,10 @@ installer, client libraries or separate drivers.
 - **Backup and restore** through `pg_dump` and `pg_restore`.
 - **Replication** (read-only) and **pg_cron** jobs where installed.
 
+The footer is a status line and, like Midnight Commander's function-key bar,
+ten numbered buttons whose actions follow the focused pane (**1Help** and
+**10Quit** always; **Alt+1..9** and **Alt+0** press them).
+
 Keybindings, menus and behaviour follow goSSMS wherever the feature exists in
 both. A command-line mode like goSSMS's is planned after v1.
 

@@ -69,7 +69,7 @@ func TestDecryptEmptyString(t *testing.T) {
 
 func TestDecryptGarbageReturnsEmpty(t *testing.T) {
 	key := make([]byte, 32)
-	cases := []string{"not base64!!", "aGVsbG8=", "AAAA", aadPrefix + "not base64!!", aadPrefix + "AAAA"}
+	cases := []string{"not base64!!", "aGVsbG8=", "AAAA", aadPrefix + "not base64!!", aadPrefix + "AAAA", aadPrefix}
 	for _, garbage := range cases {
 		got, ok := decryptPassword(key, testConn(garbage))
 		if ok || got != "" {

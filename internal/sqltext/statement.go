@@ -106,3 +106,34 @@ func trimStatementRange(lines [][]rune, sr, sc, er, ec int) (int, int, int, int,
 	}
 	return sr, sc, er, ec, true
 }
+
+// StatementSpan returns the raw bounds [start, end) in buf of the statement
+// holding offset at, cut by the same psql ';' rule as SplitStatements and
+// StatementAt: start is just past the previous statement's ';' (or 0), end
+// is the offset of the statement's own ';' (or len(buf) when none ends it).
+// Nothing is trimmed. An offset on a ';' belongs to the statement it ends and
+// one just past it to the next, so completion right after "SELECT 1;" reads a
+// new statement. buf is a whole script, '\n' between lines.
+//
+// It lexes from the start of buf up to the end of the statement, so its cost
+// is the prefix's length, not the script's.
+func StatementSpan(buf []rune, at int) (start, end int) {
+	var sp splitter
+	var st State
+	for i := 0; i < len(buf); {
+		fresh := st.Mode == ModeNormal
+		var t Token
+		t, st = Next(buf, i, len(buf), st)
+		if t.Kind == KindEnd {
+			break
+		}
+		i = t.End
+		if fresh && sp.feed(buf, t) {
+			if at <= t.Start {
+				return start, t.Start
+			}
+			start = t.End
+		}
+	}
+	return start, len(buf)
+}

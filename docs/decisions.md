@@ -569,3 +569,39 @@ lexes.
   string colour (`docs/open-threads.md`).
 - **`"` is the only sigil that opens completion**: `#` and `@` are
   operators in PostgreSQL, and `$` starts a parameter, not a name.
+
+## Completion: one catalog snapshot, the server's search_path, names exact (2026-12-10)
+
+P9.3's IntelliSense is goSSMS's shape (`sqlparse` → provider → per-database
+inventory) over one pgmo read, `Database.Catalog`.
+
+- **One snapshot per identity and database**, system schemas included:
+  `pg_catalog` is on every path, so `pg_class` and `now()` are the
+  editor's names as much as the user's tables. Only the TOAST and other
+  sessions' temporary schemas are left out. An editor opened after the
+  snapshot was read reloads it once, so a just-created object is offered;
+  the old snapshot answers meanwhile.
+- **The search_path is the server's**: `current_schemas(true)` on the
+  database's pool, `$user` expanded and the implicit `pg_catalog` placed
+  where the server places it. A bare name offers what it resolves to
+  (the first schema holding it); a shadowed or off-path user relation is
+  offered schema-qualified; `information_schema` and other system schemas
+  off the path only after their name. A query tab's own session path
+  replaces the pool's in P9.8.
+- **Names are exact** (`docs/db-rules.md`): a bare word is folded before it
+  is looked up, a quoted one kept; matching the *typed prefix* is
+  case-insensitive, as a convenience. Every insert goes through
+  `pgsql.QuoteIdent`; keyword-named built-ins (`left`, `substring`,
+  `current_user`) are written bare, and the SQL value functions without
+  parentheses (`current_user()` is a syntax error on pg15 and pg18).
+- **A CTE hides a relation of the same name**, as the server resolves it;
+  a CTE body resolves against every visible CTE, itself included (WITH
+  RECURSIVE), with a depth cap ending a self-reference.
+- **Statements end at `;` only** (`sqltext.StatementSpan`, psql's rule):
+  goSSMS's verb-based narrowing for statements stacked without one is not
+  ported — PostgreSQL reads them as one statement too.
+- **Keywords are positional and short**: a statement's first word, what
+  follows a FROM item, an expression's operators (only once a prefix is
+  typed); not the server's whole list. Functions in FROM are the
+  set- or row-returning ones; routines returning `internal`, `trigger` and
+  the other handler pseudo-types are never offered.

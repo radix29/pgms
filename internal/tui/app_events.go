@@ -156,6 +156,22 @@ func (a *App) handleGlobalKey(ev *tcell.EventKey) (handled, quit bool) {
 			return true, false
 		}
 	case tcell.KeyRune:
+		// Alt+1..9 and Alt+0 (the tenth, as F10 follows F9) press the
+		// numbered footer buttons; a panel's open menu takes them first.
+		if ev.Modifiers() == tcell.ModAlt {
+			if r := core.EvRune(ev); r >= '0' && r <= '9' {
+				if a.panels.OverlayActive() {
+					a.panels.HandleKey(ev)
+				} else if a.statusMenu != nil {
+					position := int(r - '0')
+					if position == 0 {
+						position = 10
+					}
+					a.statusMenu.RunPosition(position, a.contextMenu, a.statusMenuRect)
+				}
+				return true, false
+			}
+		}
 		// Alt+G is View > Group by Schema, whatever has focus — SSMS has no
 		// key for it; G for Group. Alt+Shift+G arrives as 'G' and counts
 		// too; Ctrl+Alt+G (AltGr on many layouts) does not.
@@ -184,7 +200,6 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		kd.RecordMouse(ev)
 	}
 	mx, my := ev.Position()
-	_, h := a.screen.Size()
 
 	// freshPress is true only for the Button1 event starting a gesture, not
 	// tcell's resends while held.
@@ -258,12 +273,19 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		return
 	}
 
-	if my == h-1 {
-		// freshPress, so a drag drifting across the status row doesn't pop the
-		// dialog.
+	if a.statusRect.Contains(mx, my) {
+		// freshPress, so a drag drifting across the status line doesn't pop
+		// the dialog.
 		a.gestureOwner.Arm(ev, ownerStatusRow)
 		if freshPress {
 			a.statusHistoryDialog.Show()
+		}
+		return
+	}
+	if a.statusMenuRect.Contains(mx, my) {
+		a.gestureOwner.Arm(ev, ownerStatusRow)
+		if freshPress && a.statusMenu != nil {
+			a.statusMenu.Press(a.statusMenuRect, mx, my, a.contextMenu, a.statusMenuRect)
 		}
 		return
 	}

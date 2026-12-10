@@ -235,6 +235,9 @@ func (db *DetailBrowser) prepareObjectPane(app *App, node *explorerNode) {
 			p.definition = editor.NewEditor(sqledit.Highlighter(theme.Active()))
 			sqledit.Configure(p.definition)
 			p.definition.SetReadOnly(true)
+			// Against the panel frame's side, above the child pane's splitter bar
+			// (or, definition only, the frame's bottom): docs/ui-rules.md § Panels.
+			p.definition.SetFrameEdges(true, true)
 			p.definition.SetText(definitionLoading)
 			p.definition.OnRightClick = func(x, y int) { app.showClipboardMenu(p.definition, x, y) }
 		}
@@ -269,6 +272,11 @@ func (p *objectDetailPane) layout(body core.Rect) {
 	p.split.SetBounds(body.X, body.Y, body.W, body.H)
 	top, bottom := p.split.FirstRect(), p.split.SecondRect()
 	leftW := min(objectSelectorWidth, max(top.W/3, 0))
+	// The selector's right edge is the │ draw puts before the summary
+	// (propsRect.X-1), which stands in for a frame there: no column bar or │
+	// scrollbar track beside it. Its last column's bar is dropped too (draw),
+	// since a narrow column puts it short of the edge.
+	db.grid.SetFrameBottom(true) // the child pane's splitter bar is below
 	db.grid.SetBounds(top.X, top.Y, leftW, top.H)
 	// One column between the selector and the summary for its rule.
 	p.propsRect = core.Rect{X: top.X + leftW + 1, Y: top.Y, W: max(top.W-leftW-1, 0), H: top.H}
@@ -390,12 +398,13 @@ func (p *objectDetailPane) draw(s tcell.Screen) {
 	}
 	p.split.Draw(s)
 	if r := p.db.grid.Bounds(); r.W > 0 && r.H > 0 {
+		p.db.grid.SetTrailingSeparator(false)
 		p.db.grid.Draw(s)
 	}
 	r := p.propsRect
 	if r.W > 0 && r.H > 0 {
 		for y := range r.H {
-			core.DrawTextClipped(s, r.X-1, r.Y+y, 1, theme.StyleGridRow(), "│")
+			p.drawDivider(s, r.X-1, r.Y+y)
 		}
 		if p.definition != nil {
 			drawClipped(s, r, p.definition.Draw)
@@ -404,6 +413,18 @@ func (p *objectDetailPane) draw(s tcell.Screen) {
 		}
 	}
 	p.child.Draw(s)
+}
+
+// drawDivider draws one cell of the │ between the selector and the summary:
+// ┤ where a line the selector drew runs into it (its header separator), so
+// the line meets the divider as it meets the panel frame.
+func (p *objectDetailPane) drawDivider(s tcell.Screen, x, y int) {
+	divider := "│"
+	switch left, _, _ := s.Get(x-1, y); left {
+	case "─", "┼", "├", "┬", "┴", "┌", "└":
+		divider = "┤"
+	}
+	core.DrawTextClipped(s, x, y, 1, theme.StyleGridRow(), divider)
 }
 
 // drawProperties draws the metrics as label: value lines, the labels in a

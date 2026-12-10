@@ -83,6 +83,16 @@ type ObjectExplorer struct {
 // its root.
 func NewObjectExplorer(app *App) *ObjectExplorer {
 	oe := &ObjectExplorer{app: app, view: controls.NewTreeView()}
+	// The highlight marks where the keys go: with the panels focused, the
+	// footer's actions are theirs, not the tree selection's (gossms a048389).
+	oe.view.SetHideInactiveSelection(true)
+	// Tree text one column in from the border, roots at the first inner
+	// column (gossms d5a405d).
+	oe.view.SetContentLeftPadding(1)
+	oe.view.SetRootContentLeftPadding(0)
+	// Its right border is the explorer | panels splitter bar (newVerticalSplitter),
+	// whose drag takes every press on it: the scrollbar can't live there.
+	oe.view.SetInsetScrollbar(true)
 	oe.tree = controls.NewTreeModel[*explorerNode](oe.view)
 	oe.tree.Row = oe.row
 	oe.tree.Placeholder = func(*explorerNode) controls.TreeNode {

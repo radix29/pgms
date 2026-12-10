@@ -87,3 +87,24 @@ func TestStatementAtSelectsWhatSplitStatementsRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestStatementSpan(t *testing.T) {
+	buf := []rune("SELECT 1; SELECT (1;2) FROM t;\nCREATE FUNCTION f() BEGIN ATOMIC SELECT 1; END; x")
+	for _, c := range []struct {
+		at, start, end int
+	}{
+		{0, 0, 8},
+		{8, 0, 8},   // on the ';' that ends it
+		{9, 9, 29},  // just past it: the next statement
+		{20, 9, 29}, // a ';' in parentheses ends nothing
+		{45, 30, 77},
+		{len(buf), 78, len(buf)},
+	} {
+		if s, e := StatementSpan(buf, c.at); s != c.start || e != c.end {
+			t.Errorf("StatementSpan(%d) = %d, %d, want %d, %d", c.at, s, e, c.start, c.end)
+		}
+	}
+	if s, e := StatementSpan([]rune("SELECT ';' -- ;\n"), 3); s != 0 || e != 16 {
+		t.Errorf("a ';' in a literal or comment: got %d, %d, want 0, 16", s, e)
+	}
+}

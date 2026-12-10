@@ -74,8 +74,16 @@ type App struct {
 	toolbar     *controls.Toolbar
 	contextMenu *controls.ContextMenu
 
-	// statusText is the status bar's message.
+	// statusText is the status line's message.
 	statusText string
+
+	// statusRect is the footer's message line, statusMenuRect its button row
+	// below (status_menu.go); both zero while the terminal is too small.
+	statusRect, statusMenuRect core.Rect
+
+	// statusMenu is the button row as last drawn: the click and Alt+digit
+	// paths act on what is on screen.
+	statusMenu *controls.ToolRow
 
 	// statusHistoryDialog records every status message from startup, open or
 	// not, and logStatus feeds it from background goroutines, so unlike every
@@ -104,6 +112,10 @@ type App struct {
 	savedFilters map[filterKey]*nodeFilter
 	filterMu     sync.Mutex
 
+	// completion is IntelliSense's catalog snapshots, one per server
+	// identity and database (completionKey, completion_inventory.go).
+	completion map[string]*completionInventory
+
 	// saves is the background config saves (app_saves.go).
 	saves appSaves
 
@@ -129,10 +141,9 @@ type App struct {
 	reclaiming atomic.Bool
 }
 
-// readyStatus is the status bar's opening message: the keys that work
-// before anything is open. Grows with the actions (Ctrl+N with P9), as
-// gossms's.
-const readyStatus = "Ready  |  F9 Connect  |  F1 Help  |  F10 Menu  |  Ctrl+Q Quit"
+// readyStatus is the status line's opening message. The keys that work
+// before anything is open are on the button row below it (gossms 10f5be3).
+const readyStatus = "Ready"
 
 // NewApp constructs the application.
 func NewApp() *App {
@@ -288,6 +299,7 @@ func (a *App) buildUI() {
 	a.explorerSplit = newVerticalSplitter()
 
 	a.panels = layout.NewPanelManager()
+	a.panels.SetFramed(true)
 	a.panels.EmptyText = "(no panels open)"
 	a.panels.OnCloseTab = a.requestClosePanel
 	a.detailBrowser = a.newDetailBrowser()
@@ -312,9 +324,17 @@ func (a *App) buildUI() {
 
 // newVerticalSplitter is the app's explorer | panels split: the explorer
 // starts at 30% and can take at most 80%.
+//
+// The bar is the one border the explorer's frame and the panels' frame share
+// (SetJoinedFrames), not a line between two borders of their own, which cost
+// three columns. Focus marks it as always belonging to the focused frame:
+// keyboard focus is always on one side or the other, and each draws it as
+// part of its box.
 func newVerticalSplitter() *layout.Splitter {
 	sp := layout.NewSplitter(layout.SplitterVertical, 0.3)
 	sp.SetLimits(0.1, 0.8)
+	sp.SetJoinedFrames(true)
+	sp.Focus(true)
 	return sp
 }
 
@@ -325,12 +345,21 @@ func (a *App) layoutAll() {
 	// every key, so the smallest sizes are where re-fitting matters most.
 	a.modals.Relayout()
 
+	// Zero until placed below: a too-small terminal draws no footer and
+	// takes no click on one.
+	a.statusRect, a.statusMenuRect = core.Rect{}, core.Rect{}
+	if a.statusMenu != nil {
+		a.statusMenu.Layout(core.Rect{}, "")
+	}
 	w, h := a.screen.Size()
 	if w < 20 || h < 5 {
 		return
 	}
-	const menuH, statusH = 1, 1
-	contentH := h - menuH - statusH
+	// The footer is two rows: the status line, then the button row.
+	const menuH, footerH = 1, 2
+	contentH := h - menuH - footerH
+	a.statusRect = core.Rect{Y: h - 2, W: w, H: 1}
+	a.statusMenuRect = core.Rect{Y: h - 1, W: w, H: 1}
 
 	a.menuBar.SetBounds(0, 0, w)
 	labelsEnd := a.menuBar.LabelsEnd() + 1 // one blank column after Help
@@ -338,7 +367,8 @@ func (a *App) layoutAll() {
 	a.explorerSplit.SetBounds(0, menuH, w, contentH)
 
 	// A hidden explorer is a collapsed first pane: an empty FirstRect, and
-	// the panels get the whole width.
+	// the panels get the whole width. Otherwise both rects take the bar's
+	// column, where the two frames share a border.
 	left := a.explorerSplit.FirstRect()
 	right := a.explorerSplit.SecondRect()
 	a.explorer.SetBounds(left.X, left.Y, left.W, left.H)
@@ -347,7 +377,7 @@ func (a *App) layoutAll() {
 
 func (a *App) draw() {
 	s := a.screen
-	w, h := s.Size()
+	w, _ := s.Size()
 	s.Clear()
 	// Clear leaves the terminal cursor where it was. An Editor shows it while
 	// it draws active and nothing else ever hides it; whatever is active this
@@ -356,20 +386,23 @@ func (a *App) draw() {
 
 	a.menuBar.Draw(s)
 	a.toolbar.Draw(s)
-	a.explorerSplit.Draw(s)
 	if !a.explorerHidden() {
 		a.explorer.Draw(s)
 	}
-	a.panels.Draw(s)
 
-	// Status bar
-	const statusH = 1
-	statusStyle := theme.StyleStatusBar()
-	core.FillRect(s, core.Rect{X: 0, Y: h - statusH, W: w, H: statusH}, ' ', statusStyle)
-	// DrawTextLine, not DrawTextClipped: a status can carry an error joined
-	// from several, and DrawTextClipped drops the line break, running the
-	// second message into the first without a space.
-	core.DrawTextLine(s, 1, h-statusH, w-2, statusStyle, a.statusText)
+	// Status line. DrawTextLine, not DrawTextClipped: a status can carry an
+	// error joined from several, and DrawTextClipped drops the line break,
+	// running the second message into the first without a space.
+	if r := a.statusRect; r.W > 0 {
+		statusStyle := theme.StyleStatusBar()
+		core.FillRect(s, r, ' ', statusStyle)
+		core.DrawTextLine(s, 1, r.Y, r.W-2, statusStyle, a.statusText)
+	}
+	a.drawStatusMenu(s)
+	// After the footer: a panel's floating menus must stay above it.
+	a.panels.Draw(s)
+	// After both frames: the bar joins the edges they each drew on it.
+	a.explorerSplit.Draw(s)
 
 	// Overlays last, so the panels and status bar don't paint over the rows the
 	// menu dropdown and context menu extend into.

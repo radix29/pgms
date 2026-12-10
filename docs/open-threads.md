@@ -43,14 +43,26 @@ yet ported**, in areas pgms has built:
   heading.
 - **MC themes in Details** (`8032d32`): the `/..` parent row (tuikit
   `DataGrid.OnParentClick`, drawn when the palette sets
-  `GridShowParentRow`), fixed-folder prefixes, Enter on a child row in every
-  theme, an empty listing selecting `/..`.
+  `GridShowParentRow`), fixed-folder prefixes, an empty listing selecting
+  `/..` (Enter on a child row came with the footer, 2026-12-10).
 - **MC tree branches** (`30e0c2b`, with `9c4c5a4`'s Options tree style):
   connected branches, three-column levels, icon-free roots under MC.
 - **Composite Table and View Details** (`7a4eea0`, `7146fe8`, fixes
   `30c4947`, `15bcb18`): metrics plus embedded child-family grids for a
   table; a read-only definition editor above the columns for a view.
 - **Grid edges from the theme** (`bab00df`, its Details half).
+
+**tuikit/gokit features reviewed 2026-12-10 and not yet adopted** (their
+gossms users are after the baseline):
+
+- **Footer, not ported with it** (gossms `a048389`): Tab/Shift+Tab entering
+  Details at its first or last control and leaving it at the opposite
+  boundary (`focusTabEntry`), and the too-small terminal gating (a "Terminal
+  too small" frame, panel overlays' input held dormant). The footer itself
+  is ported; pgMS's too-small terminal still draws the last layout, minus
+  the footer.
+- **Details item colours** (tuikit `274270c`, gossms `a894673`): goes with
+  the MC themes in Details above.
 
 **For later phases** — built from the new baseline, so these come with the
 gossms code they read; listed so none is missed:
@@ -454,6 +466,29 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   pg18. pgmo's `TestLiveObjectWrites` runs every CREATE on pg15 and pg18.
 - **A context menu opened by Shift+F10 has no item selected**: Enter does
   nothing until ↓ (tuikit's menu, as goSSMS).
+
+## P9.3 completion: what it leaves out
+
+- **Where it runs**: the New View/Materialized View query and New
+  Function/Procedure body editors. The query panel (P9.4) installs the
+  same provider (`App.installCompletion`). The object view and Properties
+  Definition pages are read-only and get none.
+- **Per-keystroke cost** is the script's prefix: `StatementSpan` lexes from
+  the top. goSSMS's `PrefixCache`/`BatchCache` (resume from the last `;`
+  before an edit) waits until a large script in the query panel shows the
+  need.
+- **No reload key**: goSSMS's Ctrl+R (refresh the IntelliSense cache) comes
+  with the query panel; until then a dialog opened after a change reloads.
+- **Not resolved**: a PL/pgSQL body's own variables and its `DECLARE`d
+  names (the body is completed as SQL); `U&"…"` names (escapes undecoded);
+  a parenthesised join's alias; columns added by a recursive CTE's
+  `SEARCH`/`CYCLE`; the session's own `search_path` (P9.8); temporary
+  tables (another session's schema; the query panel's own temp schema
+  could be read with its session).
+- **Not offered**: routine signatures/argument hints; DDL-specific lists
+  (`ALTER TABLE t ALTER COLUMN |`, `DROP FUNCTION |`, `CREATE INDEX … ON
+  t (|`); option words inside `WITH (…)`; sequences as FROM items; an
+  `INSERT … SELECT`'s select list still offers the target's columns.
 
 ## gokit: two copies until gossms switches
 
