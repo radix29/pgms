@@ -247,8 +247,8 @@ type editorIndentHost interface{ SetEditorIndentWidth(n int) }
 //
 // The indent size needs one step the others don't: the rest are read from
 // cfg where used, but the width lives in each Editor, so it is pushed into
-// the open property sheets (and the default new editors are seeded from)
-// here; the query panels (P9) join them.
+// the open property sheets and query panels (and the default new editors
+// are seeded from) here.
 func (d *OptionsDialog) apply() {
 	styles := config.AllIconStyles()
 	if i := d.ddIconStyle.Selected(); i >= 0 && i < len(styles) {
@@ -278,6 +278,11 @@ func (d *OptionsDialog) apply() {
 	for _, dlg := range d.app.modals.Registered() {
 		if h, ok := dlg.(editorIndentHost); ok {
 			h.SetEditorIndentWidth(n)
+		}
+	}
+	for i := range d.app.panels.Count() {
+		if qp, ok := d.app.panels.PanelAt(i).(*QueryPanel); ok {
+			qp.editor.SetIndentWidth(n)
 		}
 	}
 	// A run reads it when it starts; one in flight keeps its cap. Anything but a

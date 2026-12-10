@@ -130,7 +130,7 @@ func TestObjectOpsMenuPosition(t *testing.T) {
 	a := newTestApp()
 	sc := addTestConn(a, "srv")
 	n := &explorerNode{label: "t", data: nodeData{Type: NodeTable, Schema: "app", Name: "t", conn: sc}}
-	want := []string{"Rename...", "Move to Schema...", "Delete...", "-", "Refresh", "Properties..."}
+	want := []string{"New Query", "-", "Rename...", "Move to Schema...", "Delete...", "-", "Refresh", "Properties..."}
 	if got := menuLabels(a.contextMenuItemsForNode(n)); !slices.Equal(got, want) {
 		t.Errorf("table menu = %v, want %v", got, want)
 	}

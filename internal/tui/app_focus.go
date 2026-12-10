@@ -72,31 +72,54 @@ func (a *App) syncActivePanelFocus() {
 	}
 }
 
-// cycleFocus advances keyboard focus one step (Ctrl+Tab). gossms's cycle is
-// Object Explorer -> the query editor -> its results -> Object Explorer; until
-// the query panel (P9) brings the middle stop it is the two-way
-// explorer/panels toggle gossms degrades to for a non-query panel.
+// cycleFocus advances keyboard focus one step (Ctrl+Tab): Object Explorer
+// -> the active query panel's editor -> its results -> Object Explorer. A
+// non-query panel, or a query panel with no results yet, offers no middle
+// stop and degrades to a two-way explorer/panels toggle.
 func (a *App) cycleFocus() {
-	if a.focus == focusOnExplorer {
+	qp := a.activeQueryPanel()
+	switch {
+	case a.focus == focusOnExplorer:
 		a.focusPanels()
-		return
+		if qp != nil {
+			qp.setResultsFocused(false)
+		}
+	case qp != nil && !qp.resultsFocused && qp.result != nil:
+		qp.setResultsFocused(true)
+	default:
+		a.cycleToExplorer(qp, false)
 	}
-	a.cycleToExplorer()
 }
 
-// cycleFocusReverse is cycleFocus backwards (Ctrl+Shift+Tab).
+// cycleFocusReverse is cycleFocus backwards (Ctrl+Shift+Tab): Object
+// Explorer -> results -> editor -> Object Explorer.
 func (a *App) cycleFocusReverse() {
-	a.cycleFocus()
+	qp := a.activeQueryPanel()
+	switch {
+	case a.focus == focusOnExplorer:
+		a.focusPanels()
+		if qp != nil {
+			qp.setResultsFocused(qp.result != nil)
+		}
+	case qp != nil && qp.resultsFocused:
+		qp.setResultsFocused(false)
+	default:
+		a.cycleToExplorer(qp, true)
+	}
 }
 
 // cycleToExplorer is the focus cycles' step onto Object Explorer. A hidden
-// explorer is skipped: the cycle wraps to the panels.
-func (a *App) cycleToExplorer() {
+// explorer is skipped: the cycle wraps to the panels' first stop, the
+// editor going forward, the results (when there are any) in reverse.
+func (a *App) cycleToExplorer(qp *QueryPanel, reverse bool) {
 	if !a.explorerHidden() {
 		a.focusExplorer()
 		return
 	}
 	a.focusPanels()
+	if qp != nil {
+		qp.setResultsFocused(reverse && qp.result != nil)
+	}
 }
 
 // nextPanel and prevPanel run the tab-bar's Next/Prev panel action

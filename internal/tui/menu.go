@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	pgmoversion "github.com/radix29/pgmo/version"
+	"github.com/radix29/pgms/internal/tui/sqledit"
 	"github.com/radix29/pgms/internal/version"
 	"github.com/radix29/tuikit/controls"
 	"github.com/radix29/tuikit/controls/editor"
@@ -18,7 +19,7 @@ import (
 //
 // gossms's menus, holding the items whose action exists in pgms; each further
 // item lands with its action, in gossms's position (docs/open-threads.md
-// § P7.4). The Query menu comes with the query panel (P9).
+// § P7.4). The Query menu is app_query_actions.go's queryMenu.
 func (a *App) buildMenus() []controls.Menu {
 	return []controls.Menu{
 		{Label: "File", Items: []controls.MenuItem{
@@ -66,6 +67,7 @@ func (a *App) buildMenus() []controls.Menu {
 				// Group by Schema stays live — a view setting its ✓ shows.
 				Enabled: func() bool { return !a.explorerHidden() && a.explorer.Selected() != nil }},
 		}},
+		a.queryMenu(),
 		{Label: "Tools", Items: []controls.MenuItem{
 			{Label: "Options", Action: func() { a.optionsDialog().Show() }},
 		}},
@@ -76,6 +78,12 @@ func (a *App) buildMenus() []controls.Menu {
 			{Label: "About pgMS", Action: func() { a.showAbout() }},
 		}},
 	}
+}
+
+// selectStatementAtCursor runs Query > Execute at Cursor on the active
+// query panel's editor: it selects the statement for F5 to run.
+func (a *App) selectStatementAtCursor() {
+	a.withQueryPanel(func(qp *QueryPanel) { sqledit.SelectStatementAtCursor(qp.editor) })
 }
 
 // editorUndo and editorRedo act on whichever *editor.Editor Cut/Copy/Paste

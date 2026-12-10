@@ -312,8 +312,8 @@ func TestFilterMenuItems(t *testing.T) {
 	a := newTestApp()
 	sc := addTestConn(a, "srv")
 	folder := &explorerNode{label: "Tables", data: nodeData{Type: NodeTables, DBName: "app", conn: sc}}
-	// New Table... (P8.7c) leads, above the Filter pair.
-	items := a.contextMenuItemsForNode(folder)[2:]
+	// New Query and New Table... (P8.7c) lead, above the Filter pair.
+	items := a.contextMenuItemsForNode(folder)[4:]
 	if got, want := menuLabels(items), []string{"Filter Settings...", "Remove Filter", "-", "Refresh"}; !slices.Equal(got, want) {
 		t.Fatalf("menu = %v, want %v", got, want)
 	}
@@ -325,14 +325,19 @@ func TestFilterMenuItems(t *testing.T) {
 		t.Error("Remove Filter is disabled on a filtered folder")
 	}
 
-	for _, nt := range []NodeType{NodeColumns, NodeSchemaGroup, NodeError} {
+	for _, nt := range []NodeType{NodeColumns, NodeSchemaGroup} {
 		n := &explorerNode{label: "x", data: nodeData{Type: nt, conn: sc}}
-		if got := menuLabels(a.contextMenuItemsForNode(n)); !slices.Equal(got, []string{"Refresh"}) {
-			t.Errorf("%s menu = %v, want Refresh alone", nodeTypeName(nt), got)
+		if got := menuLabels(a.contextMenuItemsForNode(n)); !slices.Equal(got, []string{"New Query", "-", "Refresh"}) {
+			t.Errorf("%s menu = %v, want New Query and Refresh alone", nodeTypeName(nt), got)
 		}
 	}
+	// A Loading or Error note offers no New Query: it names no database.
+	n := &explorerNode{label: "x", data: nodeData{Type: NodeError, conn: sc}}
+	if got := menuLabels(a.contextMenuItemsForNode(n)); !slices.Equal(got, []string{"Refresh"}) {
+		t.Errorf("Error menu = %v, want Refresh alone", got)
+	}
 	root := a.explorer.tree.Roots()[0]
-	if got, want := menuLabels(a.contextMenuItemsForNode(root)), []string{"Disconnect", "-", "New Database...", "-", "Refresh"}; !slices.Equal(got, want) {
+	if got, want := menuLabels(a.contextMenuItemsForNode(root)), []string{"New Query", "-", "Disconnect", "-", "New Database...", "-", "Refresh"}; !slices.Equal(got, want) {
 		t.Errorf("server menu = %v, want %v", got, want)
 	}
 }

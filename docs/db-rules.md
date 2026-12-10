@@ -166,5 +166,7 @@ PostgreSQL's rules:
 - After an error inside a transaction the session is in the *failed* state;
   pgMS shows it and does not auto-rollback.
 - `COPY … FROM STDIN` / `TO STDOUT` in the editor is refused with a message
-  until P9 decides a file mapping; psql meta-commands (`\d`, `\i`) are not
-  SQL and are reported as such.
+  before anything is sent (no file mapping: `docs/decisions.md` § Query
+  execution); psql meta-commands (`\d`, `\i`) are not SQL and are reported
+  as such.
+- The first error stops the script; a statement after it is never sent.

@@ -283,3 +283,15 @@ func (sc *ServerConn) Label() string {
 	}
 	return name
 }
+
+// User is the role the connection logged in as: what libpq's chain resolved
+// (the service's user, PGUSER, the OS user) when the field is empty. ""
+// for a nil Server, which falls back to nothing resolved.
+func (sc *ServerConn) User() string {
+	if sc.Server != nil {
+		if p := sc.Server.Pool(); p != nil {
+			return p.Config().ConnConfig.User
+		}
+	}
+	return sc.Opts.User
+}

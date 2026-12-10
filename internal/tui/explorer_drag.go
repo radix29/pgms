@@ -12,9 +12,8 @@ import (
 // itself is tuikit's core.Drag in App.drag, armed in handleMouse and dropped
 // in routeRelease.
 //
-// pgMS has no query editor until P9, so a drop says where it must land;
-// P9's query panel adds the insert (gossms's activeQueryPanel arm of
-// dropExplorerNode).
+// A drop on the active query panel's editor inserts the name at the drop
+// point (P9.4, gossms's activeQueryPanel arm of dropExplorerNode).
 
 // isDraggableNode reports whether t is an object that can be dragged into a
 // query editor: every node except folders, the server root (no name of its
@@ -66,15 +65,30 @@ func explorerDragText(n *explorerNode) string {
 	return pgsql.QuoteIdent(d.Name)
 }
 
-// dropExplorerNode finishes a started drag of n at (mx, my). A release back
-// over Object Explorer is a cancelled drag, silent like a click that never
-// moved; anywhere else gets a status message saying why nothing happened,
-// since there is no query editor to insert into yet (P9).
-func (a *App) dropExplorerNode(n *explorerNode, mx, _ int) {
+// dropExplorerNode finishes a started drag of n at (mx, my): over the
+// active query panel's editor, the name is inserted where it was dropped. A
+// release back over Object Explorer is a cancelled drag, silent like a
+// click that never moved; anywhere else gets a status message saying why
+// nothing happened.
+func (a *App) dropExplorerNode(n *explorerNode, mx, my int) {
 	if mx < a.explorerSplit.FirstRect().Right() {
 		return
 	}
-	a.setStatus("Drop target must be a query window to insert " + explorerDragText(n))
+	text := explorerDragText(n)
+	qp := a.activeQueryPanel()
+	if qp == nil {
+		a.setStatus("Drop target must be a query window to insert " + text)
+		return
+	}
+	if !qp.editor.Bounds().Contains(mx, my) {
+		a.setStatus("Drop into the query editor to insert " + text)
+		return
+	}
+	qp.editor.SetCursorFromScreen(mx, my)
+	qp.editor.Paste(text)
+	a.focusPanels()
+	qp.setResultsFocused(false)
+	a.setStatus("Inserted " + text)
 }
 
 // drawDragGhost renders the dragged node's text next to the pointer while a

@@ -67,11 +67,12 @@ gossms users are after the baseline):
 **For later phases** — built from the new baseline, so these come with the
 gossms code they read; listed so none is missed:
 
-- P9: completion mechanics (`fa9d965` schema-qualified insert of an
-  unqualified candidate, `d6a56a3` Enter at an alias position, `10d1d9f`
-  phases; the T-SQL vocabulary is n/a), executor on a pinned connection
-  (`4aae454`, `4326e0e`, `1ca0b10`), the active query database in Object
-  Explorer (`2874a6f`, `51cd9db`, `660bbca`, `aa2c8c7`, `fbab00c`'s
+- P9 (the executor's `4aae454`, `4326e0e`, `1ca0b10`, reviewed with P9.4,
+  are n/a: the session is pgmo's own connection, never a pool checkout,
+  and PostgreSQL has no `GO n`): completion mechanics (`fa9d965`
+  schema-qualified insert of an unqualified candidate, `d6a56a3` Enter at
+  an alias position, `10d1d9f` phases; the T-SQL vocabulary is n/a), the
+  active query database in Object Explorer (`2874a6f`, `51cd9db`, `660bbca`, `aa2c8c7`, `fbab00c`'s
   `StyleTreeCurrentSelected`), current-line highlight (`1d2063c`), SQL input
   keeping its line endings (`56a219c`), opening `.sql` files from the
   command line and the desktop entry (`808eb11`, `42bdeb2`), result-grid
@@ -97,7 +98,7 @@ gossms code they read; listed so none is missed:
 Copied from gossms `765e0891e2a3` ahead of its callers:
 
 - `emergency_save.go` saves any panel implementing `recoverablePanel`
-  (`Dirty`, `Text`); P9's query panel must implement it, or nothing is saved.
+  (`Dirty`, `Text`); the query panel does since P9.4.
 - Not ported, no PostgreSQL counterpart: gossms's `tracked.go` (Query Store
   tracked queries), the auth-method table, Extended Events settings, the
   `SQLFormatStyle` setting (pgms has one SQL style), and the legacy
@@ -115,17 +116,15 @@ action, in gossms's position, its key added to `helpLines` in the same change
   P8.3, the Filter pair with P8.4a, the node drag with P8.4b, the Object
   Explorer Details panel and Ctrl+0 with P8.4c1): the context menus' further
   items.
-- **P9 Query panel**: Ctrl+N/O/S, File > Open/Save/Save As/Export, the Query
-  menu, Edit's editor items, Find/Replace (Ctrl+F, F3), Alt+Z, Alt+Shift+F,
-  F5 execute; the Ctrl+Tab cycle's middle stop (results); the toolbar's
-  buttons; `requestQuit`'s and `requestClosePanel`'s save and
-  open-transaction prompts; `activeClipboardTarget`'s query-panel arms;
-  `dropExplorerNode`'s insert (gossms's `activeQueryPanel` arm: a drop on
-  the editor sets its cursor from the screen position and pastes
-  `explorerDragText`; on the panel outside the editor, "Drop into the query
-  editor to insert …");
-  Options' indent pushed into open query editors; the status bar's
-  "N servers connected" / "N tasks running" suffixes.
+- **P9 Query panel** (Ctrl+N, F5, the Query menu's Execute/Execute at
+  Cursor/Cancel/Reconnect/Refresh IntelliSense, the toolbar's query
+  buttons, the Ctrl+Tab middle stop, the open-transaction prompts, the
+  clipboard arms, the drop's insert and Options' indent landed with P9.4):
+  Ctrl+O/S, File > Open/Save/Save As/Export and `requestQuit`'s and
+  `requestClosePanel`'s save prompts (P9.7), Results To Text/File (P9.5),
+  Edit's editor items, Find/Replace (Ctrl+F, F3), Alt+Z, Alt+Shift+F; the
+  plan items and toggles (P12); the status bar's "N servers connected" /
+  "N tasks running" suffixes.
 - **Later**: Tools > Activity Monitor (P11), Background Tasks and the
   `loop.Tasks` registry (first long-running task), Help > Check for Updates
   (P15).
@@ -206,10 +205,11 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 - **No Creation Date**: PostgreSQL records none.
 - **Session only**, as gossms: nothing is saved to the config.
 
-## P8.4b node drag: what waits for P9
+## P8.4b node drag: what it leaves out
 
-- **The drop inserts nothing yet**: every drop outside Object Explorer says
-  "Drop target must be a query window to insert …" (P7.4 frame list, P9).
+- **Only the active query panel's editor takes a drop** (P9.4); anywhere
+  else says where to drop. tmux sends no mouse events, so the drop is
+  unit-tested only.
 - **A routine drops its name alone** (`app."Total"`), not its signature:
   what follows in a query is the caller's to write, as in gossms. A
   `DROP FUNCTION` needs the arguments when the name is overloaded.
@@ -469,16 +469,16 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 
 ## P9.3 completion: what it leaves out
 
-- **Where it runs**: the New View/Materialized View query and New
-  Function/Procedure body editors. The query panel (P9.4) installs the
-  same provider (`App.installCompletion`). The object view and Properties
-  Definition pages are read-only and get none.
+- **Where it runs**: the query panel (P9.4) and the New View/Materialized
+  View query and New Function/Procedure body editors, all through
+  `App.installCompletion`. The object view and Properties Definition pages
+  are read-only and get none.
 - **Per-keystroke cost** is the script's prefix: `StatementSpan` lexes from
   the top. goSSMS's `PrefixCache`/`BatchCache` (resume from the last `;`
   before an edit) waits until a large script in the query panel shows the
   need.
-- **No reload key**: goSSMS's Ctrl+R (refresh the IntelliSense cache) comes
-  with the query panel; until then a dialog opened after a change reloads.
+- **Ctrl+R reloads in the query panel only** (P9.4); a dialog opened after
+  a change reloads on its own.
 - **Not resolved**: a PL/pgSQL body's own variables and its `DECLARE`d
   names (the body is completed as SQL); `U&"…"` names (escapes undecoded);
   a parenthesised join's alias; columns added by a recursive CTE's
@@ -489,6 +489,32 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   (`ALTER TABLE t ALTER COLUMN |`, `DROP FUNCTION |`, `CREATE INDEX … ON
   t (|`); option words inside `WITH (…)`; sequences as FROM items; an
   `INSERT … SELECT`'s select list still offers the target's columns.
+
+## P9.4 query panel: what it leaves out
+
+- **Two backends per tab**: the tab's connection pool (IntelliSense,
+  at most its idle connection) and its session. goSSMS's tab holds a pool
+  and a session too; a tab sharing Object Explorer's pool would lose its
+  `application_name` and die with Object Explorer's disconnect.
+- **Every row is kept** in memory: Max fetch rows (Options) is read by
+  P9.5, which stops reading and cancels. Cells are the server's text
+  output for every type; per-OID rendering, Results To Text/File and the
+  grid's sort and export are P9.5/P9.7. Only the built-in numeric types
+  right-align.
+- **No save prompt** on close or quit for unsaved text: there is no
+  File > Save until P9.7. EmergencySave keeps a crashed session's text.
+- **A statement that failed after describing its columns** (a cancelled
+  `SELECT pg_sleep(…)`, a row-time error) leaves its set as a tab, with
+  the rows read before the failure, as goSSMS keeps a partial grid.
+- **The error's line, not its column**: Messages' Enter/double-click goes
+  to the line; the caret on the offending character is P9.6.
+- **Script Changes still goes to the clipboard** (§ P8.5a): opening it in
+  a query window (gossms's `openQueryWithText`) now has its target, but
+  retires `ScriptDialog` and changes three callers; a step of its own.
+- **The database is the connection's**: no picker yet (P9.8); New Query on
+  another database's node opens a tab there.
+- **The connection bar names the server as connected through**: a service
+  connection reads "service pg18", not the host it resolved to.
 
 ## gokit: two copies until gossms switches
 

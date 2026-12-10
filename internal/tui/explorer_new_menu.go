@@ -10,7 +10,8 @@ import (
 // explorer_new_menu.go is the New <object>... item a folder offers (P8.7b,
 // gossms ffa8e8b6afc7's per-folder menus): which folder opens which New
 // dialog, and the gate on it. The item opens the menu, above the Filter pair
-// and Refresh, as gossms's folderMenu has it (New Query, P9, will lead).
+// and Refresh, as gossms's folderMenu has it (New Query leads:
+// contextMenuItemsForNode).
 
 // newObjectEntry is one folder type's New item: its label, the dialog it
 // opens, and the rights the gate asks (none: offered, the dialog refusing

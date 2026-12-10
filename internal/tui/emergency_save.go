@@ -84,9 +84,9 @@ func (a *App) saveOnSignal(sig os.Signal, wait time.Duration, save func() ([]str
 }
 
 // recoverablePanel is a panel holding text the user may not have saved, which
-// EmergencySave writes out: the query panel (P9) is one. An interface rather
-// than gossms's *QueryPanel so this file stands before the panel does; P9's
-// panel satisfies it with its editor's Text and its own Dirty.
+// EmergencySave writes out: the query panel is one, with its editor's Text
+// and its own Dirty. An interface rather than gossms's *QueryPanel, as this
+// file stood before the panel did.
 type recoverablePanel interface {
 	layout.Panel
 	Dirty() bool

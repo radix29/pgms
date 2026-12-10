@@ -135,6 +135,9 @@ type App struct {
 	// screen.Fini() against a wake in flight (tuikit's loop.Poster).
 	wake loop.Poster
 
+	// queryPanelCnt numbers new query panels' titles ("Query N").
+	queryPanelCnt int
+
 	// reclaiming is true while releaseClosedPanelMemory's background
 	// FreeOSMemory is running, so closing several panels in a row queues one
 	// reclaim rather than one per panel.
@@ -311,9 +314,10 @@ func (a *App) buildUI() {
 	// right now stays current.
 	a.menuBar.OnBeforeOpen = func() { a.menuBar.SetMenus(a.buildMenus()) }
 
-	// The toolbar's row is laid out, drawn and routed; its buttons all act on
-	// a query panel or the Activity Monitor, and arrive with them (P9, P11).
+	// The toolbar's query buttons; the plan toggles (P12) and Activity
+	// Monitor (P11) join them as they land.
 	a.toolbar = controls.NewToolbar()
+	a.toolbar.SetButtons(a.queryToolbar())
 
 	a.contextMenu = new(controls.ContextMenu{})
 

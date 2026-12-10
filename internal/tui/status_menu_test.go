@@ -147,12 +147,12 @@ func TestStatusExplorerActionsFollowTheSelection(t *testing.T) {
 	st := newSelectionTree(t)
 	a := st.a
 	st.selectNode(t, st.alice)
-	want := []string{"Help", "Connect", "Disconnect", "Refresh", "Properties", "ObjectExplorerDetails", "Quit"}
+	want := []string{"Help", "Connect", "NewQuery", "Disconnect", "Refresh", "Properties", "ObjectExplorerDetails", "Quit"}
 	if got := statusLabels(a); !slices.Equal(got, want) {
 		t.Fatalf("on a role: %v, want %v", got, want)
 	}
 	st.selectNode(t, st.login)
-	want = slices.Delete(slices.Clone(want), 4, 5)
+	want = slices.Delete(slices.Clone(want), 5, 6)
 	if got := statusLabels(a); !slices.Equal(got, want) {
 		t.Fatalf("on a folder without a sheet: %v, want %v", got, want)
 	}

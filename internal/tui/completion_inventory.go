@@ -120,6 +120,23 @@ func (a *App) startCompletionLoad(key string, inv *completionInventory, sc *db.S
 	})
 }
 
+// reloadCompletion re-reads the inventory of database on sc now, a load in
+// flight superseded: a query panel's Ctrl+R, after the user changed the
+// schema outside pgMS. The cached catalog keeps answering until the new one
+// lands.
+func (a *App) reloadCompletion(sc *db.ServerConn, database string) {
+	if a.completion == nil {
+		a.completion = map[string]*completionInventory{}
+	}
+	key := completionKey(sc, database)
+	inv := a.completion[key]
+	if inv == nil {
+		inv = &completionInventory{database: database}
+		a.completion[key] = inv
+	}
+	a.startCompletionLoad(key, inv, sc)
+}
+
 // purgeCompletion drops every inventory read through sc, on disconnect.
 func (a *App) purgeCompletion(sc *db.ServerConn) {
 	for key, inv := range a.completion {

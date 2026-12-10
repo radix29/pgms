@@ -605,3 +605,42 @@ inventory) over one pgmo read, `Database.Catalog`.
   typed); not the server's whole list. Functions in FROM are the
   set- or row-returning ones; routines returning `internal`, `trigger` and
   the other handler pseudo-types are never offered.
+
+## Query execution: a session per tab, one statement at a time, stop at the first error (2026-12-10)
+
+P9.4's executor is goSSMS's `query.Session` shape over PostgreSQL's
+protocol.
+
+- **A tab owns a connection and a session.** The connection
+  (`db.RoleQuery`, `application_name` `pgMS - Query`) is a pgmo `Server`
+  whose pool serves the tab's IntelliSense; the session is a connection of
+  its own from `Server.OpenSession`, which routes notices to that tab only
+  (`docs/db-rules.md` § Query execution). Two backends per tab, as
+  goSSMS's tab holds a pool and a session; catalog reads never queue
+  behind a running query.
+- **Each statement is sent on its own** through the extended protocol
+  (`ExecParams`, results in text format), as `sqltext.SplitStatements`
+  cuts them by psql's `;` rule. The simple protocol would run
+  `SELECT 1; SELECT 2` as one message, merging what pgx reports.
+- **The first error stops the script.** Inside a transaction block
+  PostgreSQL refuses every later statement (25P02) anyway; outside one,
+  going on is how a half-applied script happens. psql's
+  `ON_ERROR_STOP` habit; goSSMS ran every GO batch, but PostgreSQL has
+  no batches.
+- **Messages are psql's words**: `ERROR:  42P01: …` (VERBOSITY verbose's
+  SQLSTATE), `LINE n:` with a caret under the position, `QUERY`,
+  `DETAIL`, `HINT`, `CONTEXT`; command tags verbatim (`INSERT 0 5`,
+  `SELECT 3`). A notice leaves out CONTEXT, as psql's default
+  `SHOW_CONTEXT errors` does.
+- **Transaction state is the server's**: pgconn's `TxStatus` after each
+  statement, never inferred from the SQL. A failed block is shown as such
+  and left to the user's `ROLLBACK`; closing, reconnecting or quitting
+  offers commit or rollback (only rollback for a failed block, and a
+  COMMIT the server answers with `ROLLBACK` is reported as the failure it
+  is).
+- **Cancel is a cancel request**, never closing the session: the
+  statement fails with 57014, the session keeps its state.
+- **Refused before sending**: `COPY … FROM STDIN`/`TO STDOUT` (the copy
+  sub-protocol needs a file the editor does not have; psql's `\copy` or
+  a server-side file instead) and psql meta-commands (`\d`, `\i`), which
+  are not SQL.

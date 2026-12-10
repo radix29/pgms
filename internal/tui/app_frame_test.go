@@ -187,7 +187,7 @@ func TestCtrlQQuits(t *testing.T) {
 func TestToolsOptionsOpensFromTheMenu(t *testing.T) {
 	a := newFrameApp(100, 30)
 	a.handleEvent(key(tcell.KeyF10))
-	for range 3 { // File -> Edit -> View -> Tools
+	for range 4 { // File -> Edit -> View -> Query -> Tools
 		a.handleEvent(key(tcell.KeyRight))
 	}
 	a.handleEvent(key(tcell.KeyEnter))

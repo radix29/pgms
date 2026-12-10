@@ -18,7 +18,9 @@ run it:
   codes, to tell focused from selected). Send `Escape` in its **own**
   `send-keys` (batched, tcell reads `\x1b<key>` as Alt+key). Check focus by
   capture after each key; judge alignment by display width, not by how the
-  captured text looks.
+  captured text looks. A `;` ending a `send-keys` argument is tmux's
+  command separator and never reaches the app: type SQL as
+  `send-keys -l 'SELECT 1\;'`. Alt+0 is the footer's Quit.
 - **Database** — a real PostgreSQL cluster from `testing.md`, not a mock.
   Create a throwaway database or schema (`pgms_test_<random>`), exercise the
   real write, drop it — never mutate pre-existing objects, never touch the

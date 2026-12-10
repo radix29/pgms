@@ -224,7 +224,8 @@ func TestLoadChildrenWithoutAConnectionShowsNotConnected(t *testing.T) {
 	}
 }
 
-// The server's menu offers Disconnect and New Database, every node Refresh
+// Every node of an open connection leads with New Query; the server's menu
+// offers Disconnect and New Database, every node Refresh
 // (a filterable folder the Filter pair too, TestFilterMenuItems; a folder
 // its New item, TestNewObjectMenuItems); the Refresh item reloads the node
 // it was opened on.
@@ -239,13 +240,13 @@ func TestContextMenuItems(t *testing.T) {
 		}
 		return out
 	}
-	if got, want := labels(st.root), []string{"Disconnect", "New Database...", "Refresh"}; !slices.Equal(got, want) {
+	if got, want := labels(st.root), []string{"New Query", "Disconnect", "New Database...", "Refresh"}; !slices.Equal(got, want) {
 		t.Errorf("server menu = %v, want %v", got, want)
 	}
-	if got, want := labels(st.roles), []string{"New Role...", "Refresh"}; !slices.Equal(got, want) {
+	if got, want := labels(st.roles), []string{"New Query", "New Role...", "Refresh"}; !slices.Equal(got, want) {
 		t.Errorf("folder menu = %v, want %v", got, want)
 	}
-	if got := labels(st.login); len(got) != 4 || got[0] != "New Role..." || got[3] != "Refresh" {
+	if got := labels(st.login); len(got) != 5 || got[1] != "New Role..." || got[4] != "Refresh" {
 		t.Errorf("filterable folder menu = %v, want New Role..., the Filter pair and Refresh", got)
 	}
 	for _, it := range st.a.contextMenuItemsForNode(st.login) {

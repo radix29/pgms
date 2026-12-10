@@ -157,6 +157,12 @@ type ConnectDialog struct {
 	connectAttempt chan struct{}
 	connectCancel  context.CancelFunc
 
+	// target is the query window this showing connects (ShowForQueryPanel,
+	// cleared by Hide): Connect dials that window's own connection instead
+	// of adding a server; targetThen runs once it is up.
+	target     *QueryPanel
+	targetThen func()
+
 	// drag is the text-selection gesture a field click starts.
 	drag dialogs.FieldGesture
 }
@@ -442,6 +448,26 @@ func (d *ConnectDialog) Show() {
 	}
 }
 
+// ShowForQueryPanel opens the dialog to connect qp (an Execute in a window
+// with no connection), then runs then (nil for nothing) on success. A window
+// that had a connection pre-fills it, in its database.
+func (d *ConnectDialog) ShowForQueryPanel(qp *QueryPanel, then func()) {
+	if qp.conn != nil {
+		opts := qp.conn.Opts
+		if qp.database != "" {
+			opts.Database = qp.database
+		}
+		d.PreFill(&opts)
+	}
+	d.Show()
+	// Onto the form, not History: Enter there re-fills from the highlighted
+	// row, which carries no database.
+	if qp.conn != nil {
+		d.setFocus(dialogs.IndexOfFocusable(d.focusable, d.fHost))
+	}
+	d.target, d.targetThen = qp, then
+}
+
 // refreshConnStr rebuilds the Connection String tab from the fields — the
 // real password never written (db.BuildConnectionString masks it) — and
 // the password hint. A setting Connect would refuse shows as that error.
@@ -648,6 +674,16 @@ func (d *ConnectDialog) startConnect(opts config.Connection) {
 		d.btnFocus = connectBtnConnect
 		return true
 	}
+	if qp := d.target; qp != nil {
+		then := d.targetThen
+		d.app.dialQueryPanel(ctx, qp, opts, d.app.profileOf(opts), done, func() {
+			d.app.rememberConnection(opts)
+			if then != nil {
+				then()
+			}
+		})
+		return
+	}
 	d.app.connectServer(ctx, opts, done)
 }
 
@@ -669,6 +705,7 @@ func (d *ConnectDialog) stopConnecting() {
 // with a spinner running.
 func (d *ConnectDialog) Hide() {
 	d.stopConnecting()
+	d.target, d.targetThen = nil, nil
 	d.ModalDialog.Hide()
 }
 

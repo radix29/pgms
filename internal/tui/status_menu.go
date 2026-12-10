@@ -216,9 +216,9 @@ func statusCommand(key, label string, action func(), enabled func() bool) status
 // actions, the navigation tail (ObjectExplorerDetails or ObjectExplorer),
 // Quit last. Labels are CamelCase without spaces (docs/ui-rules.md § Footer).
 //
-// gossms's NewQuery (P9), Monitor (P11) and the query and report panels'
-// actions join as those land; until then the numbers after them sit one or
-// two lower than gossms's.
+// gossms's Monitor (P11), the query panel's EstPlan/ActPlan (P12) and Save
+// (P9.7), and the report panels' actions join as those land; until then the
+// numbers after them sit lower than gossms's.
 func (a *App) statusActions() []statusAction {
 	var actions []statusAction
 	if a.focus == focusOnExplorer {
@@ -227,6 +227,8 @@ func (a *App) statusActions() []statusAction {
 		switch p := a.panels.ActivePanel().(type) {
 		case *DetailBrowser:
 			actions = a.detailsStatusActions(p)
+		case *QueryPanel:
+			actions = a.queryStatusActions(p)
 		case nil:
 		default:
 			actions = a.reportStatusActions(p)
@@ -286,6 +288,7 @@ func (a *App) explorerStatusActions() []statusAction {
 	live := func() bool { return a.statusNodeLive(n) }
 	actions := []statusAction{
 		a.statusConnect(),
+		statusCommand("new", "NewQuery", a.newQueryPanel, nil).abbreviated("New"),
 		a.statusDisconnect(resolveConn(n)),
 		statusCommand("refresh", "Refresh", func() { a.explorer.Reload(n) }, live).abbreviated("Refr"),
 	}
@@ -396,6 +399,29 @@ func statusDetailsPropertyTarget(d *DetailBrowser) *explorerNode {
 		return drillChild(source.currentNode, match)
 	}
 	return d.currentNode
+}
+
+// queryStatusActions: New, then Execute — Stop while a run is in flight,
+// ExecuteSelection while there is a selection — Close and Reconnect
+// (gossms's, less what later phases bring).
+func (a *App) queryStatusActions(qp *QueryPanel) []statusAction {
+	run := statusCommand("execute", "Execute", qp.Execute, nil).abbreviated("Exec")
+	switch {
+	case qp.executing:
+		run.key = "stop"
+		run.Label, run.Action, run.Enabled, run.shorts = "Stop", qp.CancelExecution, qp.cancellable, nil
+	case qp.editor.HasSelection():
+		run.key = "execute-selection"
+		run.Label, run.Action, run.shorts = "ExecuteSelection", qp.ExecuteSelection, []string{"ExecSel", "ExSl"}
+	}
+	return []statusAction{
+		statusCommand("new", "New", a.newQueryPanel, nil),
+		run,
+		statusCommand("close", "Close", a.closeActivePanel, nil),
+		statusCommand("reconnect", "Reconnect", qp.Reconnect, func() bool {
+			return queryReconnectable(qp)
+		}).abbreviated("Reconn", "Rcon"),
+	}
 }
 
 // reportStatusActions is any other panel's: Close where its tab has a close

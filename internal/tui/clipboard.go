@@ -49,8 +49,8 @@ func (a *App) clip() *clipboard.Dispatcher {
 
 // activeClipboardTarget resolves which widget Copy/Cut/Paste acts on now: the
 // focused field in the frontmost open dialog, or what the active panel names
-// as a core.ClipboardHost. nil when nothing focused can participate. gossms's
-// query-panel arms (editor, results, Messages, plan, text) come with P9.
+// as a core.ClipboardHost (a query panel: its editor, grid or Messages). nil
+// when nothing focused can participate.
 func (a *App) activeClipboardTarget() clipboardTarget {
 	// An open dialog owns the clipboard outright: its focused field, or nothing.
 	// Never fall past it to a panel underneath, or Ctrl+X with a dialog open

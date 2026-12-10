@@ -107,8 +107,9 @@ func TestNewObjectMenuItems(t *testing.T) {
 	if got := a.newObjectMenuItems(sys); len(got) != 0 {
 		t.Errorf("a system table's Indexes: %v", menuLabels(got))
 	}
-	// New leads a folder's menu, above the Filter pair and Refresh.
-	if got := menuLabels(a.contextMenuItemsForNode(folderNode(sc, NodeSequences))); len(got) < 2 || got[0] != "New Sequence..." || got[1] != "-" {
+	// New leads a folder's menu after New Query, above the Filter pair and
+	// Refresh.
+	if got := menuLabels(a.contextMenuItemsForNode(folderNode(sc, NodeSequences))); len(got) < 4 || got[2] != "New Sequence..." || got[3] != "-" {
 		t.Errorf("Sequences menu %v", got)
 	}
 }

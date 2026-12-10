@@ -143,7 +143,6 @@ func (r *Result) HasErrors() bool { return slices.ContainsFunc(r.Messages, isErr
 // isError reports whether m is an error message.
 func isError(m Message) bool { return m.IsError }
 
-func (r *Result) addNote(s string)  { r.Messages = append(r.Messages, Message{Text: s}) }
 func (r *Result) addError(s string) { r.Messages = append(r.Messages, Message{Text: s, IsError: true}) }
 
 // Progress is a live row counter for a running script: the executor bumps it

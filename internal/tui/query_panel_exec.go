@@ -191,6 +191,12 @@ func (p *QueryPanel) runQuery(text string, firstLine int) {
 		p.resultsNotice = "No query to execute"
 	case !p.connected():
 		p.resultsNotice = p.notConnectedMessage()
+		if p.connectingTo == "" && !p.executing {
+			// The run the user asked for, once the dialog connects this
+			// window: the Connect dialog stands between a lost session and
+			// a new one, so nothing runs on a session nobody connected.
+			p.app.connectDialog().ShowForQueryPanel(p, func() { p.runQuery(text, firstLine) })
+		}
 	case p.executing:
 		p.app.setStatus("A query is already executing in this panel")
 		return
@@ -313,6 +319,10 @@ func (p *QueryPanel) setResult(res *query.Result, cancelled bool) {
 			elapsed, res.TotalRows(), res.Statements))
 	}
 	if p.tx == query.TxFailed && !res.SessionLost {
-		p.app.setStatus("The transaction has failed: every statement is refused until ROLLBACK")
+		msg := "The transaction has failed: every statement is refused until ROLLBACK"
+		if cancelled {
+			msg = "Query cancelled — " + msg
+		}
+		p.app.setStatus(msg)
 	}
 }

@@ -6,9 +6,10 @@ import (
 	"github.com/radix29/tuikit/layout"
 )
 
-// app_panel_close.go is closing a panel and quitting. gossms's prompts — the
-// commit an open transaction earns, the save an unsaved query earns — come
-// with the query panel (P9); until then nothing open can lose work.
+// app_panel_close.go is closing a panel and quitting. A query panel with an
+// open transaction asks first (confirmOpenTransaction); gossms's save
+// prompt for unsaved text comes with File > Save (P9.7), and until then
+// EmergencySave is what keeps a crashed session's text.
 
 // closePanelAt removes the panel at index i, first releasing what it owns
 // through layout.Disposable (a query panel's dedicated connection, an
@@ -44,20 +45,65 @@ func (a *App) releaseClosedPanelMemory() {
 // requestClosePanel implements Ctrl+W / File > Close and a tab's [x] button.
 // A panel whose layout.Closable reports false can't be closed; the tab bar
 // omits its [x] and this is Ctrl+W's backstop.
+//
+// A query panel whose session holds an open transaction asks first.
 func (a *App) requestClosePanel(i int) {
-	if !layout.PanelClosable(a.panels.PanelAt(i)) {
+	p := a.panels.PanelAt(i)
+	if !layout.PanelClosable(p) {
 		return
 	}
-	a.closePanelAt(i)
+	qp, ok := p.(*QueryPanel)
+	if !ok {
+		a.closePanelAt(i)
+		return
+	}
+	a.confirmOpenTransaction(qp, "closing the window", func() { a.closePanelByPointer(qp) })
 }
 
-// requestQuit implements Ctrl+Q / File > Exit. gossms's walks every query
-// panel first, offering to commit each open transaction and save each
-// unsaved editor, and abandons the quit if a prompt is cancelled; that walk
-// comes with the query panel (P9). It reports whether quitting went through.
+// closePanelByPointer closes p by finding its index now: a prompt's
+// callback holds the panel, whose index may have moved meanwhile.
+func (a *App) closePanelByPointer(p layout.Panel) {
+	for i := range a.panels.Count() {
+		if a.panels.PanelAt(i) == p {
+			a.closePanelAt(i)
+			return
+		}
+	}
+}
+
+// requestQuit implements Ctrl+Q / File > Exit: offers to commit every query
+// panel's open transaction before tearing the screen down, and abandons the
+// quit if a prompt is cancelled or a commit fails. It reports whether
+// quitting went through; a prompt quits from its callback.
 func (a *App) requestQuit() (quitting bool) {
-	a.quit()
-	return true
+	var pending []*QueryPanel
+	for i := range a.panels.Count() {
+		if qp, ok := a.panels.PanelAt(i).(*QueryPanel); ok && qp.hasOpenTransaction() {
+			pending = append(pending, qp)
+		}
+	}
+	if len(pending) == 0 {
+		a.quit()
+		return true
+	}
+	a.askBeforeQuit(pending, 0)
+	return false
+}
+
+// askBeforeQuit walks panels from index i, asking about each one's open
+// transaction, and quits once it runs off the end. Recursion through the
+// dialogs' callbacks, since each answer (and its COMMIT) must land before
+// the next question; panels are re-checked as reached, as one may have
+// closed meanwhile.
+func (a *App) askBeforeQuit(panels []*QueryPanel, i int) {
+	for i < len(panels) && (!a.panelHosted(panels[i]) || !panels[i].hasOpenTransaction()) {
+		i++
+	}
+	if i >= len(panels) {
+		a.quit()
+		return
+	}
+	a.confirmOpenTransaction(panels[i], "exiting", func() { a.askBeforeQuit(panels, i+1) })
 }
 
 func (a *App) closeActivePanel() {

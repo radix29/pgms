@@ -113,8 +113,9 @@ func (a *App) showContextMenu(node *explorerNode, x, y int) {
 // contextMenuItemsForNode is a node's context menu. P8.1 brings Refresh on
 // every node and Disconnect on the server's, P8.4 the folder filter, P8.5
 // Properties (last, after Refresh), P8.7a Rename / Move to Schema / Delete,
-// P8.7b a folder's New <object>... (first); New Query (P9) and Script As
-// (P10) join them in gossms's positions. Shared groups are spliced above
+// P8.7b a folder's New <object>..., P9.4 New Query (first, on every node of
+// an open connection, in the node's database); Script As (P10) joins them
+// in gossms's position. Shared groups are spliced above
 // Refresh (insertBeforeRefresh), as SSMS does; which types get one is
 // decided by its own predicate (filterProps), not here.
 func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
@@ -134,6 +135,11 @@ func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
 	if show := a.propertiesAction(node); show != nil {
 		// Last, after Refresh, as gossms's propertiesOnlyMenu and SSMS put it.
 		items = append(items, controls.MenuItem{Label: propertiesMenuLabel, Action: show})
+	}
+	if sc := resolveConn(node); isConnected(sc) && node.data.Type != NodeLoading && node.data.Type != NodeError {
+		dbName := node.data.DBName
+		newQuery := controls.MenuItem{Label: "New Query", Action: func() { a.openQueryWithText(sc, dbName, "") }}
+		items = append([]controls.MenuItem{newQuery, {Divider: true}}, items...)
 	}
 	return items
 }
