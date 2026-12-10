@@ -125,12 +125,13 @@ func TestObjectOpsMenuItemsPerNodeType(t *testing.T) {
 }
 
 // The group sits above Refresh, below Properties' neighbours, as gossms puts
-// it: before the filter pair on a folder, on its own on an object.
+// it: before the filter pair on a folder, below the Script cascade on an
+// object.
 func TestObjectOpsMenuPosition(t *testing.T) {
 	a := newTestApp()
 	sc := addTestConn(a, "srv")
 	n := &explorerNode{label: "t", data: nodeData{Type: NodeTable, Schema: "app", Name: "t", conn: sc}}
-	want := []string{"New Query", "-", "Rename...", "Move to Schema...", "Delete...", "-", "Refresh", "Properties..."}
+	want := []string{"New Query", "-", "Maintenance", "-", "Script Table as", "-", "Rename...", "Move to Schema...", "Delete...", "-", "Refresh", "Properties..."}
 	if got := menuLabels(a.contextMenuItemsForNode(n)); !slices.Equal(got, want) {
 		t.Errorf("table menu = %v, want %v", got, want)
 	}

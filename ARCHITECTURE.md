@@ -102,13 +102,15 @@ pgms/
 │   ├── activity/            # Activity Monitor collection over pgmo's pg_stat_* readings: differencing, wait-event categories, 30-minute store, collectors
 │   ├── query/               # script executor: a Session per query tab (pgmo OpenSession), statements sent one by one (extended protocol), result sets, notices, command tags, psql-worded errors, transaction state, cancel; Max fetch rows (stop reading, cancel the statement), a RowSink for Results To File, column kinds per type OID (cells stay the server's text)
 │   ├── explain/             # parses EXPLAIN (FORMAT JSON) into an operator tree; derived figures; plan comparison. No TUI/DB deps
-│   ├── dump/                # pg_dump / pg_restore / pg_dumpall runner: tool discovery, version check, temp PGPASSFILE, progress (P13; PLAN D12)
+│   ├── dump/                # pg_dump / pg_restore / pg_dumpall runner: tool discovery, version check, temp PGPASSFILE (P10.3's pg_dump --schema-only; the rest P13; PLAN D12)
+│   ├── maintenance/         # the Maintenance menu without a screen: VACUUM/ANALYZE/REINDEX/CLUSTER/REFRESH through pgmo's writes on a session of the run's own, its pg_stat_progress_* row (by PID) worded as one sentence, its notices kept
 │   ├── scripting/           # Script As without a screen: per family, the verbs and their pgmo Scripter call; shared with the CLI
 │   ├── sqltext/             # the one PostgreSQL lexer: tokens, statement splitter, StatementAt
 │   ├── format/              # Format Document: the PostgreSQL SQL style; JSON and XML come from gokit
 │   ├── version/             # pgms version metadata (ldflags → BuildInfo → "(devel)")
 │   ├── cli/                 # the command line (P16): spec, args, connect, output, safety, audit, agent, cmd, clitest
 │   └── tui/                 # the application: app shell, Object Explorer, Details, Properties, query panels, dialogs
+│       ├── generate_scripts_dialog.go # Generate Scripts... on a database: General (engine pgMS or the local pg_dump --schema-only, privileges, query window or file) and Objects (scripting.ObjectGroups ticks); runs as a Background Task
 │       ├── sqledit/         # what makes a tuikit editor a PostgreSQL editor: highlighter, line states, Ctrl+Enter statement, indent, word rules
 │       ├── sqlparse/        # completion scope: tokens, cursor context, the query tree (CTEs, derived tables, aliases, set operations, DML targets), clause state
 │       ├── planview/        # EXPLAIN viewer control: graph, tree, JSON, text tabs
@@ -171,6 +173,7 @@ pgms/
 │       ├── index_props.go   # Index Properties (a table's or materialized view's index): General (method, key, uniqueness, predicate, its CREATE INDEX read-only), Storage (tablespace, ALTER INDEX … SET (…)), Comment; definitionRow
 │       ├── help_dialog.go   # F1 help: the keyboard and mouse reference (helpLines) in a tuikit TextDialog
 │       ├── latest.go        # latest: alias of tuikit's loop.Latest, the latest-only load lifecycle
+│       ├── maintenance.go   # Object Explorer's Maintenance cascade (database, table, materialized view, index): verbs, gate (owner, database owner, MAINTAIN/pg_maintain on 17+), confirmation with Script, the run behind the progress dialog, server notices shown after
 │       ├── menu.go          # the menu bar (buildMenus), Edit's Undo/Redo, About pgMS
 │       ├── new_database_dialog.go # New Database: General (name, owner, template, tablespace, strategy, encoding and locale), Options (connections, Is template) — one CREATE DATABASE — Privileges, Comment
 │       ├── new_extension_dialog.go # New Extension: an extension the database has not installed, its version, schema and CASCADE (the control file's facts shown), Comment; an untrusted one refused to a non-superuser
@@ -216,9 +219,12 @@ pgms/
 │       ├── routine_props.go # Function and Procedure Properties: General (owner; a procedure's SECURITY DEFINER), a function's Options (ALTER FUNCTION's attributes), Parameters (SET clauses), Definition (read-only), Privileges (EXECUTE), Comment; the overload found by argument types (routineKey)
 │       ├── safego.go        # safego/safegoRepair/fanOut over tuikit's loop.Runner: a background panic becomes a log entry and a status message
 │       ├── schema_props.go  # Schema Properties: General (owner), Privileges, Default Privileges (read-only), Comment; Properties... on the context menu (propertiesAction, app_explorer_data.go)
+│       ├── scripting.go     # Object Explorer's Script <Noun> as ▸ verb ▸ New Query Editor Window / File... / Clipboard cascade: node type → internal/scripting family, generated off the UI goroutine
 │       ├── sequence_props.go # Sequence Properties: General (owner, every ALTER SEQUENCE option, Restart with, bounds following AS), Privileges, Comment
 │       ├── server_settings_props.go # Server Settings (the Settings folder's and each setting's Properties): Settings (pg_settings filtered, the selected one's details, ALTER SYSTEM SET/RESET then pg_reload_conf), Configuration Files (pg_file_settings, read-only)
 │       ├── table_props.go   # Table Properties: General (owner, row-level security), Columns and Constraints (read-only grid + detail), Storage (size, tablespace, storage parameters; storageForm, shared), Privileges, Comment
+│       ├── tasks.go # the Background Tasks registry over tuikit's loop.Tasks: wiring, the status bar's "N tasks running", each finish's wording
+│       ├── tasks_dialog.go # Tools > Background Tasks: every task, running or finished, and Cancel Task
 │       ├── text_encoding.go # decodeTextFile/encodeTextFile: a query file's bytes ↔ editor text by its BOM and line ends (gokit textenc)
 │       ├── tablespace_props.go # Tablespace Properties: General (owner, location, size), Options (the four planner/I/O parameters), Privileges, Comment
 │       ├── status_history_dialog.go # every status message this session, newest first (click the status line)

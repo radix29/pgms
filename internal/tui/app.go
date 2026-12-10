@@ -135,6 +135,10 @@ type App struct {
 	// screen.Fini() against a wake in flight (tuikit's loop.Poster).
 	wake loop.Poster
 
+	// tasks is the Background Tasks registry (tasks.go), wired to wake by
+	// wireTasks.
+	tasks loop.Tasks
+
 	// queryPanelCnt numbers new query panels' titles ("Query N").
 	queryPanelCnt int
 
@@ -165,6 +169,7 @@ func NewApp() *App {
 	// this default; the ones that can reach it call SetIndentWidth as well, so a
 	// live change from Options reaches them without a restart.
 	editor.SetDefaultIndentWidth(a.cfg.IndentWidth)
+	a.wireTasks()
 	return a
 }
 
@@ -409,7 +414,7 @@ func (a *App) draw() {
 	if r := a.statusRect; r.W > 0 {
 		statusStyle := theme.StyleStatusBar()
 		core.FillRect(s, r, ' ', statusStyle)
-		core.DrawTextLine(s, 1, r.Y, r.W-2, statusStyle, a.statusText)
+		core.DrawTextLine(s, 1, r.Y, r.W-2, statusStyle, a.statusText+a.runningTasksSuffix())
 	}
 	a.drawStatusMenu(s)
 	// After the footer: a panel's floating menus must stay above it.

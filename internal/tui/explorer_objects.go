@@ -102,6 +102,7 @@ func (l loaderCtx) routineNode(t NodeType, dbName string, r *pgmo.RoutineIdentit
 	n := l.schemaNode(t, dbName, r.Schema, r.Name, extension)
 	n.label = memberLabel(r.Schema+"."+r.Name+"("+r.IdentityArguments+")", extension)
 	n.data.Args = strings.Join(r.ArgumentTypeNames, ", ")
+	n.data.ArgTypes = append([]pgmo.OID{}, r.ArgumentTypes...)
 	return n
 }
 
@@ -125,7 +126,7 @@ func tablesLoader(system bool) childLoader {
 			return nil
 		}
 		n := l.schemaNode(NodeTable, dbName, t.Schema, t.Name, t.Extension)
-		n.data.Partitioned = t.IsPartitioned()
+		n.data.Partitioned, n.data.Grants = t.IsPartitioned(), t.Privileges
 		owned(n, t.Owner, t.IsSystem).detail = tableDetail(t)
 		return n
 	})
@@ -143,6 +144,7 @@ func viewsLoader(system bool) childLoader {
 var loadMaterializedViewsChildren = familyLoader((*pgmo.Database).MaterializedViews, pgmo.ObjectFilter{}, NodeServer,
 	func(l loaderCtx, dbName string, v *pgmo.MaterializedView) *explorerNode {
 		n := l.schemaNode(NodeMaterializedView, dbName, v.Schema, v.Name, v.Extension)
+		n.data.Grants = v.Privileges
 		owned(n, v.Owner, v.IsSystem).detail = materializedViewDetail(v)
 		return n
 	})

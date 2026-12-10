@@ -173,3 +173,43 @@ func EventTriggerCreateRights() []Right { return []Right{Superuser} }
 // (Target.Grants its ACL): an untrusted language's ACL grants USAGE to no
 // one, so only a superuser passes.
 func LanguageUsageRights() []Right { return []Right{PrivilegeOn(pgmo.PrivilegeUsage, "the language")} }
+
+// The rights the Maintenance menu's commands need (P10.4), checked live on
+// pg15–pg18 as a role holding each and one not:
+//
+//   - VACUUM and ANALYZE of a relation: its owner, or the database's
+//     owner; from 17 also MAINTAIN on it or pg_maintain. Anyone else is not
+//     refused but skipped with a WARNING, so the gate is what tells.
+//   - REINDEX TABLE / INDEX, CLUSTER, REFRESH MATERIALIZED VIEW: the
+//     relation's owner ("must be owner of table t"; 17: "permission denied
+//     for table t"), not the database's; from 17 also MAINTAIN or
+//     pg_maintain.
+//   - Database-wide VACUUM, ANALYZE and REINDEX DATABASE: the database's
+//     owner ("must be owner of database d" for REINDEX; VACUUM and ANALYZE
+//     skip what the role may not touch), from 17 also pg_maintain. Even the
+//     owner's VACUUM skips the shared catalogs, with a warning each.
+
+// MaintainRights are what permits REINDEX, CLUSTER and REFRESH
+// MATERIALIZED VIEW of a relation or one of its indexes (Target.Owner the
+// relation's owner, Grants its ACL).
+func MaintainRights(v pgmo.ServerVersion) []Right {
+	if v < pgmo.PostgreSQL17 {
+		return []Right{Ownership}
+	}
+	return []Right{Ownership, PrivilegeOn(pgmo.PrivilegeMaintain, "the relation"), PgMaintain}
+}
+
+// VacuumRights are what permits VACUUM and ANALYZE of a relation:
+// MaintainRights, or the database's ownership (Target.DatabaseOwner).
+func VacuumRights(v pgmo.ServerVersion) []Right {
+	return append(MaintainRights(v), DatabaseOwnership)
+}
+
+// DatabaseMaintainRights are what permits a database-wide VACUUM, ANALYZE
+// or REINDEX DATABASE (Target.Owner the database's owner).
+func DatabaseMaintainRights(v pgmo.ServerVersion) []Right {
+	if v < pgmo.PostgreSQL17 {
+		return []Right{Ownership}
+	}
+	return []Right{Ownership, PgMaintain}
+}

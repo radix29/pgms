@@ -252,13 +252,22 @@ func TestRolesLoaderSplitsByLogin(t *testing.T) {
 func TestRoutineNodeLabelsAndKeysOverloads(t *testing.T) {
 	_, l := fakeLoader(t)
 	r := &pgmo.RoutineIdentity{Schema: "public", Name: "digest", IdentityArguments: "bytea, text",
-		ArgumentTypeNames: []string{"bytea", "text"}}
+		ArgumentTypes: []pgmo.OID{17, 25}, ArgumentTypeNames: []string{"bytea", "text"}}
 	n := l.routineNode(NodeFunction, "app", r, "pgcrypto")
 	if want := "public.digest(bytea, text) [pgcrypto]"; n.label != want {
 		t.Errorf("label = %q, want %q", n.label, want)
 	}
 	if n.data.Args != "bytea, text" || n.data.Name != "digest" || n.data.Schema != "public" {
 		t.Errorf("data = %+v", n.data)
+	}
+	if !slices.Equal(n.data.ArgTypes, []pgmo.OID{17, 25}) {
+		t.Errorf("ArgTypes = %v", n.data.ArgTypes)
+	}
+	// No arguments is an empty list, not nil: Script As names that overload
+	// rather than asking for the name to be unique.
+	none := l.routineNode(NodeFunction, "app", &pgmo.RoutineIdentity{Schema: "public", Name: "now"}, "")
+	if none.data.ArgTypes == nil {
+		t.Error("a routine without arguments has nil ArgTypes")
 	}
 }
 
@@ -403,23 +412,25 @@ func TestPartLabels(t *testing.T) {
 	}
 }
 
-// A part takes its relation's owner, unless it has its own (a partition); a
-// statistics object keeps its own and records the table's as RelationOwner,
-// who may drop it too (P8.7a).
+// A part takes its relation's owner and ACL, unless it has its own owner (a
+// partition); a statistics object keeps its own and records the table's as
+// RelationOwner, who may drop it too (P8.7a). The ACL is what the
+// Maintenance gate reads for MAINTAIN (P10.4).
 func TestOwnedPartCarriesTheRelationsOwner(t *testing.T) {
-	col := ownedPart(&explorerNode{data: nodeData{Type: NodeColumn}}, "tab_owner", false)
-	if col.data.Owner != "tab_owner" || col.data.RelationOwner != "" {
-		t.Errorf("column: Owner %q RelationOwner %q", col.data.Owner, col.data.RelationOwner)
+	acl := []pgmo.PrivilegeGrant{{Grantee: "m", Privilege: pgmo.PrivilegeMaintain}}
+	col := ownedPart(&explorerNode{data: nodeData{Type: NodeIndex}}, "tab_owner", acl, false)
+	if col.data.Owner != "tab_owner" || col.data.RelationOwner != "" || len(col.data.Grants) != 1 {
+		t.Errorf("index: Owner %q RelationOwner %q Grants %v", col.data.Owner, col.data.RelationOwner, col.data.Grants)
 	}
-	part := ownedPart(&explorerNode{data: nodeData{Type: NodeTable, Owner: "own"}}, "tab_owner", true)
-	if part.data.Owner != "own" || !part.data.System {
-		t.Errorf("partition: Owner %q System %v", part.data.Owner, part.data.System)
+	part := ownedPart(&explorerNode{data: nodeData{Type: NodeTable, Owner: "own"}}, "tab_owner", acl, true)
+	if part.data.Owner != "own" || !part.data.System || part.data.Grants != nil {
+		t.Errorf("partition: Owner %q System %v Grants %v", part.data.Owner, part.data.System, part.data.Grants)
 	}
-	st := ownedPart(&explorerNode{data: nodeData{Type: NodeStatistic, Owner: "stat_owner"}}, "tab_owner", false)
+	st := ownedPart(&explorerNode{data: nodeData{Type: NodeStatistic, Owner: "stat_owner"}}, "tab_owner", acl, false)
 	if st.data.Owner != "stat_owner" || st.data.RelationOwner != "tab_owner" {
 		t.Errorf("statistics: Owner %q RelationOwner %q", st.data.Owner, st.data.RelationOwner)
 	}
-	if ownedPart(nil, "x", false) != nil {
+	if ownedPart(nil, "x", nil, false) != nil {
 		t.Error("nil part came back non-nil")
 	}
 }

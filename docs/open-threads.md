@@ -123,11 +123,11 @@ action, in gossms's position, its key added to `helpLines` in the same change
   Results To Text/Grid/File with P9.5; Ctrl+O/S, File > Open/Save/Save
   As/Export Results, the save prompts and Alt+Shift+F with P9.7):
   Edit's editor items, Find/Replace (Ctrl+F, F3), Alt+Z; the
-  plan items and toggles (P12); the status bar's "N servers connected" /
-  "N tasks running" suffixes.
-- **Later**: Tools > Activity Monitor (P11), Background Tasks and the
-  `loop.Tasks` registry (first long-running task), Help > Check for Updates
-  (P15).
+  plan items and toggles (P12); the status bar's "N servers connected"
+  suffix ("N tasks running" landed with P10.3).
+- **Later**: Tools > Activity Monitor (P11), Help > Check for Updates
+  (P15). Tools > Background Tasks and the `loop.Tasks` registry landed with
+  P10.3, Generate Scripts being the first long-running task.
 
 Options already offers settings nothing reads yet (cell and text lengths,
 max fetch rows, IntelliSense, export formulas): they are saved, and read by
@@ -559,6 +559,61 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   have no cell: SET in the editor.
 - **Autocommit off is not saved** with the window or in Options: each tab
   starts with it on, as psql starts.
+
+## P10.1 scripting: what it leaves out
+
+- **Families without a tree node** (cast, operator, collation, text search
+  objects, language, foreign server, user mapping) are scripted by pgmo but
+  not in the table until Object Explorer lists them.
+- **No ALTER for a foreign table, sequence, type or domain**: PostgreSQL's
+  ALTERs there change one property each; the Properties sheets' Script
+  Changes is that script.
+- **Maintenance scripts are the plain forms**; options (FULL, FREEZE,
+  CONCURRENTLY, VERBOSE) are typed in the editor, or chosen in the
+  Maintenance cascade (P10.4). A foreign table offers no ANALYZE yet.
+- **A foreign table's DML templates are checked as text only** in the live
+  test: running them needs a wrapper with a handler.
+- **Script To File proposes `schema.name.sql`** for a routine, as gossms
+  does: two overloads propose one name, the second save asking to
+  overwrite.
+
+## P10.3 Generate Scripts: what it leaves out
+
+- **pg_dump is found on PATH only**; a configured path is P13.1's, with
+  pg_restore and pg_dumpall.
+- **A service file entry holding a password beats the one typed** for
+  pg_dump: libpq reads the service before the password file pgMS writes,
+  where pgmo puts the typed field first. Passwords in a service file are
+  rare and discouraged; not worked around.
+- **Custom Properties do not reach pg_dump**: they are runtime parameters,
+  which libpq refuses as connection keywords, and pg_dump sets the session
+  it needs. A `role` set there is not assumed.
+- **pg_dump scripts every kind**: a subset on Objects is refused with it
+  rather than mapped onto `--schema`/`--table`, which select by name, not
+  kind.
+- **A partial script is not closed under its dependencies**: a table
+  ticked without the types or sequences it uses names them as if present.
+  The header says so; closing the set would be a pgmo feature.
+- **No object-by-object picker** (SSMS's "Select specific database
+  objects"): the Objects page picks kinds, which pgmo's `Kinds` filter
+  takes as is.
+
+## P10.4 Maintenance: what it leaves out
+
+- **Not in the Details pane**: the cascade is Object Explorer's; a Details
+  row's menu has Delete and friends only.
+- **No schema scope** (REINDEX SCHEMA), no database-wide CLUSTER, no
+  ANALYZE of a foreign table, no VERBOSE, PARALLEL, SKIP_LOCKED,
+  INDEX_CLEANUP or TABLESPACE: a script (Script on the confirmation, then
+  edit).
+- **A partition's MAINTAIN grant is not read**: a partition listed under
+  its parent carries its own owner but no ACL, so on 17+ a non-owner holding
+  MAINTAIN on the partition alone sees its items greyed.
+- **Cluster on This Index is offered on every index**: the server refuses
+  one whose access method cannot cluster (hash, GIN, BRIN), with its own
+  message; the node does not carry the method.
+- **Modal**: a long VACUUM FULL holds the window until it finishes or is
+  cancelled; a Background Task form (P10.3's) would free it.
 
 ## gokit: two copies until gossms switches
 

@@ -1,6 +1,9 @@
 package tui
 
-import "github.com/radix29/pgms/internal/db"
+import (
+	"github.com/radix29/pgmo"
+	"github.com/radix29/pgms/internal/db"
+)
 
 // NodeType identifies what kind of PostgreSQL object, or which folder, an
 // Object Explorer node stands for. Application data; the generic tree
@@ -117,6 +120,11 @@ type nodeData struct {
 	// (pgmo.RoutineIdentity.ArgumentTypeNames, comma-joined): with Schema and
 	// Name, what tells one overload from another, so it is in nodeKey.
 	Args string
+	// ArgTypes is the same argument types as OIDs
+	// (pgmo.RoutineIdentity.ArgumentTypes), never nil on a routine: the
+	// overload Script As names exactly (scripting.Target.Args), empty for a
+	// routine with none. Not in nodeKey; Args already tells overloads apart.
+	ArgTypes []pgmo.OID
 	// DBName is the database every node at or below a NodeDatabase belongs
 	// to; "" at server scope. Each database is read through its own pool.
 	DBName string
@@ -168,6 +176,11 @@ type nodeData struct {
 	// What the gate (gate.Target) asks of the menus' writes.
 	Owner, RelationOwner   string
 	Superuser, Replication bool
+	// Grants is a table's or materialized view's ACL as the listing read
+	// it, and on a part taking its relation's owner (an index) the
+	// relation's: what the Maintenance menu's gate reads for MAINTAIN (17
+	// and later). nil where none was read (a partition's).
+	Grants []pgmo.PrivilegeGrant
 
 	// Filter is a folder's folder filter (explorer_filter.go), nil when
 	// unfiltered. Written on the UI goroutine only (applyNodeFilter), or on a

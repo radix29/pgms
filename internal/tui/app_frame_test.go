@@ -190,6 +190,7 @@ func TestToolsOptionsOpensFromTheMenu(t *testing.T) {
 	for range 4 { // File -> Edit -> View -> Query -> Tools
 		a.handleEvent(key(tcell.KeyRight))
 	}
+	a.handleEvent(key(tcell.KeyDown)) // Background Tasks -> (divider) Options
 	a.handleEvent(key(tcell.KeyEnter))
 	if a.modals.Top() != Dialog(a.optionsDialog()) {
 		t.Fatalf("top dialog = %T, want Options", a.modals.Top())

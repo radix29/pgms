@@ -29,6 +29,10 @@ installer, client libraries or separate drivers.
   text or file, notices and errors with SQLSTATE, and Show Value for JSON,
   arrays and pictures in `bytea` cells.
 - **Script As** and Generate Scripts for every object family.
+- **Maintenance**: VACUUM (plain, ANALYZE, FREEZE, FULL), ANALYZE, REINDEX
+  (and CONCURRENTLY), CLUSTER and REFRESH MATERIALIZED VIEW from Object
+  Explorer, with live progress from `pg_stat_progress_*` and the lock a
+  command waits for.
 - **Activity Monitor** over `pg_stat_activity`, locks, blocking, I/O and
   waits, with cancel and terminate; top queries from `pg_stat_statements`;
   the server log.

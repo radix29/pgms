@@ -25,6 +25,8 @@ const (
 	kindRelationOwner
 	kindDatabaseCreate
 	kindPrivilege
+	kindDatabaseOwner
+	kindPredefined
 )
 
 // Right is one thing that permits an action. Any one of a set suffices
@@ -35,7 +37,8 @@ const (
 // withholds where the server allows hides a working action.
 type Right struct {
 	kind kind
-	// attr is a kindAttribute's role attribute, as the server spells it.
+	// attr is a kindAttribute's role attribute, as the server spells it,
+	// or a kindPredefined's predefined role.
 	attr string
 	// priv is a kindPrivilege's privilege, and on how the sentence names
 	// the object holding the ACL ("the schema").
@@ -114,6 +117,15 @@ var (
 	// Target.Grants (PrivilegeOn): CREATE SEQUENCE and every other object
 	// created in a schema need it ("permission denied for schema s").
 	SchemaCreate = PrivilegeOn(pgmo.PrivilegeCreate, "the schema")
+	// DatabaseOwnership is holding the privileges of Target.DatabaseOwner:
+	// VACUUM and ANALYZE of any relation in the database but a shared
+	// catalog. Unknown (no owner read) is held.
+	DatabaseOwnership = Right{kind: kindDatabaseOwner}
+	// PgMaintain is holding the privileges of pg_maintain (17 and later):
+	// VACUUM, ANALYZE, REINDEX, CLUSTER and REFRESH MATERIALIZED VIEW of
+	// every relation, and REINDEX DATABASE. Never held where the server
+	// does not define it.
+	PgMaintain = Right{kind: kindPredefined, attr: "pg_maintain"}
 )
 
 // Facts is what the gate knows of the connected role: the cluster-scope
@@ -141,8 +153,9 @@ func FactsOf(sc *db.ServerConn) Facts {
 // by allowing.
 type Target struct {
 	// Owner is the object's owning role (Ownership); RelationOwner the
-	// owner of the relation a part is on (RelationOwnership).
-	Owner, RelationOwner string
+	// owner of the relation a part is on (RelationOwnership);
+	// DatabaseOwner the owner of the database it is in (DatabaseOwnership).
+	Owner, RelationOwner, DatabaseOwner string
 	// Database is the database the action is in (DatabaseCreate).
 	Database string
 

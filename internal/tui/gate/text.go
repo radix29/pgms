@@ -35,6 +35,16 @@ func (f Facts) phrase(r Right, t Target) string {
 		return "the privileges of its table's owner (" + t.RelationOwner + ")"
 	case kindDatabaseCreate:
 		return "CREATE on the database"
+	case kindDatabaseOwner:
+		if t.DatabaseOwner == "" {
+			return "ownership of the database"
+		}
+		return "the privileges of the database's owner (" + t.DatabaseOwner + ")"
+	case kindPredefined:
+		if !f.Caps.Defines(r.attr) {
+			return ""
+		}
+		return "membership in " + r.attr
 	case kindPrivilege:
 		return string(r.priv) + " on " + r.on
 	case kindGrantOption:

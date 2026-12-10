@@ -58,6 +58,7 @@ func newTestApp() *App {
 	a.panels = layout.NewPanelManager()
 	// As App.buildUI does; a nil one crashes instead of failing the assertion.
 	a.contextMenu = new(controls.ContextMenu{})
+	a.wireTasks()
 	return a
 }
 

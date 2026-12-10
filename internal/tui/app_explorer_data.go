@@ -115,8 +115,8 @@ func (a *App) showContextMenu(node *explorerNode, x, y int) {
 // Properties (last, after Refresh), P8.7a Rename / Move to Schema / Delete,
 // P8.7b a folder's New <object>..., P9.4 New Query (first, on every node of
 // an open connection, in the node's database), P9.8 Use Database above it
-// on a database; Script As (P10) joins them
-// in gossms's position. Shared groups are spliced above
+// on a database, P10.2 Script <Noun> as above Rename / Delete, as gossms
+// has it, P10.4 Maintenance above Script <Noun> as. Shared groups are spliced above
 // Refresh (insertBeforeRefresh), as SSMS does; which types get one is
 // decided by its own predicate (filterProps), not here.
 func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
@@ -131,6 +131,8 @@ func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
 		}
 	}
 	items = insertBeforeRefresh(items, a.newObjectMenuItems(node))
+	items = insertBeforeRefresh(items, a.maintenanceMenuItems(node))
+	items = insertBeforeRefresh(items, a.scriptMenuItems(node))
 	items = insertBeforeRefresh(items, a.objectOpsMenuItems(node))
 	items = insertBeforeRefresh(items, a.filterMenuItems(node))
 	if show := a.propertiesAction(node); show != nil {

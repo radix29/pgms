@@ -136,3 +136,7 @@ func (a *App) newPolicyDialog() *NewPolicyDialog   { return dialogOf(a, NewNewPo
 func (a *App) newEventTriggerDialog() *NewEventTriggerDialog {
 	return dialogOf(a, NewNewEventTriggerDialog)
 }
+func (a *App) tasksDialog() *TasksDialog { return dialogOf(a, NewTasksDialog) }
+func (a *App) generateScriptsDialog() *GenerateScriptsDialog {
+	return dialogOf(a, NewGenerateScriptsDialog)
+}

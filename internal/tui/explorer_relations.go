@@ -87,34 +87,35 @@ func partsLoader[R, T any](read func(R, context.Context) ([]T, error), toNode fu
 		if !ok {
 			return nil, fmt.Errorf("a %s has no %s", nodeTypeName(folder.data.Relation), nodeTypeName(folder.data.Type))
 		}
-		owner, system := relationFacts(rel)
+		owner, grants, system := relationFacts(rel)
 		return listChildren(
 			func() ([]T, error) { return read(r, l.ctx) },
-			func(it T) *explorerNode { return ownedPart(toNode(l, folder, it), owner, system) })
+			func(it T) *explorerNode { return ownedPart(toNode(l, folder, it), owner, grants, system) })
 	}
 }
 
-// relationFacts is the owner and system flag of a relation relationOf read.
-func relationFacts(rel any) (owner string, system bool) {
+// relationFacts is the owner, ACL and system flag of a relation relationOf
+// read.
+func relationFacts(rel any) (owner string, grants []pgmo.PrivilegeGrant, system bool) {
 	switch r := rel.(type) {
 	case *pgmo.Table:
-		return r.Owner, r.IsSystem
+		return r.Owner, r.Privileges, r.IsSystem
 	case *pgmo.View:
-		return r.Owner, r.IsSystem
+		return r.Owner, r.Privileges, r.IsSystem
 	case *pgmo.MaterializedView:
-		return r.Owner, r.IsSystem
+		return r.Owner, r.Privileges, r.IsSystem
 	case *pgmo.ForeignTable:
-		return r.Owner, r.IsSystem
+		return r.Owner, r.Privileges, r.IsSystem
 	}
-	return "", false
+	return "", nil, false
 }
 
-// ownedPart gives a part its relation's owner and system flag, which the
+// ownedPart gives a part its relation's owner, ACL and system flag, which the
 // gate and the menus' writes read: a part's writes are its relation's
 // owner's. A part with an owner of its own (a partition, a statistics
 // object) keeps it; a statistics object's table's owner is RelationOwner,
 // who may drop it too. nil stays nil.
-func ownedPart(n *explorerNode, owner string, system bool) *explorerNode {
+func ownedPart(n *explorerNode, owner string, grants []pgmo.PrivilegeGrant, system bool) *explorerNode {
 	if n == nil {
 		return nil
 	}
@@ -123,7 +124,7 @@ func ownedPart(n *explorerNode, owner string, system bool) *explorerNode {
 	case n.data.Type == NodeStatistic:
 		n.data.RelationOwner = owner
 	case n.data.Owner == "":
-		n.data.Owner = owner
+		n.data.Owner, n.data.Grants = owner, grants
 	}
 	return n
 }

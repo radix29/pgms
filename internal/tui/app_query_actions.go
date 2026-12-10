@@ -35,6 +35,14 @@ func (a *App) newQueryPanel() {
 // connection cloned from sc in database ("" for sc's own), or unconnected
 // for a nil sc.
 func (a *App) openQueryWithText(sc *db.ServerConn, database, text string) *QueryPanel {
+	return a.openQueryWithTextThen(sc, database, text, nil)
+}
+
+// openQueryWithTextThen is openQueryWithText with onConnected run once the
+// window's connection lands (connectForQueryPanel): a caller's status
+// message set then is not overwritten by "Connected to …" (gossms
+// 1613e24866d7, app_panel_actions.go).
+func (a *App) openQueryWithTextThen(sc *db.ServerConn, database, text string, onConnected func()) *QueryPanel {
 	a.queryPanelCnt++
 	qp := NewQueryPanel(a, fmt.Sprintf("Query %d", a.queryPanelCnt))
 	if text != "" {
@@ -43,7 +51,7 @@ func (a *App) openQueryWithText(sc *db.ServerConn, database, text string) *Query
 	a.panels.SetActiveIndex(a.panels.AddPanel(qp))
 	a.focusPanels()
 	if sc != nil {
-		a.connectForQueryPanel(qp, sc, database, nil)
+		a.connectForQueryPanel(qp, sc, database, onConnected)
 	}
 	return qp
 }

@@ -79,6 +79,8 @@ func (a *App) buildMenus() []controls.Menu {
 		}},
 		a.queryMenu(),
 		{Label: "Tools", Items: []controls.MenuItem{
+			{Label: "Background Tasks", Action: func() { a.tasksDialog().Show() }},
+			{Divider: true},
 			{Label: "Options", Action: func() { a.optionsDialog().Show() }},
 		}},
 		{Label: "Help", Items: []controls.MenuItem{

@@ -9,7 +9,8 @@ import (
 )
 
 // progress_job.go runs a menu-driven write behind the progress dialog
-// (gossms ffa8e8b6afc7, progress_job.go): Delete, Rename and Move to Schema.
+// (gossms ffa8e8b6afc7, progress_job.go): Delete, Rename and Move to Schema,
+// and the Maintenance cascade's commands.
 
 // progressRevealDelay is how long the progress dialog holds back before it
 // draws (dialogs.ProgressDialog.RevealDelay). Long enough that a DROP answered
@@ -33,6 +34,11 @@ type progressJob struct {
 	// sc is the connection the work runs on; its context is the parent of the one
 	// handed to the work.
 	sc *db.ServerConn
+
+	// noTimeout drops serverWriteTimeout: for work whose length is the data's
+	// (a VACUUM FULL of a large table), which Cancel and the connection's
+	// closing still end.
+	noTimeout bool
 }
 
 // progressReport replaces the dialog's message from the work goroutine (the
@@ -47,6 +53,10 @@ type progressReport = dialogs.ProgressReport
 // here is the context's parent and timeout, and the refusal's status text.
 func (a *App) runWithProgress(job progressJob, work func(ctx context.Context, report progressReport) error, done func(err error, cancelled bool)) {
 	ctx, stop := context.WithTimeout(job.sc.Server.Context(), serverWriteTimeout)
+	if job.noTimeout {
+		stop()
+		ctx, stop = context.WithCancel(job.sc.Server.Context())
+	}
 	if !a.progressDialog().Run(ctx, stop, a.runner(), &a.wake, dialogs.ProgressJob{
 		Title: job.title, Message: job.message, What: job.what,
 	}, work, done) {

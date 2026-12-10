@@ -42,8 +42,8 @@ const (
 // Nothing is withheld when nothing is known, nor from a superuser, nor by an
 // empty set.
 func TestRightsAllowFailsOpen(t *testing.T) {
-	every := []Right{Superuser, CreateDB, CreateRole, Replication, BypassRLS, Ownership, GrantOption, Self, RoleManage, RoleAlter, RoleGrantor, RelationOwnership, DatabaseCreate, SchemaCreate}
-	target := Target{Owner: "other", RelationOwner: "other", Database: "db", Role: "su", RoleSuperuser: true, RoleReplication: true}
+	every := []Right{Superuser, CreateDB, CreateRole, Replication, BypassRLS, Ownership, GrantOption, Self, RoleManage, RoleAlter, RoleGrantor, RelationOwnership, DatabaseCreate, SchemaCreate, DatabaseOwnership, PgMaintain}
+	target := Target{Owner: "other", RelationOwner: "other", DatabaseOwner: "other", Database: "db", Role: "su", RoleSuperuser: true, RoleReplication: true}
 	for _, f := range []Facts{
 		{},
 		{Caps: &pgmo.Capabilities{}, Version: v16}, // zero: not probed
@@ -454,6 +454,60 @@ func TestRoleAttributeRightsForANewRole(t *testing.T) {
 		f := Facts{Caps: caps(nil, tc.attrs...), Version: tc.v}
 		if got := AllowsAll(f, Target{}, RoleAttributeRights(tc.attr, tc.v)...); got != tc.want {
 			t.Errorf("%s on %d with %v: %v, want %v", tc.attr, tc.v, tc.attrs, got, tc.want)
+		}
+	}
+}
+
+// The Maintenance menu's rights, as checked live on pg15–pg18: the
+// relation's owner everywhere; the database's owner for VACUUM and ANALYZE
+// only; from 17 MAINTAIN on the relation or pg_maintain.
+func TestMaintainRights(t *testing.T) {
+	const v17 = pgmo.ServerVersion(170000)
+	roles := map[string]pgmo.RoleAccess{"other": {}, "dbo": {}}
+	plain := caps(roles)
+	maint := caps(roles)
+	maint.PredefinedRoles["pg_maintain"] = true
+	undefined := caps(roles) // a 15 or 16 server: no pg_maintain at all
+	grant := []pgmo.PrivilegeGrant{{Grantee: "app", Privilege: pgmo.PrivilegeMaintain}}
+	for _, tc := range []struct {
+		name   string
+		f      Facts
+		t      Target
+		rights []Right
+		want   bool
+	}{
+		{"owner reindexes", Facts{Caps: plain, Version: v15}, Target{Owner: "app"}, MaintainRights(v15), true},
+		{"non-owner may not reindex", Facts{Caps: plain, Version: v15}, Target{Owner: "other", DatabaseOwner: "app"}, MaintainRights(v15), false},
+		{"database owner vacuums", Facts{Caps: plain, Version: v15}, Target{Owner: "other", DatabaseOwner: "app"}, VacuumRights(v15), true},
+		{"non-owner may not vacuum", Facts{Caps: plain, Version: v15}, Target{Owner: "other", DatabaseOwner: "dbo"}, VacuumRights(v15), false},
+		{"unknown database owner vacuums", Facts{Caps: plain, Version: v15}, Target{Owner: "other"}, VacuumRights(v15), true},
+		{"MAINTAIN ignored before 17", Facts{Caps: plain, Version: v16}, Target{Owner: "other", Grants: grant}, MaintainRights(v16), false},
+		{"MAINTAIN on 17", Facts{Caps: plain, Version: v17}, Target{Owner: "other", Grants: grant}, MaintainRights(v17), true},
+		{"pg_maintain on 17", Facts{Caps: maint, Version: v17}, Target{Owner: "other"}, MaintainRights(v17), true},
+		{"no MAINTAIN on 17", Facts{Caps: plain, Version: v17}, Target{Owner: "other"}, MaintainRights(v17), false},
+		{"database owner, database-wide", Facts{Caps: plain, Version: v15}, Target{Owner: "app"}, DatabaseMaintainRights(v15), true},
+		{"pg_maintain, database-wide", Facts{Caps: maint, Version: v17}, Target{Owner: "other"}, DatabaseMaintainRights(v17), true},
+		{"non-owner, database-wide", Facts{Caps: undefined, Version: v16}, Target{Owner: "other"}, DatabaseMaintainRights(v16), false},
+	} {
+		if got := RightsAllow(tc.f, tc.t, tc.rights...); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	defined := caps(roles)
+	defined.PredefinedRoles["pg_maintain"] = false
+	for _, tc := range []struct {
+		f    Facts
+		t    Target
+		r    []Right
+		want string
+	}{
+		{Facts{Caps: undefined, Version: v16}, Target{Owner: "other", DatabaseOwner: "dbo"}, VacuumRights(v16),
+			"Requires the privileges of its owner (other), the privileges of the database's owner (dbo) or SUPERUSER."},
+		{Facts{Caps: defined, Version: v17}, Target{Owner: "other"}, MaintainRights(v17),
+			"Requires the privileges of its owner (other), MAINTAIN on the relation, membership in pg_maintain or SUPERUSER."},
+	} {
+		if got := RequiresText(tc.f, tc.t, tc.r...); got != tc.want {
+			t.Errorf("RequiresText = %q\nwant %q", got, tc.want)
 		}
 	}
 }

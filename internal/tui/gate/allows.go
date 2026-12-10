@@ -82,6 +82,10 @@ func (f Facts) permits(r Right, t Target) bool {
 		return holds(c, t.Owner)
 	case kindRelationOwner:
 		return holds(c, t.RelationOwner)
+	case kindDatabaseOwner:
+		return holds(c, t.DatabaseOwner)
+	case kindPredefined:
+		return c.InRole(r.attr)
 	case kindDatabaseCreate:
 		if f.Database == nil {
 			return true

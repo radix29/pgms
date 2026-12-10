@@ -791,3 +791,132 @@ P9.8.
   close, reconnect and quit prompts guard it as any other. It is the
   window's choice, read at each run, and turning it back on leaves an open
   block open.
+
+## Script As: gossms's table, PostgreSQL's verbs, no USE (2026-12-10)
+
+P10.1.
+
+- **gossms's `internal/scripting`, ported**: one family → verbs →
+  generator table over pgmo's `Scripter`/`ServerScripter`, read by Object
+  Explorer (P10.2) and later the command line (P16). Families are Object
+  Explorer's (database, schema, the database folders, role, tablespace,
+  and a relation's constraint, index, trigger, policy, rule and statistics
+  object); a cast, operator, collation, text search object, language,
+  foreign server or user mapping has a pgmo script but no tree node yet.
+- **ALTER is CREATE OR REPLACE**, offered only where PostgreSQL has it
+  (view, function, procedure, aggregate, trigger, rule); for any other
+  family pgmo's ALTER would write the CREATE again.
+- **The templates are gosmo's, added to pgmo** (`scripter_dml.go`):
+  SELECT/INSERT/UPDATE/DELETE with `<name, type,>` placeholders that do not
+  parse (42601), so an unfilled template fails rather than writes a guess.
+  INSERT and UPDATE leave out generated columns and `GENERATED ALWAYS`
+  identities, which refuse a value; a `BY DEFAULT` identity stays, as a
+  serial column does. A materialized view offers SELECT alone. A
+  function's SELECT is `SELECT f(…)` or, for rows or OUT arguments,
+  `SELECT * FROM f(…)`; SSMS's EXECUTE To is a procedure's `CALL`, `NULL`
+  for each OUT argument.
+- **Maintenance replaces Rebuild/Reorganize/Update Statistics**: a table
+  offers VACUUM, ANALYZE, REINDEX TABLE; a materialized view REFRESH,
+  VACUUM, ANALYZE, REINDEX; an index REINDEX INDEX and CLUSTER … USING.
+  Plain forms, collected from pgmo's own write methods under
+  `WithScript`, so the script is what P10.4's menu would run.
+- **A system object is offered its SELECT or CALL template alone**: pgmo
+  can read a system view's definition (gosmo could not read a system
+  module's), but a CREATE or DROP of what initdb made is a script no one
+  runs, while SELECT To `pg_stat_activity` is everyday. A system database
+  is offered whole, as gossms's.
+- **No database context in the text**: PostgreSQL has no USE, so the
+  script is bare and the destination supplies the database (New Query
+  Window opens on the object's database, P10.2). A routine is named by its
+  argument type OIDs (`Target.Args`, pgmo's identity), not the tree's
+  type-name text.
+
+## Script As in Object Explorer: gossms's cascade, the window on the object's database (2026-12-10)
+
+P10.2.
+
+- **gossms's `scripting.go`, ported**: Script <Noun> as ▸ verb ▸ New Query
+  Editor Window / File... / Clipboard, spliced above Rename/Delete. Login
+  and group roles are both "Script Role as". Not gated: every role reads
+  the catalogs pgmo scripts from.
+- **The destination supplies the database** (no USE): the query window
+  opens on the object's database; a database's own script opens on the
+  connection's database, since CREATE and DROP DATABASE run from another.
+  File and Clipboard carry the bare text.
+- **A routine node carries its argument type OIDs** (`nodeData.ArgTypes`,
+  never nil), not resolved again from the type names, so the script names
+  the overload the row shows, a zero-argument one included.
+
+## Generate Scripts: gossms's sheet, an Objects page of kinds, pg_dump as a second engine (2026-12-10)
+
+P10.3.
+
+- **gossms's script-only sheet, ported**: Generate Scripts... under Script
+  Database as, not gated (it reads the catalog); Script closes the sheet
+  and the run is a Background Task with progress and Cancel and no
+  timeout. Tools > Background Tasks and the status bar's "N tasks
+  running" came with it (gossms `tasks.go`, `tasks_dialog.go`): this was
+  pgMS's first long-running task.
+- **The "objects picker" picks kinds**, on an Objects page: one row per
+  `scripting.ObjectGroups` entry, Object Explorer's words, passed to
+  pgmo's `ObjectScriptOptions.Kinds`. A kind that only restates a link
+  (a sequence's OWNED BY) is scripted when both its groups are; the
+  database's default privileges follow Include privileges. A subset's
+  header names its groups and says to run it where the rest exists.
+  Nothing ticked is refused. No per-object picker: pgmo filters by kind.
+- **pg_dump is a second engine, not a replacement**: offered when the PATH
+  has one whose major version is at least the server's (pg_dump refuses a
+  newer server), greyed with the reason otherwise. It scripts every kind,
+  so a subset is refused with it. Include privileges maps to the absence
+  of `--no-privileges`; owners are scripted by both engines.
+- **The password goes in a password file of the run's own**
+  (`PGPASSFILE`, 0600, removed after), not on the command line nor in
+  `PGPASSWORD`: no other user reads it from the process list or the
+  environment. A connection without one reads `~/.pgpass`, as pgMS's own
+  did. The rest of the connection is pgmo's keyword/value text in
+  `--dbname`, the Custom Properties left out (libpq refuses runtime
+  parameters as keywords).
+- **The query window gets the dump without `\restrict`/`\unrestrict`**
+  (pg_dump 17.6+): psql meta-commands the server would refuse as SQL. A
+  file keeps them, for psql. `--encoding=UTF8` whatever the database's.
+- **The status message waits for the window's connection**
+  (`openQueryWithTextThen`, gossms's), so "Connected to …" does not
+  overwrite "Scripted N objects".
+
+## Maintenance: gossms's confirm-then-progress, a session of the run's own (2026-12-10)
+
+P10.4.
+
+- **gossms's index maintenance, ported as a cascade**: Object Explorer's
+  Maintenance ▸ verb, above Script <Noun> as (where SSMS keeps Tasks), on a
+  database, table, materialized view and index; confirmed with what the
+  command locks, Script on the confirmation (Delete's), then the progress
+  dialog — modal, as gossms's Rebuild, not a Background Task. Options are
+  verbs (Vacuum Full, Reindex Concurrently), not a dialog of checkboxes:
+  the combinations worth a click are few, and the rest is a script.
+- **A database offers no FULL or FREEZE**, a system object nothing (the
+  database-wide commands cover the catalogs), a foreign table nothing, a
+  database allowing no connections nothing (withheld, saying so).
+- **The run opens a session of its own** (`OpenSession`, then a pgmo
+  `Server` over that one connection, so pgmo's write runs there): its PID
+  is what picks the command's row from the cluster-wide progress views — an
+  autovacuum on the same table would otherwise answer — and its notices are
+  the run's. A VACUUM or ANALYZE of a relation the role may not touch is a
+  WARNING, not an error; even the database owner's VACUUM skips the shared
+  catalogs, one warning each. They are shown in a text dialog afterwards,
+  the status line counting them.
+- **Progress is read once a second on the pool**, `Database.Progress` and
+  `SessionByPID`: one sentence, the phase and its counts where the view
+  counts them, a database-wide command's current relation, and a lock wait
+  with its holders' PIDs (no view counts that, and it is why a maintenance
+  command looks stuck). REFRESH has no view: the sentence stays, the
+  elapsed time runs.
+- **No timeout**: the length is the data's. Cancel sends pgmo's cancel
+  request; the run's session is closed either way.
+- **The gate, probed on pg15–pg18**: VACUUM and ANALYZE of a relation are
+  its owner's or the database owner's; REINDEX, CLUSTER and REFRESH the
+  relation owner's alone; a database's its owner's; from 17 MAINTAIN on the
+  relation or pg_maintain as well. MAINTAIN is read from the relation's ACL,
+  which tables, materialized views and their parts now carry
+  (`nodeData.Grants`); the database's owner from the tree's database node.
+
