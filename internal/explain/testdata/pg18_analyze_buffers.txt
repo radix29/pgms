@@ -1,0 +1,41 @@
+Limit  (cost=5849.31..5849.33 rows=10 width=37) (actual time=84.418..89.476 rows=10.00 loops=1)
+  Buffers: shared hit=3142
+  ->  Sort  (cost=5849.31..5849.81 rows=200 width=37) (actual time=84.416..89.471 rows=10.00 loops=1)
+        Sort Key: (sum(o.amount)) DESC
+        Sort Method: top-N heapsort  Memory: 25kB
+        Buffers: shared hit=3142
+        ->  Finalize GroupAggregate  (cost=5782.98..5844.99 rows=200 width=37) (actual time=83.076..89.334 rows=200.00 loops=1)
+              Group Key: c.name
+              Buffers: shared hit=3142
+              ->  Gather Merge  (cost=5782.98..5838.89 rows=480 width=37) (actual time=82.999..88.439 rows=600.00 loops=1)
+                    Workers Planned: 2
+                    Workers Launched: 2
+                    Buffers: shared hit=3142
+                    ->  Sort  (cost=4782.96..4783.46 rows=200 width=37) (actual time=73.029..73.058 rows=200.00 loops=3)
+                          Sort Key: c.name
+                          Sort Method: quicksort  Memory: 42kB
+                          Buffers: shared hit=3142
+                          Worker 0:  Sort Method: quicksort  Memory: 42kB
+                          Worker 1:  Sort Method: quicksort  Memory: 42kB
+                          ->  Partial HashAggregate  (cost=4772.81..4775.31 rows=200 width=37) (actual time=72.642..72.757 rows=200.00 loops=3)
+                                Group Key: c.name
+                                Batches: 1  Memory Usage: 88kB
+                                Buffers: shared hit=3126
+                                Worker 0:  Batches: 1  Memory Usage: 88kB
+                                Worker 1:  Batches: 1  Memory Usage: 88kB
+                                ->  Hash Join  (cost=38.50..4710.31 rows=12500 width=9) (actual time=0.637..66.033 rows=10000.00 loops=3)
+                                      Hash Cond: (o.customer_id = c.id)
+                                      Buffers: shared hit=3126
+                                      ->  Parallel Seq Scan on orders o  (cost=0.00..4343.00 rows=125000 width=8) (actual time=0.041..31.966 rows=100000.00 loops=3)
+                                            Buffers: shared hit=3093
+                                      ->  Hash  (cost=36.00..36.00 rows=200 width=9) (actual time=0.572..0.573 rows=200.00 loops=3)
+                                            Buckets: 1024  Batches: 1  Memory Usage: 17kB
+                                            Buffers: shared hit=33
+                                            ->  Seq Scan on customers c  (cost=0.00..36.00 rows=200 width=9) (actual time=0.043..0.477 rows=200.00 loops=3)
+                                                  Filter: (region = 3)
+                                                  Rows Removed by Filter: 1800
+                                                  Buffers: shared hit=33
+Planning:
+  Buffers: shared hit=14
+Planning Time: 0.407 ms
+Execution Time: 89.557 ms

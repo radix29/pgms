@@ -1,0 +1,12 @@
+Aggregate  (cost=2722.28..2722.29 rows=1 width=8) (actual rows=1.00 loops=1)
+  Buffers: shared hit=169
+  ->  Bitmap Heap Scan on orders  (cost=25.23..2718.18 rows=1640 width=0) (actual rows=1650.00 loops=1)
+        Recheck Cond: ((customer_id >= 10) AND (customer_id <= 20))
+        Heap Blocks: exact=165
+        Buffers: shared hit=169
+        ->  Bitmap Index Scan on orders_customer  (cost=0.00..24.82 rows=1640 width=0) (actual rows=1650.00 loops=1)
+              Index Cond: ((customer_id >= 10) AND (customer_id <= 20))
+              Index Searches: 1
+              Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=7

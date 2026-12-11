@@ -1,0 +1,22 @@
+Finalize HashAggregate  (cost=5314.33..5334.33 rows=2000 width=12) (actual time=43.593..45.105 rows=2000 loops=1)
+  Group Key: customer_id
+  Batches: 1  Memory Usage: 369kB
+  Buffers: shared hit=3093
+  ->  Gather  (cost=5274.33..5294.33 rows=4000 width=12) (actual time=41.412..43.523 rows=6000 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=3093
+        ->  Partial HashAggregate  (cost=5274.33..5294.33 rows=2000 width=12) (actual time=38.256..38.535 rows=2000 loops=3)
+              Group Key: customer_id
+              Batches: 1  Memory Usage: 369kB
+              Buffers: shared hit=3093
+              Worker 0:  Batches: 1  Memory Usage: 369kB
+              Worker 1:  Batches: 1  Memory Usage: 369kB
+              ->  Parallel Seq Scan on orders  (cost=0.00..4655.50 rows=123765 width=4) (actual time=0.010..20.730 rows=98897 loops=3)
+                    Filter: (amount > '10'::numeric)
+                    Rows Removed by Filter: 1103
+                    Buffers: shared hit=3093
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.181 ms
+Execution Time: 45.247 ms

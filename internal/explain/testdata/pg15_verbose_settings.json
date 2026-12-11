@@ -1,0 +1,92 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Append",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Startup Cost": 56.42,
+      "Total Cost": 105.33,
+      "Plan Rows": 983,
+      "Plan Width": 9,
+      "Subplans Removed": 0,
+      "Plans": [
+        {
+          "Node Type": "Hash Join",
+          "Parent Relationship": "Member",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Join Type": "Inner",
+          "Startup Cost": 56.42,
+          "Total Cost": 90.59,
+          "Plan Rows": 982,
+          "Plan Width": 9,
+          "Output": ["o.id", "c.name"],
+          "Inner Unique": true,
+          "Hash Cond": "(o.customer_id = c.id)",
+          "Plans": [
+            {
+              "Node Type": "Index Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Scan Direction": "Forward",
+              "Index Name": "orders_pkey",
+              "Relation Name": "orders",
+              "Schema": "pgms_test_explain",
+              "Alias": "o",
+              "Startup Cost": 0.42,
+              "Total Cost": 32.01,
+              "Plan Rows": 982,
+              "Plan Width": 8,
+              "Output": ["o.id", "o.customer_id", "o.amount", "o.note"],
+              "Index Cond": "(o.id < 1000)"
+            },
+            {
+              "Node Type": "Hash",
+              "Parent Relationship": "Inner",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 31.00,
+              "Total Cost": 31.00,
+              "Plan Rows": 2000,
+              "Plan Width": 9,
+              "Output": ["c.name", "c.id"],
+              "Plans": [
+                {
+                  "Node Type": "Seq Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Relation Name": "customers",
+                  "Schema": "pgms_test_explain",
+                  "Alias": "c",
+                  "Startup Cost": 0.00,
+                  "Total Cost": 31.00,
+                  "Plan Rows": 2000,
+                  "Plan Width": 9,
+                  "Output": ["c.name", "c.id"]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Node Type": "Result",
+          "Parent Relationship": "Member",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 0.00,
+          "Total Cost": 0.01,
+          "Plan Rows": 1,
+          "Plan Width": 36,
+          "Output": ["0", "'x'::text"]
+        }
+      ]
+    },
+    "Settings": {
+      "random_page_cost": "1.1",
+      "search_path": "pgms_test_explain"
+    },
+    "Query Identifier": -8445997165109078645
+  }
+]

@@ -1,0 +1,17 @@
+Limit  (cost=5839.47..5839.50 rows=10 width=37)
+  ->  Sort  (cost=5839.47..5839.97 rows=200 width=37)
+        Sort Key: (sum(o.amount)) DESC
+        ->  Finalize GroupAggregate  (cost=5782.98..5835.15 rows=200 width=37)
+              Group Key: c.name
+              ->  Gather Merge  (cost=5782.98..5829.65 rows=400 width=37)
+                    Workers Planned: 2
+                    ->  Sort  (cost=4782.96..4783.46 rows=200 width=37)
+                          Sort Key: c.name
+                          ->  Partial HashAggregate  (cost=4772.81..4775.31 rows=200 width=37)
+                                Group Key: c.name
+                                ->  Hash Join  (cost=38.50..4710.31 rows=12500 width=9)
+                                      Hash Cond: (o.customer_id = c.id)
+                                      ->  Parallel Seq Scan on orders o  (cost=0.00..4343.00 rows=125000 width=8)
+                                      ->  Hash  (cost=36.00..36.00 rows=200 width=9)
+                                            ->  Seq Scan on customers c  (cost=0.00..36.00 rows=200 width=9)
+                                                  Filter: (region = 3)

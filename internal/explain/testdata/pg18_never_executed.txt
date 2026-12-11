@@ -1,0 +1,14 @@
+Nested Loop  (cost=0.70..8.69 rows=1 width=66) (actual time=0.009..0.010 rows=0.00 loops=1)
+  Buffers: shared hit=2
+  ->  Index Scan using customers_pkey on customers c  (cost=0.28..4.29 rows=1 width=13) (actual time=0.008..0.008 rows=0.00 loops=1)
+        Index Cond: (id < 0)
+        Index Searches: 1
+        Buffers: shared hit=2
+  ->  Limit  (cost=0.42..4.39 rows=1 width=53) (never executed)
+        ->  Index Scan using orders_customer on orders o  (cost=0.42..595.01 rows=150 width=53) (never executed)
+              Index Cond: (customer_id = c.id)
+              Index Searches: 0
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.258 ms
+Execution Time: 0.044 ms

@@ -1,0 +1,46 @@
+Hash Right Semi Join  (cost=5942.35..339314.81 rows=667 width=36) (actual time=35.684..614.641 rows=1620.00 loops=1)
+  Hash Cond: (big.customer_id = c.id)
+  Buffers: shared hit=250930 read=226
+  CTE big
+    ->  Gather  (cost=1000.00..5862.00 rows=2065 width=4) (actual time=33.484..41.855 rows=1800.00 loops=1)
+          Workers Planned: 2
+          Workers Launched: 2
+          Buffers: shared hit=3093
+          ->  Parallel Seq Scan on orders  (cost=0.00..4655.50 rows=860 width=4) (actual time=21.275..58.539 rows=600.00 loops=3)
+                Filter: (amount > '990'::numeric)
+                Rows Removed by Filter: 99400
+                Buffers: shared hit=3093
+  InitPlan 3
+    ->  Aggregate  (cost=36.00..36.01 rows=1 width=4) (actual time=0.669..0.670 rows=1.00 loops=1)
+          Buffers: shared hit=11
+          ->  Seq Scan on customers  (cost=0.00..31.00 rows=2000 width=4) (actual time=0.009..0.320 rows=2000.00 loops=1)
+                Buffers: shared hit=11
+  ->  CTE Scan on big  (cost=0.00..41.30 rows=2065 width=4) (actual time=33.490..44.416 rows=1800.00 loops=1)
+        Storage: Memory  Maximum Storage: 73kB
+        Buffers: shared hit=3093
+  ->  Hash  (cost=36.00..36.00 rows=667 width=4) (actual time=1.643..1.644 rows=1800.00 loops=1)
+        Buckets: 2048 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 80kB
+        Buffers: shared hit=22
+        ->  Seq Scan on customers c  (cost=0.00..36.00 rows=667 width=4) (actual time=0.705..1.149 rows=1800.00 loops=1)
+              Filter: (region > (InitPlan 3).col1)
+              Rows Removed by Filter: 200
+              Buffers: shared hit=22
+  SubPlan 2
+    ->  Aggregate  (cost=499.69..499.70 rows=1 width=32) (actual time=0.344..0.344 rows=1.00 loops=1620)
+          Buffers: shared hit=247815 read=226
+          ->  Bitmap Heap Scan on orders o  (cost=5.58..499.32 rows=150 width=4) (actual time=0.067..0.272 rows=150.00 loops=1620)
+                Recheck Cond: (customer_id = c.id)
+                Heap Blocks: exact=243000
+                Buffers: shared hit=247815 read=226
+                ->  Bitmap Index Scan on orders_customer  (cost=0.00..5.55 rows=150 width=0) (actual time=0.029..0.029 rows=150.00 loops=1620)
+                      Index Cond: (customer_id = c.id)
+                      Index Searches: 1620
+                      Buffers: shared hit=4815 read=226
+Planning:
+  Buffers: shared hit=12
+Planning Time: 0.721 ms
+JIT:
+  Functions: 39
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 3.986 ms (Deform 1.400 ms), Inlining 0.000 ms, Optimization 1.904 ms, Emission 61.411 ms, Total 67.301 ms
+Execution Time: 655.663 ms

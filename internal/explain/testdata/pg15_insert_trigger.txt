@@ -1,0 +1,10 @@
+Insert on pgms_test_explain.customers  (cost=0.00..0.35 rows=0 width=0) (actual time=0.100..0.100 rows=0 loops=1)
+  Buffers: shared hit=61
+  WAL: records=40 bytes=2700
+  ->  Function Scan on pg_catalog.generate_series g  (cost=0.00..0.35 rows=20 width=40) (actual time=0.008..0.015 rows=20 loops=1)
+        Output: g.g, ('n'::text || (g.g)::text), 1
+        Function Call: generate_series(100001, 100020)
+Query Identifier: 8389358786639624687
+Planning Time: 0.050 ms
+Trigger customers_audit: time=0.479 calls=20
+Execution Time: 0.598 ms

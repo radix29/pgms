@@ -1,0 +1,6 @@
+Aggregate  (cost=2609.84..2609.85 rows=1 width=8) (actual rows=1 loops=1)
+  ->  Bitmap Heap Scan on orders  (cost=23.71..2606.11 rows=1491 width=0) (actual rows=1650 loops=1)
+        Recheck Cond: ((customer_id >= 10) AND (customer_id <= 20))
+        Heap Blocks: exact=165
+        ->  Bitmap Index Scan on orders_customer  (cost=0.00..23.33 rows=1491 width=0) (actual rows=1650 loops=1)
+              Index Cond: ((customer_id >= 10) AND (customer_id <= 20))

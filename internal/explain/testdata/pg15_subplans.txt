@@ -1,0 +1,34 @@
+Hash Join  (cost=5913.94..172856.64 rows=334 width=36) (actual time=46.954..242.251 rows=1620 loops=1)
+  Hash Cond: (c.id = big.customer_id)
+  CTE big
+    ->  Gather  (cost=1000.00..5833.40 rows=1779 width=4) (actual time=0.388..31.502 rows=1800 loops=1)
+          Workers Planned: 2
+          Workers Launched: 2
+          ->  Parallel Seq Scan on orders  (cost=0.00..4655.50 rows=741 width=4) (actual time=3.333..16.403 rows=600 loops=3)
+                Filter: (amount > '990'::numeric)
+                Rows Removed by Filter: 99400
+  InitPlan 3 (returns $3)
+    ->  Aggregate  (cost=36.00..36.01 rows=1 width=4) (actual time=0.313..0.313 rows=1 loops=1)
+          ->  Seq Scan on customers  (cost=0.00..31.00 rows=2000 width=4) (actual time=0.013..0.152 rows=2000 loops=1)
+  ->  Seq Scan on customers c  (cost=0.00..36.00 rows=667 width=4) (actual time=13.372..14.003 rows=1800 loops=1)
+        Filter: (region > $3)
+        Rows Removed by Filter: 200
+  ->  Hash  (cost=42.03..42.03 rows=200 width=4) (actual time=33.304..33.305 rows=1800 loops=1)
+        Buckets: 2048 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 80kB
+        ->  HashAggregate  (cost=40.03..42.03 rows=200 width=4) (actual time=32.870..33.075 rows=1800 loops=1)
+              Group Key: big.customer_id
+              Batches: 1  Memory Usage: 257kB
+              ->  CTE Scan on big  (cost=0.00..35.58 rows=1779 width=4) (actual time=0.391..31.926 rows=1800 loops=1)
+  SubPlan 2
+    ->  Aggregate  (cost=499.69..499.70 rows=1 width=32) (actual time=0.119..0.119 rows=1 loops=1620)
+          ->  Bitmap Heap Scan on orders o  (cost=5.58..499.32 rows=150 width=4) (actual time=0.021..0.098 rows=150 loops=1620)
+                Recheck Cond: (customer_id = c.id)
+                Heap Blocks: exact=243000
+                ->  Bitmap Index Scan on orders_customer  (cost=0.00..5.55 rows=150 width=0) (actual time=0.008..0.008 rows=150 loops=1620)
+                      Index Cond: (customer_id = c.id)
+Planning Time: 0.273 ms
+JIT:
+  Functions: 44
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 2.363 ms, Inlining 0.000 ms, Optimization 1.027 ms, Emission 21.832 ms, Total 25.222 ms
+Execution Time: 261.867 ms

@@ -1173,3 +1173,47 @@ latch and `latest` reads, the gesture routing), over pgmo's server log
 - **The Filter field keeps its room** while the row is twice its width:
   a file name fills the File selector, and the buttons going behind More
   costs less than the filter going (gossms drops the field first).
+
+## EXPLAIN plan model: gossms's showplan over pgmo's parser (2026-12-11)
+
+`internal/explain` is gossms's `showplan` (`Plan`, `Statement`, `Node`,
+`Rank`) without a parser of its own: pgmo's `ParseExplainJSON` (P6.5) reads
+the document, and `Statement` and `Node` embed its `QueryPlan` and
+`PlanNode`, so every typed field and every key in document order reach the
+viewer unchanged. What the package adds is what a viewer derives:
+
+- **Time is on the processes' wall clock.** Actual Total Time is an
+  average per loop, so a node's inclusive time is that × loops, divided
+  below a Gather by its processes — the Gather input's loops per Gather
+  loop, which counts the leader only when it took part. Exclusive time is
+  inclusive less the children's, at least zero; buffers the same, out of
+  pgmo's (inclusive) counts. On the corpus and live on pg15–pg18 the own
+  times and buffers sum to the root's.
+- **An InitPlan is charged where it ran**, not to the node it is listed
+  under: a CTE to the first CTE Scan of it, a scalar subquery to the first
+  node (preorder) whose keys reference it — `$N` before 17 (from its
+  "(returns $N)"), `(InitPlan N)` from 17. A reference only in an Index
+  Cond (Order By, TID Cond) of a Nested Loop's inner side goes to the
+  Nested Loop: those keys are evaluated on rescan, which the Nested Loop
+  does before the scan is timed (live on pg16/pg17, the scan took less
+  than the InitPlan). Last, on a timed plan, a node that took less than
+  the InitPlan moves the charge up. Unreferenced (an Output-only use
+  without VERBOSE): the node it is listed under.
+- **Own cost is gossms's**: total less the children's. A SubPlan's cost is
+  charged per call to its caller, so a caller keeps every call's cost but
+  the first; PostgreSQL's costs cannot separate them.
+- **The estimate's error is per loop**, actual over planned, each at least
+  one row (`EstimateRatio`; `EstimateFactor` either way). A node that ran
+  zero times has none.
+- **Names are FORMAT TEXT's** (`DisplayOp`, `Label`): the aggregate
+  strategy and partial mode, join type, set-operation command, ModifyTable
+  operation, Parallel/Async, Backward, "using index", "on schema.relation
+  alias", quoted with `pgsql.QuoteIdent`. Each corpus case has a FORMAT
+  TEXT twin and every line's name is checked.
+- **auto_explain's plan opens**: a lone `{"Query Text", "Plan"}` object is
+  one statement with its text (pgmo, `QueryPlan.QueryText`); a UTF-16 file
+  with a BOM is decoded first (gokit `textenc`), as gossms reads .sqlplan.
+- **`Rank` gains `RankByEstimate`** for the worst-estimate highlight
+  (P12.2); gossms's Live Query Statistics and missing indexes have no
+  PostgreSQL counterpart and are not ported. Compare is P12.4.
+

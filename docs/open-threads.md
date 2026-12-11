@@ -710,6 +710,18 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   severity and above.
 - **No Object Explorer nodes for log files**, and no footer action.
 
+## P12.1 EXPLAIN plan model: what it leaves out
+
+- **A CTE read by several CTE Scans** is charged in full to the first;
+  the others keep the share of its work they pulled.
+- **An InitPlan used by several nodes** is charged to the first in
+  preorder, which may not be where it ran first.
+- **A row estimate under a Limit** (or any parent that stops reading)
+  reads as an overestimate: the node was not run to the end.
+- **A Gather that never ran** gives its input one process.
+- **psql's aligned output** ("QUERY PLAN" header, "+" continuations) is not
+  a plan document: saving needs `-At` or `\o` of unaligned output.
+
 ## gokit: two copies until gossms switches
 
 gokit (D11) was extracted from gossms `765e0891e2a3`; gossms still has its own

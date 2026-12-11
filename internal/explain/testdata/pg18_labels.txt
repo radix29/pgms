@@ -1,0 +1,38 @@
+Merge Join  (cost=118676.40..122306.40 rows=240000 width=94)
+  Merge Cond: (customers.id = customers_1.id)
+  ->  Sort  (cost=15773.76..15788.76 rows=6000 width=74)
+        Sort Key: customers.id
+        ->  Nested Loop  (cost=15317.17..15397.24 rows=6000 width=74)
+              ->  HashSetOp Except All  (cost=6879.00..6884.00 rows=2000 width=4)
+                    ->  Seq Scan on customers  (cost=0.00..31.00 rows=2000 width=4)
+                    ->  Seq Scan on orders  (cost=0.00..6093.00 rows=300000 width=4)
+              ->  Materialize  (cost=8438.17..8438.25 rows=3 width=70)
+                    ->  Nested Loop  (cost=8438.17..8438.23 rows=3 width=70)
+                          ->  Limit  (cost=8438.17..8438.17 rows=1 width=66)
+                                ->  Sort  (cost=8438.17..9188.17 rows=300000 width=66)
+                                      Sort Key: o.id DESC
+                                      ->  Hash Full Join  (cost=56.00..6938.17 rows=300000 width=66)
+                                            Hash Cond: (o.customer_id = c2.id)
+                                            ->  Seq Scan on orders o  (cost=0.00..6093.00 rows=300000 width=53)
+                                            ->  Hash  (cost=31.00..31.00 rows=2000 width=13)
+                                                  ->  Seq Scan on customers c2  (cost=0.00..31.00 rows=2000 width=13)
+                          ->  Function Scan on generate_series g  (cost=0.00..0.03 rows=3 width=4)
+  ->  Sort  (cost=102902.63..102922.63 rows=8000 width=20)
+        Sort Key: customers_1.id
+        ->  Nested Loop  (cost=6926.62..102384.00 rows=8000 width=20)
+              ->  HashSetOp Intersect  (cost=6879.00..6884.00 rows=2000 width=4)
+                    ->  Seq Scan on customers customers_1  (cost=0.00..31.00 rows=2000 width=4)
+                    ->  Seq Scan on orders orders_1  (cost=0.00..6093.00 rows=300000 width=4)
+              ->  Nested Loop  (cost=47.62..47.71 rows=4 width=16)
+                    ->  Values Scan on "*VALUES*"  (cost=0.00..0.03 rows=2 width=4)
+                    ->  Materialize  (cost=47.62..47.64 rows=2 width=12)
+                          ->  Limit  (cost=47.62..47.63 rows=2 width=12)
+                                ->  Sort  (cost=47.62..49.29 rows=667 width=12)
+                                      Sort Key: customers_2.id DESC
+                                      ->  WindowAgg  (cost=0.34..40.95 rows=667 width=12)
+                                            Window: w1 AS (ORDER BY customers_2.id ROWS UNBOUNDED PRECEDING)
+                                            ->  Index Only Scan using customers_pkey on customers customers_2  (cost=0.28..30.95 rows=667 width=4)
+                                                  Index Cond: (id < customers_1.id)
+JIT:
+  Functions: 49
+  Options: Inlining false, Optimization false, Expressions true, Deforming true

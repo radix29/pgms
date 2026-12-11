@@ -1,0 +1,15 @@
+Nested Loop  (cost=5.86..510.20 rows=150 width=9) (actual time=0.039..6.076 rows=7350 loops=1)
+  Buffers: shared hit=7500 read=6
+  ->  Index Scan using customers_pkey on customers c  (cost=0.28..9.38 rows=1 width=9) (actual time=0.009..0.038 rows=49 loops=1)
+        Index Cond: (id < 50)
+        Filter: (region = (id % 10))
+        Buffers: shared hit=3
+  ->  Bitmap Heap Scan on orders o  (cost=5.58..499.32 rows=150 width=8) (actual time=0.022..0.101 rows=150 loops=49)
+        Recheck Cond: (customer_id = c.id)
+        Heap Blocks: exact=7350
+        Buffers: shared hit=7497 read=6
+        ->  Bitmap Index Scan on orders_customer  (cost=0.00..5.55 rows=150 width=0) (actual time=0.009..0.009 rows=150 loops=49)
+              Index Cond: (customer_id = c.id)
+              Buffers: shared hit=147 read=6
+Planning Time: 0.127 ms
+Execution Time: 6.420 ms
