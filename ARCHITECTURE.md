@@ -101,7 +101,7 @@ pgms/
 │   ├── db/                  # pgmo connection wrapper: config.Connection → pgmo.ConnectionOptions, per-role application_name, Custom Properties, the Connect preview, PasswordSource (D7); capability probe cached per connection over a keyed single-flight (flight.go)
 │   ├── activity/            # Activity Monitor collection over pgmo's pg_stat_* readings: differencing, wait-event categories, 30-minute store, collectors
 │   ├── query/               # script executor: a Session per query tab (pgmo OpenSession), statements sent one by one (extended protocol), result sets, notices, command tags, psql-worded errors, transaction state, cancel; Max fetch rows (stop reading, cancel the statement), a RowSink for Results To File, column kinds per type OID (cells stay the server's text)
-│   ├── explain/             # parses EXPLAIN (FORMAT JSON) into an operator tree; derived figures; plan comparison. No TUI/DB deps
+│   ├── explain/             # parses EXPLAIN (FORMAT JSON) into an operator tree; derived figures and warnings; the plan as FORMAT TEXT; plan comparison. No TUI/DB deps
 │   ├── dump/                # pg_dump / pg_restore / pg_dumpall runner: tool discovery, version check, temp PGPASSFILE (P10.3's pg_dump --schema-only; the rest P13; PLAN D12)
 │   ├── maintenance/         # the Maintenance menu without a screen: VACUUM/ANALYZE/REINDEX/CLUSTER/REFRESH through pgmo's writes on a session of the run's own, its pg_stat_progress_* row (by PID) worded as one sentence, its notices kept
 │   ├── scripting/           # Script As without a screen: per family, the verbs and their pgmo Scripter call; shared with the CLI
@@ -222,6 +222,7 @@ pgms/
 │       ├── picture_panel_draw.go # the picture panel's toolbar facts and the art, centred or scrolled
 │       ├── picture_panel_input.go # the picture panel's toolbar, keys, mouse and Save As (the original bytes)
 │       ├── profile_dialog.go # names a saved connection for the command line and sets its operation ceiling (Connect's Profile...)
+│       ├── plan_panel.go    # PlanPanel: a top-level window over one planview.PlanView (Top Queries' Show Plan), openPlanPanel
 │       ├── progress_job.go  # runWithProgress: a menu-driven write behind tuikit's progress dialog (Cancel, the reveal delay, serverWriteTimeout)
 │       ├── query_panel.go   # QueryPanel (P9.4): editor over results behind a splitter, its connection/session/transaction-state fields, Results To Grid/Text/File mode, Dirty/Text, layout, focus
 │       ├── query_panel_draw.go # the connection bar (server | user (pid) | database | transaction state), the results status line and its Max fetch rows alert
@@ -263,8 +264,8 @@ pgms/
 `internal/tui` is a flat package: every file gets a row here when created
 (`TestPackageMapListsEveryTUIFile`, `package_map_test.go`, enforces it).
 
-`planview`, `sqlparse` and `dashboard` are leaves (tuikit + stdlib only, never
-`tui`); `gate` imports `internal/db`, `pgmo` and `tuikit/controls`, never
+`planview`, `sqlparse` and `dashboard` are leaves (tuikit, gokit + stdlib
+only, never `tui`; `planview` also `internal/explain`); `gate` imports `internal/db`, `pgmo` and `tuikit/controls`, never
 `tui`.
 
 ## Common tasks

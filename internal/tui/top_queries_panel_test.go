@@ -182,7 +182,7 @@ func TestTopQueriesActionGates(t *testing.T) {
 }
 
 // Show Plan EXPLAINs the text in the statement's database, generic only
-// for a parameterised one, and opens the server's JSON in a panel.
+// for a parameterised one, and opens the plan in a plan viewer.
 func TestTopQueriesShowPlan(t *testing.T) {
 	f, app := tqFake(t, 160004, true, tqTopRow("alice", "app", 44, "SELECT 1", 1, 1))
 	app.On("EXPLAIN", pgmotest.Rows([]any{`[{"Plan": {"Node Type": "Result", "Startup Cost": 0.00, "Total Cost": 0.01, "Plan Rows": 1, "Plan Width": 4}}]`}))
@@ -193,8 +193,8 @@ func TestTopQueriesShowPlan(t *testing.T) {
 	drainUntil(t, p.app, func() bool {
 		return p.app.panels.Count() == n+1 || strings.HasPrefix(p.grid.Status(), "Show Plan failed")
 	}, "the plan's panel")
-	qp, ok := p.app.panels.ActivePanel().(*QueryPanel)
-	if !ok || qp.Title() != "Plan 44.json" || !strings.Contains(qp.editor.Text(), `"Node Type": "Result"`) {
+	pp, ok := p.app.panels.ActivePanel().(*PlanPanel)
+	if !ok || pp.Title() != "Plan 44" || pp.planView.Plan().Statements[0].Root.NodeType != "Result" {
 		t.Fatalf("panel %T %q", p.app.panels.ActivePanel(), p.app.panels.ActivePanel().Title())
 	}
 	var sent string

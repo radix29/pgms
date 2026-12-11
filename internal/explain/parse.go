@@ -77,6 +77,7 @@ func newStatement(qp *pgmo.QueryPlan) *Statement {
 	for _, n := range nodes {
 		n.deriveExclusive()
 	}
+	st.deriveWarnings()
 	return st
 }
 

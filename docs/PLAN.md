@@ -424,7 +424,7 @@ reconfigured (D10); tuikit T1–T4 approved, T5/T6 deferred to P11/P12.
 ### P12 [pgms] EXPLAIN plan viewer
 
 - [x] P12.1 `internal/explain` (gossms's `showplan`): parse `EXPLAIN (FORMAT JSON)` into an operator tree; derived figures (exclusive time, row-estimate error, loops × rows, buffers). gossms's `Plan`/`Statement`/`Node` and `Rank` ported over pgmo's parser (`Statement` embeds `pgmo.QueryPlan`, `Node` `pgmo.PlanNode`): preorder IDs, depth, parent; `Processes` below a Gather (its input's loops per Gather loop); inclusive and exclusive time on the processes' wall clock, exclusive buffers; each InitPlan charged to the node it ran in (a CTE to its CTE Scan, a scalar subquery to the node whose expressions reference it — `$N` on 15/16, `(InitPlan N)` from 17 — or to the Nested Loop that rescans an inner side using it in an Index Cond); `ActualRowsTotal`, `EstimateRatio`/`Factor`, `OwnCost`/`Cost`; `DisplayOp`/`Label` as FORMAT TEXT names a node; `RankByEstimate` added. pgmo's `ParseExplainJSON` now takes auto_explain's lone object and its `QueryText`. Corpus from pg15 and pg18 (+ a pg17 case) with FORMAT TEXT twins: every label matches the text, own times and buffers sum to the root's; live on pg15–pg18 through `Database.Explain` (2026-12-11, `docs/decisions.md` § EXPLAIN plan model).
-- [ ] P12.2 `internal/tui/planview`: graphical tab, tree tab, raw JSON tab, text tab (`FORMAT TEXT` re-rendered); highlights (worst estimate, most time, sequential scans on large relations, sorts spilling to disk).
+- [x] P12.2 `internal/tui/planview`: gossms's planview over `internal/explain` — Plan, Tree, JSON and Text tabs (keys 1–4); the Text tab is `explain.Plan.Text`, FORMAT TEXT rebuilt from the JSON after explain.c (15–18), matched live line for line on pg15–pg18 (26 statements, figures masked); shares (tile and row %, badges) of time on a timed plan, of cost otherwise; `explain.Node.Warnings`: most time, worst row estimate (≥10×), Seq Scan of ≥100,000 rows, sort/hash/hash-aggregate spill; Node Summary sorts by estimate error (`e`); tiles 28 wide. `PlanPanel` (gossms's) hosts it; Top Queries' Show Plan opens one. Driven on pg18 (estimated generic plan: graph, tree, JSON, text, `w`, mouse). T6 not extracted (`docs/decisions.md` § EXPLAIN plan viewer, 2026-12-11).
 - [ ] P12.3 Query menu and toolbar: Estimated plan, Include Actual Plan — placed as goSSMS places them (its F1 help is the reference; Ctrl+L there is Delete Line, not a plan key); actual on a writing statement prompts and runs in a rolled-back transaction.
 - [ ] P12.4 Compare two plans; save/open `.json` plans; `cmd/plandemo` harness.
 
@@ -517,7 +517,9 @@ is SQL-agnostic in gossms's dashboard canvas is already tuikit's `charts`
 (section bars, panels, history and bar charts, `Pin`); what remains
 (`DrawHeader`, `section`, `splitColumns`) is about a hundred lines, ported
 into pgms's own `internal/tui/dashboard` (`docs/decisions.md` § Activity
-Monitor dashboards). T6 is decided at P12.
+Monitor dashboards). T6 was decided at P12.2: not extracted — gossms's
+`graph_layout.go` is ninety lines, ported into pgms's `planview` with its
+tile width changed (`docs/decisions.md` § EXPLAIN plan viewer).
 
 Not tuikit: gossms's stdlib-only helpers (`fileutil`, `textenc`, `textutil`,
 `export`, the JSON/XML parts of `format`) are not TUI code, so they do not

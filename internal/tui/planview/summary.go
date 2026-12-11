@@ -1,0 +1,182 @@
+package planview
+
+import (
+	"fmt"
+
+	"github.com/gdamore/tcell/v3"
+	"github.com/radix29/pgms/internal/explain"
+	"github.com/radix29/tuikit/controls"
+	"github.com/radix29/tuikit/core"
+	"github.com/radix29/tuikit/theme"
+)
+
+// summarySort selects the node summary table's descending sort column:
+// explain's ranking, shared with the CLI's plan digest.
+type summarySort = explain.RankBy
+
+const (
+	sortByCost     = explain.RankByCost
+	sortByRows     = explain.RankByRows
+	sortByTime     = explain.RankByTime
+	sortByEstimate = explain.RankByEstimate
+)
+
+var summaryColumns = []string{"Cost%", "Rows", "Time", "Estimate", "Node", "Object", "Status"}
+
+// summaryState holds the node summary table's grid, sort mode, and the node
+// list backing it (parallel to the grid's rows, so Enter resolves a row to a
+// *explain.Node).
+type summaryState struct {
+	grid *controls.DataGrid
+	sort summarySort
+	rows []*explain.Node
+}
+
+// rebuildSummaryRows re-sorts and re-renders the summary table for the current
+// statement (on load, statement switch and sort change).
+func (v *PlanView) rebuildSummaryRows() {
+	st := v.currentStatement()
+	if st == nil || st.Root == nil {
+		v.summarySt.rows = nil
+		v.summarySt.grid.SetData(summaryColumns, nil)
+		return
+	}
+	nodes := st.Rank(v.summarySt.sort)
+	v.summarySt.rows = nodes
+	rows := make([][]string, len(nodes))
+	for i, n := range nodes {
+		rows[i] = summaryRow(n, st.TotalCost())
+	}
+	v.summarySt.grid.SetData(summaryColumns, rows)
+}
+
+// summaryRow renders one node as a summary table row: its own time and row
+// estimate only when the plan has them ("—" else).
+func summaryRow(n *explain.Node, stmtTotal float64) []string {
+	status := "OK"
+	if len(n.Warnings) > 0 {
+		status = "⚠ " + n.Warnings[0]
+	}
+	tm, est := "—", "—"
+	if n.Timed() {
+		tm = explain.FormatDuration(n.ExclusiveTime)
+	}
+	if r, ok := n.EstimateRatio(); ok {
+		est = estimateText(r)
+	}
+	return []string{
+		fmt.Sprintf("%.1f", n.Cost(stmtTotal)*100),
+		explain.FormatCount(n.Rows()),
+		tm,
+		est,
+		n.DisplayOp(),
+		nodeObject(n),
+		status,
+	}
+}
+
+// drawSummary draws the summary grid into the Tree tab's bottom section (the
+// Plan tab's strip shows Properties only, see graph.go). The grid's bounds come
+// from layoutTree; see the note there.
+func (v *PlanView) drawSummary(s tcell.Screen, rect core.Rect) {
+	v.summarySt.grid.SetBounds(rect.X, rect.Y, rect.W, rect.H)
+	v.summarySt.grid.Draw(s)
+}
+
+// The summary grid is a controls.DataGrid with the cell cursor enabled (see
+// New), so it carries that widget's right-click menu and "Show Value" popup
+// (HandleMouse's Button2 data-cell case, HandleKey's Ctrl+Space). Both float
+// free of the grid's rect, so the hooks below satisfy DataGrid.OverlayActive's
+// contract: an undrawn overlay opens invisibly and swallows every key and
+// mouse event until dismissed.
+
+// summaryVisible reports whether the summary table is on screen (Tree tab,
+// bottomSummary mode; see cycleBottomMode). Both overlay hooks gate on it, so
+// the popups can't be reached or drawn from a tab not showing the table.
+func (v *PlanView) summaryVisible() bool {
+	return v.activeTab == TabTree && v.bottomMode == bottomSummary
+}
+
+// summaryOverlayActive reports whether the summary grid has its right-click
+// menu or "Show Value" popup open — see controls.DataGrid.OverlayActive.
+func (v *PlanView) summaryOverlayActive() bool {
+	return v.summaryVisible() && v.summarySt.grid.OverlayActive()
+}
+
+// drawSummaryOverlay paints the grid's popups. Called from
+// PlanView.DrawOverlay, never drawSummary: they must land after every other
+// widget (see the "overlays drawn last" rule in ~/go/tuikit/ARCHITECTURE.md § Overlays).
+func (v *PlanView) drawSummaryOverlay(s tcell.Screen) {
+	if v.summaryVisible() {
+		v.summarySt.grid.DrawOverlay(s)
+	}
+}
+
+// summaryHeaderStyleAndText builds the header's style and title by focus.
+func (v *PlanView) summaryHeaderStyleAndText() (tcell.Style, string) {
+	hs := theme.StyleTitleInactive()
+	title := "Node Summary  ('o' to cycle, c/r/t/e to sort, Tab to focus)"
+	if v.bottomFocused {
+		hs = theme.StyleTitleActive()
+		title = "Node Summary  (focused — Tab to return, ↑↓/Enter, Ctrl+Space to show full value)"
+	}
+	return hs, title
+}
+
+// trySummarySort applies a sort-column key (c/r/t/e) if ev is one, with or
+// without table focus: they collide with nothing the tree binds.
+func (v *PlanView) trySummarySort(ev *tcell.EventKey) bool {
+	switch core.EvRune(ev) {
+	case 'c':
+		v.summarySt.sort = sortByCost
+	case 'r':
+		v.summarySt.sort = sortByRows
+	case 't':
+		v.summarySt.sort = sortByTime
+	case 'e':
+		v.summarySt.sort = sortByEstimate
+	default:
+		return false
+	}
+	v.rebuildSummaryRows()
+	return true
+}
+
+// syncSummaryCopyHook mirrors v.OnCopyRequest onto the grid and must run
+// before anything that can open its context menu. DataGrid offers "Copy" only
+// when its hook is set; an unconditional forwarder would offer a Copy that does
+// nothing. Both input handlers call this.
+func (v *PlanView) syncSummaryCopyHook() {
+	v.summarySt.grid.OnCopyRequest = v.OnCopyRequest
+}
+
+// handleSummaryOverlayKey forwards straight to the grid, bypassing
+// handleSummaryKey's Enter handling: with a popup open Enter activates the
+// highlighted menu item, not the jump-to-tree-node shortcut (otherwise Enter
+// jumps the tree and leaves the menu open, so "Show Value" can't be chosen by
+// keyboard).
+func (v *PlanView) handleSummaryOverlayKey(ev *tcell.EventKey) bool {
+	v.syncSummaryCopyHook()
+	return v.summarySt.grid.HandleKey(ev)
+}
+
+// handleSummaryKey drives the grid while focused (see bottomFocused): Enter
+// jumps the tree selection to the row and returns focus to the tree; anything
+// else forwards to the grid.
+func (v *PlanView) handleSummaryKey(ev *tcell.EventKey) bool {
+	v.syncSummaryCopyHook()
+	if ev.Key() == tcell.KeyEnter {
+		if row := v.summarySt.grid.SelectedRow(); row >= 0 && row < len(v.summarySt.rows) {
+			v.selectNode(v.summarySt.rows[row].ID)
+			v.bottomFocused = false
+		}
+		return true
+	}
+	return v.summarySt.grid.HandleKey(ev)
+}
+
+// handleSummaryMouse forwards to the summary grid.
+func (v *PlanView) handleSummaryMouse(ev *tcell.EventMouse) bool {
+	v.syncSummaryCopyHook()
+	return v.summarySt.grid.HandleMouse(ev)
+}

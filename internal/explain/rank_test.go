@@ -1,6 +1,9 @@
 package explain
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRank(t *testing.T) {
 	st := mustParseFile(t, "testdata/pg15_sort_spill.json").Statements[0]
@@ -27,5 +30,46 @@ func TestRank(t *testing.T) {
 	plan.Statements = append(plan.Statements, other.Statements...)
 	if r := plan.Rank(RankByCost)[0]; r.Stmt != 0 {
 		t.Errorf("plan rank: statement %d %s", r.Stmt, r.Node.Label())
+	}
+}
+
+// Each kind of warning, on the corpus plan that has it.
+func TestWarnings(t *testing.T) {
+	has := func(file string, pick func(*Node) bool, prefix string) {
+		t.Helper()
+		for _, n := range mustParseFile(t, "testdata/"+file).Statements[0].Nodes() {
+			if !pick(n) {
+				continue
+			}
+			for _, w := range n.Warnings {
+				if strings.HasPrefix(w, prefix) {
+					return
+				}
+			}
+			t.Errorf("%s: %s warnings %q, want %q…", file, n.Label(), n.Warnings, prefix)
+			return
+		}
+		t.Errorf("%s: no such node", file)
+	}
+	sort := func(n *Node) bool { return n.NodeType == "Sort" }
+	has("pg18_sort_spill.json", sort, "Sort spilled to disk: 6672 kB")
+	has("pg15_sort_spill.json", sort, "Sort spilled to disk")
+	has("pg18_parallel.json", func(n *Node) bool { return n.NodeType == "Seq Scan" }, "Sequential scan of a large relation: 299,999 rows read")
+	// The Nested Loop and its outer side are both 49 times under: the first in
+	// preorder is the one.
+	has("pg15_nested_loop.json", func(n *Node) bool { return n.ID == 0 }, "Worst row estimate: 49× underestimated (150 rows planned, 7,350 per loop)")
+	has("pg18_analyze_buffers.json", func(n *Node) bool { return n.NodeType == "Hash Join" }, "Most time: 11.452 ms (38% of the plan's)")
+	has("pg18_analyze_buffers.json", func(n *Node) bool { return n.ID == 1 }, "Worst row estimate: 20× overestimated")
+	// An estimated plan has no times and no actual rows: only a scan's
+	// estimate can warn.
+	for _, n := range mustParseFile(t, "testdata/pg18_estimated.json").Statements[0].Nodes() {
+		for _, w := range n.Warnings {
+			if !strings.HasPrefix(w, "Sequential scan") {
+				t.Errorf("estimated %s: %q", n.Label(), w)
+			}
+		}
+	}
+	if got := FormatCount(-1234567); got != "-1,234,567" {
+		t.Errorf("FormatCount = %q", got)
 	}
 }

@@ -1217,3 +1217,56 @@ viewer unchanged. What the package adds is what a viewer derives:
   (P12.2); gossms's Live Query Statistics and missing indexes have no
   PostgreSQL counterpart and are not ported. Compare is P12.4.
 
+## EXPLAIN plan viewer: gossms's planview, four tabs, shares of time (2026-12-11)
+
+`internal/tui/planview` is gossms's planview over `internal/explain`:
+the same control (tab bar, statement selector, graph canvas and Properties
+strip, tree with details, Properties/Node Summary section, search, gesture
+routing, clipboard), its names and keys. What differs is PostgreSQL's:
+
+- **Four tabs**: Plan, Tree, JSON (the document, laid out when it came on
+  one line), Text (keys 1–4). Text is EXPLAIN (FORMAT TEXT) rebuilt from
+  the JSON (`explain.Plan.Text`), following explain.c's text branches for
+  15–18: zero counts and false flags left out, Sort Method/Buckets/
+  Batches/Buffers/WAL/Heap Blocks/Hits/Storage/Tuples folded on one line,
+  workers as "Worker N:", grouping sets, target tables, triggers, JIT,
+  Settings, Planning, Serialization; an unknown key as "Key: value".
+  `TestLiveTextMatchesFormatText` explains 26 statements both ways on
+  pg15–pg18 and matches line for line with the figures masked. Two things
+  the JSON does not say are guessed: a trigger's relation is named when
+  the triggers are on several tables, "Inner Unique" only on a VERBOSE
+  plan (one with Output lists).
+- **Shares are of time on a timed plan**, of cost otherwise: the
+  percentage on a tile and a row, and the 🔴/🟠/🟡 badges (gossms's 80/40/20
+  thresholds), rank by `Statement.TimeShare` when EXPLAIN ANALYZE timed the
+  nodes — time is what a reader of an analyzed plan is after; the details
+  show both Cost % and Time %.
+- **Warnings are explain's** (`Node.Warnings`, gossms's slot for SQL
+  Server's): the node with the most own time (a timed plan of two nodes or
+  more), the worst row estimate when 10× or more off (`BadEstimateFactor`,
+  per loop, the first in preorder on a tie), a Seq Scan of 100,000 rows or
+  more (`LargeScanRows`: read, its filter's removals included, when
+  analyzed; expected, on an estimated plan, which does not say what the
+  filter removes), and a sort, hash or hashed aggregate that spilled to
+  disk (in the node or a worker). They take gossms's ⚠, warning colour,
+  Status column, `w` jump.
+- **Names are FORMAT TEXT's**: a tile shows `DisplayOp` over what it reads
+  (the rest of `Label`), a tree row the subplan it heads, `DisplayOp` and
+  the rest of `Label`. Tiles are 28 wide (gossms's 20): PostgreSQL's names
+  run longer.
+- **The details are explain's figures**: operation, object, relationship,
+  Cost %, Time %, the cost range and own cost, rows estimated per loop and
+  actual over every loop, the estimate's error ("49× under"), own and total
+  time, processes, workers, own buffers, width, parallel, warnings. The
+  bottom Properties section lists every key EXPLAIN reported.
+- **Node Summary** sorts by cost, rows, time and estimate error (`e`,
+  `RankByEstimate`).
+- **Not ported**: live query statistics and missing-index suggestions
+  (no PostgreSQL counterpart). Expand, File > Save, Compare and the plan
+  context menu are P12.3/P12.4; the hooks (`OnExpand`, `OnContextMenu`)
+  are kept.
+- **T6 not extracted**: the graph layout is gossms's `graph_layout.go`,
+  ninety lines with one tuning constant changed; a tuikit package for two
+  callers is not worth an API to keep stable. Ported, as T5's remainder was.
+- **PlanPanel** is gossms's, the plan viewer's window; Top Queries' Show
+  Plan opens one instead of the JSON in a query window.

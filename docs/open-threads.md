@@ -684,10 +684,9 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 - **No interval view**: the counters are since the last reset; gossms's
   windows (5 m … 30 d) and its per-query history chart have no source
   without differencing two reads (P11.1's store could hold them).
-- **Show Plan opens JSON** until P12's plan viewer, and plans as pgMS's
-  login with the database's default `search_path`, not the original
-  session's: an unqualified name the original resolved elsewhere fails or
-  plans another relation.
+- **Show Plan plans as pgMS's login** with the database's default
+  `search_path`, not the original session's: an unqualified name the
+  original resolved elsewhere fails or plans another relation.
 - **pgMS's own reads are counted** among the statements (the setup read,
   Top, EXPLAIN): the extension cannot be told to skip a session.
 - **No footer actions** for the panel, and no keyboard path to the toolbar
@@ -721,6 +720,26 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 - **A Gather that never ran** gives its input one process.
 - **psql's aligned output** ("QUERY PLAN" header, "+" continuations) is not
   a plan document: saving needs `-At` or `\o` of unaligned output.
+
+## P12.2 EXPLAIN plan viewer: what it leaves out
+
+- **An analyzed plan is not driven in the binary**: the only way in is
+  Top Queries' Show Plan, which explains without ANALYZE, until P12.3's
+  Query menu (and P12.4's File > Open). Analyzed plans are covered by the
+  unit tests over the corpus (times, buffers, warnings, text).
+- **The Text tab guesses two things** the JSON does not hold: a trigger's
+  relation is named only when the triggers are on several tables (the
+  server also names it for one fired on a table the statement did not
+  modify), and "Inner Unique" is written only on a VERBOSE plan.
+- **A large Seq Scan on an estimated plan** is judged by the rows the
+  planner expects it to return: a filter that removes most of a large
+  table hides it.
+- **A Hash whose batches grew** ("Batches: 4 (originally 1)") is checked
+  against explain.c and a unit test, not a live plan: the live cases did
+  not make one.
+- **The statement bar's text** is auto_explain's Query Text; EXPLAIN's own
+  plan of several statements (a rule's rewrite) shows none.
+- **No Expand, Save, Compare or plan context menu** yet (P12.3, P12.4).
 
 ## gokit: two copies until gossms switches
 

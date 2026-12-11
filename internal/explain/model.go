@@ -51,8 +51,13 @@ func (s *Statement) Nodes() []*Node {
 }
 
 // TotalCost is the statement's estimated cost: its root's — the denominator
-// of Node.Cost.
-func (s *Statement) TotalCost() float64 { return s.Root.TotalCost }
+// of Node.Cost; 0 for a statement without a tree.
+func (s *Statement) TotalCost() float64 {
+	if s.Root == nil {
+		return 0
+	}
+	return s.Root.TotalCost
+}
 
 // Node is one plan node. The embedded PlanNode holds what EXPLAIN reported
 // (its Plans are the same children as Children, unwrapped); the rest is
@@ -83,6 +88,12 @@ type Node struct {
 	// counts its children's) as ExclusiveTime is out of InclusiveTime;
 	// each count is at least zero.
 	ExclusiveBuffers pgmo.PlanBuffers
+
+	// Warnings are what to look at first in the node, most important
+	// first: the most time and the worst row estimate of the statement, a
+	// sequential scan of a large relation, a sort or hash that spilled to
+	// disk (warnings.go).
+	Warnings []string
 
 	// charged are the InitPlans whose work ran inside this node, beyond
 	// its children: see charge.

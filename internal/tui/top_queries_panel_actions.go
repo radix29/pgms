@@ -9,7 +9,6 @@ import (
 
 	"github.com/radix29/pgmo"
 	"github.com/radix29/pgmo/pgsql"
-	"github.com/radix29/pgms/internal/format"
 	"github.com/radix29/tuikit/core"
 )
 
@@ -104,9 +103,8 @@ func (p *TopQueriesPanel) planRefusal(st *pgmo.StatementStats) string {
 // showPlan EXPLAINs the selected statement's normalised text in the
 // statement's own database — a generic plan when it has parameters, which
 // only GENERIC_PLAN can plan unbound (docs/decisions.md § EXPLAIN) — and
-// opens the server's JSON plan in a panel of its own. Nothing is executed:
-// no ANALYZE, and pgmo rolls the EXPLAIN back besides. The plan viewer is
-// P12; until then the JSON is the plan.
+// opens the plan in a plan viewer of its own (PlanPanel). Nothing is
+// executed: no ANALYZE, and pgmo rolls the EXPLAIN back besides.
 func (p *TopQueriesPanel) showPlan() {
 	st := p.selected()
 	if st == nil || !p.app.requireConn(p.conn) {
@@ -130,9 +128,11 @@ func (p *TopQueriesPanel) showPlan() {
 				p.setStatus(fmt.Sprintf("Show Plan failed: %v", displayError(err)))
 				return
 			}
+			if err := p.app.openPlanPanel(tqPlanTitle(id, opts.GenericPlan), res.JSON); err != nil {
+				p.setStatus(fmt.Sprintf("Show Plan failed: %v", displayError(err)))
+				return
+			}
 			p.setStatus(p.summary())
-			p.app.openValuePanel(tqPlanTitle(id, opts.GenericPlan), format.LangJSON,
-				prettyJSON(string(res.JSON), p.app.cfg.IndentWidth))
 		})
 	})
 }
