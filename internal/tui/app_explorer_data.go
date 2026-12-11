@@ -133,11 +133,13 @@ func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
 	}
 	items = insertBeforeRefresh(items, a.newObjectMenuItems(node))
 	if node.data.Type == NodeServer {
-		// Below New Database, as gossms's serverMenuItems has it (P11.2).
+		// Below New Database, as gossms's serverMenuItems has it (P11.2); Server
+		// Log where gossms's View SQL Server Log is (P11.6).
 		sc := node.data.conn
 		items = insertBeforeRefresh(items, []controls.MenuItem{
 			{Label: "Activity Monitor", Action: func() { a.showActivityMonitorFor(sc) }},
-			{Label: "Top Queries", Action: func() { a.showTopQueriesFor(sc, "") }}})
+			{Label: "Top Queries", Action: func() { a.showTopQueriesFor(sc, "") }},
+			{Label: "Server Log", Action: func() { a.showLogViewerFor(sc) }}})
 	}
 	if node.data.Type == NodeDatabase {
 		// pg_stat_statements read through this database, its statements alone

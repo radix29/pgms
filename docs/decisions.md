@@ -1117,3 +1117,59 @@ statement. What differs is PostgreSQL's:
   grantee). A statement is its role, database and query id together, so all
   three are named; a hidden statement (no query id) is refused, since a
   zero query id resets every statement.
+
+## Server Log viewer: gossms's Log File Viewer over the log directory's files (2026-12-11)
+
+P11.6. gossms's `LogViewer` ported (its `viewerPanel` shell, toolbar row
+with More, Filter field, merge checklist, details pane, Export, the busy
+latch and `latest` reads, the gesture routing), over pgmo's server log
+(P6.4: `ServerLog`, `LogFiles`, `LogFile.Read`, `LogParser`,
+`RotateLogFile`). What differs is PostgreSQL's:
+
+- **Formats, not families**: the collector writes the same entries once
+  per format in `log_destination`, so the Format selector (stderr, csvlog,
+  jsonlog — those with a file) takes gossms's family selector's place and
+  files of two formats are never merged. The first read picks csvlog, then
+  jsonlog, then stderr, among the formats written now: the first two carry
+  every field, stderr only what `log_line_prefix` writes. The File
+  selector lists that format's files, newest first, with size, last write
+  and "(current)"; Select Files... merges several (File column).
+- **No Search dialog**: `xp_readerrorlog` searched server-side;
+  `pg_read_binary_file` returns bytes, so a file is read and parsed here
+  and the Filter field narrows it, over severity, SQLSTATE, every message
+  text, statement, role, database, application and PID. Each file is read
+  to its last 16 MB (`log_rotation_size` defaults to 10 MB), the parser
+  resynchronising on the first whole entry; the status line says so.
+- **Follow** (F, or the cell) is new: every 2 s it reads from where the
+  last read ended, merging the new entries at the top — the cursor stays
+  on its entry, or on the newest when it was there. A file shorter than
+  that offset was truncated and is read again; a current file other than
+  the one followed means a rotation: the old file is finished and the new
+  one read from its start, both on screen. Follow goes on while the
+  selection holds the current file, and stops on a failed read or when an
+  older file alone is chosen. A stderr entry is shown only at a line's
+  end (continuation lines come in the same write: the collector writes an
+  entry whole).
+- **Grid columns follow the format**: Time (log_timezone, to the
+  millisecond), Severity, PID, User, Database, Message; the three middle
+  ones only when some entry has them (a stderr prefix without %p, %u,
+  %d). A line the server did not format (a child process's) sorts with
+  the entry before it. The details pane shows every field the entry has
+  and each text (Message, Detail, Hint, Context, Statement with its error
+  position, Internal query, Location) as written.
+- **Recycle is Rotate...** (`pg_rotate_logfile`), confirmed, behind the
+  progress dialog, waiting up to 2 s for the collector to name its new
+  files (the function only signals it); then the new current file is
+  shown, or while following the next step adds it. Gated on pgmo's
+  `ServerLog.CanRotate` (SUPERUSER or EXECUTE on the function).
+- **Access is said before reading**: listing needs SUPERUSER or pg_monitor
+  (`pg_ls_logdir`); without it, a role that may name the current files
+  (`pg_current_logfile`, pg_monitor from 17) gets those; reading needs
+  SUPERUSER or EXECUTE on `pg_read_binary_file` and `pg_stat_file`. A
+  collector that is off is pgmo's `Available` message.
+- **Opened from Tools > Server Log and the server's context menu** (where
+  gossms's View SQL Server Log is), one panel per connection; Object
+  Explorer has no Management folder of log files.
+- **The Filter field keeps its room** while the row is twice its width:
+  a file name fills the File selector, and the buttons going behind More
+  costs less than the filter going (gossms drops the field first).

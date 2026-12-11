@@ -183,6 +183,13 @@ pgms/
 │       ├── index_props.go   # Index Properties (a table's or materialized view's index): General (method, key, uniqueness, predicate, its CREATE INDEX read-only), Storage (tablespace, ALTER INDEX … SET (…)), Comment; definitionRow
 │       ├── help_dialog.go   # F1 help: the keyboard and mouse reference (helpLines) in a tuikit TextDialog
 │       ├── latest.go        # latest: alias of tuikit's loop.Latest, the latest-only load lifecycle
+│       ├── log_viewer.go    # Server Log viewer (P11.6, gossms's Log File Viewer): one panel per connection over pgmo's server log — state (format, selected files, follow tail), construction, layout
+│       ├── log_viewer_draw.go # its toolbar, grid and details pane (the entry's every field and text)
+│       ├── log_viewer_files.go # its Format and File selectors, the merge checklist, Export; Tools > Server Log and the server menu's entry (showLogViewerFor)
+│       ├── log_viewer_input.go # its keys (F5, F for Follow, Tab, Alt+↑/↓), mouse gestures, clipboard
+│       ├── log_viewer_load.go # its read (ServerLog, LogFiles, each file's last 16 MB through LogParser), Follow's step (new bytes, truncation, rotation), Rotate (pg_rotate_logfile)
+│       ├── log_viewer_rows.go # its grid columns (optional ones by what the entries carry), the filter, the summary line, the sort
+│       ├── log_viewer_toolbar.go # its toolbar cells, Rotate's gate (ServerLog.CanRotate), the selectors' labels
 │       ├── maintenance.go   # Object Explorer's Maintenance cascade (database, table, materialized view, index): verbs, gate (owner, database owner, MAINTAIN/pg_maintain on 17+), confirmation with Script, the run behind the progress dialog, server notices shown after
 │       ├── menu.go          # the menu bar (buildMenus), Edit's Undo/Redo, About pgMS
 │       ├── new_database_dialog.go # New Database: General (name, owner, template, tablespace, strategy, encoding and locale), Options (connections, Is template) — one CREATE DATABASE — Privileges, Comment
@@ -248,7 +255,8 @@ pgms/
 │       ├── tree_node.go     # NodeType (the tree's node kinds), nodeData (the PostgreSQL payload of a node), nodeKey
 │       ├── tree_node_icons.go # nodeIcon: a node's glyph per icon style, folder open/closed, dimmed
 │       ├── tree_node_kinds.go # nodeKinds: one row per NodeType (folder/object/expandable, display name, glyphs)
-│       └── view_props.go    # View Properties (General: owner, check option, security_barrier/invoker; Definition; Columns; Privileges; Comment) and Materialized View Properties (General, Definition, Columns, Storage, Privileges, Comment)
+│       ├── view_props.go    # View Properties (General: owner, check option, security_barrier/invoker; Definition; Columns; Privileges; Comment) and Materialized View Properties (General, Definition, Columns, Storage, Privileges, Comment)
+│       └── viewer_panel.go  # viewerPanel (gossms's): a toolbar row over a grid and a details pane either side of a splitter — the Server Log viewer's shell
 └── docs/                    # PLAN, testing (lab), verification, ui-rules, db-rules, decisions, open-threads, cli; ico/, release/
 ```
 

@@ -696,6 +696,20 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   same database from the server (all) or the node (one): it is raised with
   its own Database choice.
 
+## P11.6 Server Log viewer: what it leaves out
+
+- **The non-superuser paths are unit-tested, not driven** (pg_monitor's
+  listing, the current files alone, Rotate withheld): the lab logins are
+  superusers (§ P11.3).
+- **A file is parsed with today's `log_line_prefix`**: an older stderr
+  file written under another prefix parses as unformatted lines. csvlog
+  and jsonlog are unaffected.
+- **Follow keeps every entry**: a server logging heavily for hours grows
+  the grid without bound until Refresh.
+- **No severity selector**: the Filter matches text ("ERROR"), not a
+  severity and above.
+- **No Object Explorer nodes for log files**, and no footer action.
+
 ## gokit: two copies until gossms switches
 
 gokit (D11) was extracted from gossms `765e0891e2a3`; gossms still has its own

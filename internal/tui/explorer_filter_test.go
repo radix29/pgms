@@ -337,7 +337,7 @@ func TestFilterMenuItems(t *testing.T) {
 		t.Errorf("Error menu = %v, want Refresh alone", got)
 	}
 	root := a.explorer.tree.Roots()[0]
-	if got, want := menuLabels(a.contextMenuItemsForNode(root)), []string{"New Query", "-", "Disconnect", "-", "New Database...", "-", "Activity Monitor", "Top Queries", "-", "Refresh"}; !slices.Equal(got, want) {
+	if got, want := menuLabels(a.contextMenuItemsForNode(root)), []string{"New Query", "-", "Disconnect", "-", "New Database...", "-", "Activity Monitor", "Top Queries", "Server Log", "-", "Refresh"}; !slices.Equal(got, want) {
 		t.Errorf("server menu = %v, want %v", got, want)
 	}
 }
