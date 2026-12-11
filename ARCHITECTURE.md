@@ -240,6 +240,11 @@ pgms/
 │       ├── tablespace_props.go # Tablespace Properties: General (owner, location, size), Options (the four planner/I/O parameters), Privileges, Comment
 │       ├── status_history_dialog.go # every status message this session, newest first (click the status line)
 │       ├── status_menu.go   # the footer's ten numbered buttons (Midnight Commander's function-key bar): the focused pane's actions, Alt+1..9/Alt+0, More
+│       ├── top_queries_panel.go # Top Queries (P11.5, gossms's Query Store panel): pg_stat_statements through one database — the orders, state, layout, the chart
+│       ├── top_queries_panel_actions.go # its Show Plan (EXPLAIN of the normalised text, generic on 16+, as JSON), Open in Query Window, Reset Statement/All
+│       ├── top_queries_panel_input.go # its keys, mouse gestures, clipboard; Tools > Top Queries and the context menus' entry (showTopQueriesFor)
+│       ├── top_queries_panel_load.go # its read (StatStatements + Top), the summary line, the details pane's counters
+│       ├── top_queries_panel_toolbar.go # its selector and action rows: labels, gates and reasons, the selectors' menus
 │       ├── tree_node.go     # NodeType (the tree's node kinds), nodeData (the PostgreSQL payload of a node), nodeKey
 │       ├── tree_node_icons.go # nodeIcon: a node's glyph per icon style, folder open/closed, dimmed
 │       ├── tree_node_kinds.go # nodeKinds: one row per NodeType (folder/object/expandable, display name, glyphs)

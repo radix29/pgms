@@ -136,7 +136,15 @@ func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
 		// Below New Database, as gossms's serverMenuItems has it (P11.2).
 		sc := node.data.conn
 		items = insertBeforeRefresh(items, []controls.MenuItem{
-			{Label: "Activity Monitor", Action: func() { a.showActivityMonitorFor(sc) }}})
+			{Label: "Activity Monitor", Action: func() { a.showActivityMonitorFor(sc) }},
+			{Label: "Top Queries", Action: func() { a.showTopQueriesFor(sc, "") }}})
+	}
+	if node.data.Type == NodeDatabase {
+		// pg_stat_statements read through this database, its statements alone
+		// (P11.5); gossms opens Query Store from a database's folder.
+		sc, dbName := resolveConn(node), node.data.DBName
+		items = insertBeforeRefresh(items, []controls.MenuItem{
+			{Label: "Top Queries", Action: func() { a.showTopQueriesFor(sc, dbName) }}})
 	}
 	items = insertBeforeRefresh(items, a.maintenanceMenuItems(node))
 	items = insertBeforeRefresh(items, a.scriptMenuItems(node))

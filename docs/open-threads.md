@@ -670,9 +670,31 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
 - **Naming opens a pool per database** with unnamed relations, kept until
   pgmo evicts it; those idle connections show on Processes with Idle
   Sessions on, as the monitor's own application name.
-- **An unreproduced `internal/tui` failure**: one full `go test ./...` run
-  failed the package with its message lost to a filter; nine reruns, two
-  under the whole suite, passed. Watch for it.
+- **`internal/tui` flakes, found at P11.5**: about one full package run in
+  fifteen fails `TestDbFolderDialogFromASchemaGroup` or
+  `TestEmbeddedDrillFindsTheTreeFolder`. The first's `d.show` starts the
+  dialog's async schema read (`new_sequence_dialog.go`) on a fake with no
+  `pg_namespace` rule, and pgmotest fails the test when that read lands
+  before it ends ("no rule answers query … pg_namespace"); the second is
+  likely the same shape. A rule for the read (or waiting for it) fixes
+  each; not done in P11.5.
+
+## P11.5 Top Queries: what it leaves out
+
+- **No interval view**: the counters are since the last reset; gossms's
+  windows (5 m … 30 d) and its per-query history chart have no source
+  without differencing two reads (P11.1's store could hold them).
+- **Show Plan opens JSON** until P12's plan viewer, and plans as pgMS's
+  login with the database's default `search_path`, not the original
+  session's: an unqualified name the original resolved elsewhere fails or
+  plans another relation.
+- **pgMS's own reads are counted** among the statements (the setup read,
+  Top, EXPLAIN): the extension cannot be told to skip a session.
+- **No footer actions** for the panel, and no keyboard path to the toolbar
+  but F5 (as gossms's Query Store panel).
+- **An open panel is not re-pointed** by opening Top Queries again on the
+  same database from the server (all) or the node (one): it is raised with
+  its own Database choice.
 
 ## gokit: two copies until gossms switches
 

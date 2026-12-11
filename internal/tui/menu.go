@@ -80,6 +80,7 @@ func (a *App) buildMenus() []controls.Menu {
 		a.queryMenu(),
 		{Label: "Tools", Items: []controls.MenuItem{
 			{Label: "Activity Monitor", Action: a.showActivityMonitor, Enabled: a.activityMonitorEnabled},
+			{Label: "Top Queries", Action: a.showTopQueries, Enabled: a.activityMonitorEnabled},
 			{Divider: true},
 			{Label: "Background Tasks", Action: func() { a.tasksDialog().Show() }},
 			{Divider: true},

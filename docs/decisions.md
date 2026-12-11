@@ -1077,3 +1077,43 @@ as a grid), so these are pgMS's own, built as P11.3's `amProcTab` is.
   read left unnamed are grouped by database and read with pgmo's new
   `Database.RelationNames` (one `pg_class` read, through that database's
   pool); a database the role may not connect to keeps its OIDs.
+
+## Top Queries: gossms's Query Store panel, one ranking of pg_stat_statements (2026-12-11)
+
+P11.5. gossms's `QueryStorePanel` ported as `TopQueriesPanel`: its two
+tool rows, chart over a ranking grid over a second pane, the gesture
+routing, the busy latch and `latest` reads, the Show Value of the whole
+statement. What differs is PostgreSQL's:
+
+- **One ranking, not seven reports**: pg_stat_statements has counters
+  since a reset, no intervals and no plans. The selectors are Order
+  (pgmo's every `StatementOrder`), Database (the one opened on, or all),
+  Top (10/25/50/100) and Statements (all, or top level only); no window.
+  The counters are cumulative, as the view shows them.
+- **Read through one database, per (connection, database)**: the
+  extension must be installed in the database read from, and its counters
+  are the cluster's. A database node's Top Queries reads through that
+  database and lists its statements; Tools > Top Queries and the server's
+  context menu read through the connection's database and list every
+  database's. A database without the extension says so and where to go.
+  The reads use Object Explorer's connection (pgmo's pool for the
+  database), as gossms's panel used its host connection.
+- **The second pane is the selected statement's every counter**, where
+  gossms had its plans: from memory, Top read them all.
+- **Show Plan is EXPLAIN of the normalised text in the statement's own
+  database**, never ANALYZE: a generic plan (`GENERIC_PLAN`) when the text
+  has `$N`, which only 16+ can plan unbound (a bound value would fold into
+  the plan, § EXPLAIN); a parameterised statement on 15 is refused with the
+  reason, a parameter-free one planned. Statements EXPLAIN cannot take are
+  refused by their first keyword (a CREATE without AS too). The plan opens
+  as the server's JSON in a value panel until P12's viewer.
+- **Open in Query Window** gives the normalised text, on its database, to
+  fill in and run — not Show Plan's route: the query window's extended
+  protocol cannot send an unbound `$1` (probed on pg18: "bind message
+  supplies 0 parameters").
+- **Reset Statement… and Reset All…**, confirmed, behind the progress
+  dialog; gated on pgmo's new `StatStatements.CanReset` (EXECUTE on any
+  overload of `pg_stat_statements_reset`: a superuser by default, or a
+  grantee). A statement is its role, database and query id together, so all
+  three are named; a hidden statement (no query id) is refused, since a
+  zero query id resets every statement.
