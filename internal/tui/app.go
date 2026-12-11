@@ -328,8 +328,8 @@ func (a *App) buildUI() {
 	// right now stays current.
 	a.menuBar.OnBeforeOpen = func() { a.menuBar.SetMenus(a.buildMenus()) }
 
-	// The toolbar's query buttons; the plan toggles (P12) and Activity
-	// Monitor (P11) join them as they land.
+	// The toolbar's query buttons and Activity Monitor; the plan toggles
+	// (P12) join them when they land.
 	a.toolbar = controls.NewToolbar()
 	a.toolbar.SetButtons(a.queryToolbar())
 

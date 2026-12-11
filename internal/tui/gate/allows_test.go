@@ -42,7 +42,7 @@ const (
 // Nothing is withheld when nothing is known, nor from a superuser, nor by an
 // empty set.
 func TestRightsAllowFailsOpen(t *testing.T) {
-	every := []Right{Superuser, CreateDB, CreateRole, Replication, BypassRLS, Ownership, GrantOption, Self, RoleManage, RoleAlter, RoleGrantor, RelationOwnership, DatabaseCreate, SchemaCreate, DatabaseOwnership, PgMaintain}
+	every := []Right{Superuser, CreateDB, CreateRole, Replication, BypassRLS, Ownership, GrantOption, Self, RoleManage, RoleAlter, RoleGrantor, RelationOwnership, DatabaseCreate, SchemaCreate, DatabaseOwnership, PgMaintain, Signal}
 	target := Target{Owner: "other", RelationOwner: "other", DatabaseOwner: "other", Database: "db", Role: "su", RoleSuperuser: true, RoleReplication: true}
 	for _, f := range []Facts{
 		{},
@@ -287,7 +287,7 @@ func TestItem(t *testing.T) {
 	// Probed as "app", owning nothing of "other"'s.
 	f := pgmotest.New(t)
 	f.On("pg_has_role", pgmotest.Rows([]any{"app", false, false, false, false, false, []string{}, []string{},
-		[]string{"app", "other"}, []bool{true, false}, []bool{false, false}}))
+		[]string{"app", "other"}, []bool{true, false}, []bool{false, false}, []bool{false, false}}))
 	probed := &db.ServerConn{Server: f.Server()}
 	probed.ProbeCapabilities(t.Context())
 	if Item(controls.MenuItem{Label: "Drop"}, probed, Target{Owner: "other"}, OwnerRights()...).Enabled() {
@@ -509,5 +509,44 @@ func TestMaintainRights(t *testing.T) {
 		if got := RequiresText(tc.f, tc.t, tc.r...); got != tc.want {
 			t.Errorf("RequiresText = %q\nwant %q", got, tc.want)
 		}
+	}
+}
+
+// Signal is the process's role's privileges or pg_signal_backend; a
+// superuser role's process and one with no role are a superuser's alone,
+// whatever else is held. A role the probe never saw is offered.
+func TestSignal(t *testing.T) {
+	roles := map[string]pgmo.RoleAccess{"grp": {Privileges: true}, "other": {}, "su": {Superuser: true}, "susub": {Privileges: true, Superuser: true}}
+	plain := Facts{Caps: caps(roles), Version: v16}
+	sig := Facts{Caps: caps(roles), Version: v16}
+	sig.Caps.PredefinedRoles["pg_signal_backend"] = true
+	for _, tc := range []struct {
+		f    Facts
+		t    Target
+		want bool
+	}{
+		{plain, Target{Role: "app"}, true}, // its own sessions
+		{plain, Target{Role: "grp"}, true}, // an inherited role's
+		{plain, Target{Role: "other"}, false},
+		{plain, Target{Role: "new"}, true}, // unknown: offered
+		{sig, Target{Role: "other"}, true},
+		{sig, Target{Role: "su"}, false},    // the probe says superuser
+		{sig, Target{Role: "susub"}, false}, // privileges held, still superuser's
+		{sig, Target{Role: "x", RoleSuperuser: true}, false},
+		{sig, Target{}, false}, // no role: autovacuum
+		{Facts{Caps: caps(roles, "SUPERUSER"), Version: v16}, Target{}, true},
+	} {
+		if got := RightsAllow(tc.f, tc.t, SignalRights()...); got != tc.want {
+			t.Errorf("Signal on %+v (pg_signal_backend %v) = %v, want %v", tc.t, tc.f.Caps.InRole("pg_signal_backend"), got, tc.want)
+		}
+	}
+	if got := plain.note(Target{Role: "other"}, Signal); got != "needs pg_signal_backend" {
+		t.Errorf("note = %q", got)
+	}
+	if got := sig.note(Target{Role: "su"}, Signal); got != "needs SUPERUSER" {
+		t.Errorf("superuser's note = %q", got)
+	}
+	if got := RequiresText(plain, Target{Role: "other"}, Signal); got != "Requires the privileges of other or membership in pg_signal_backend or SUPERUSER." {
+		t.Errorf("RequiresText = %q", got)
 	}
 }

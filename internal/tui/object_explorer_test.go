@@ -240,7 +240,7 @@ func TestContextMenuItems(t *testing.T) {
 		}
 		return out
 	}
-	if got, want := labels(st.root), []string{"New Query", "Disconnect", "New Database...", "Refresh"}; !slices.Equal(got, want) {
+	if got, want := labels(st.root), []string{"New Query", "Disconnect", "New Database...", "Activity Monitor", "Refresh"}; !slices.Equal(got, want) {
 		t.Errorf("server menu = %v, want %v", got, want)
 	}
 	if got, want := labels(st.roles), []string{"New Query", "New Role...", "Refresh"}; !slices.Equal(got, want) {

@@ -21,6 +21,9 @@ type Snapshot struct {
 	// BlockSize is block_size in bytes: PostgreSQL 15's I/O, and every
 	// release's buffer counts, are in blocks.
 	BlockSize int64
+	// IOTiming is track_io_timing as read: off, the server times no read or
+	// write, and every I/O latency reads 0 rather than unknown.
+	IOTiming bool
 
 	Sessions SessionStats
 	Waits    waitSet
@@ -79,6 +82,12 @@ func (r *reader) collect(ctx context.Context, src Source) (*Snapshot, error) {
 	if s.WAL, err = src.WALStats(ctx); err != nil {
 		return nil, err
 	}
+	// Every tick, unlike block_size: a reload can turn it on.
+	set, err := src.SettingByName(ctx, "track_io_timing")
+	if err != nil {
+		return nil, err
+	}
+	s.IOTiming = set.Value == "on"
 	return s, nil
 }
 

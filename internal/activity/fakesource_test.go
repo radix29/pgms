@@ -12,6 +12,8 @@ import (
 type fakeSource struct {
 	version   pgmo.ServerVersion
 	blockSize string
+	// ioTiming is track_io_timing's value; empty reads "off".
+	ioTiming string
 
 	sessions     []*pgmo.Session
 	databases    []*pgmo.DatabaseStats
@@ -84,7 +86,13 @@ func (f *fakeSource) SettingByName(_ context.Context, name string) (*pgmo.Settin
 	if err := f.err("SettingByName"); err != nil {
 		return nil, err
 	}
-	if name != "block_size" || f.blockSize == "" {
+	f.calls["SettingByName "+name]++
+	switch {
+	case name == "track_io_timing" && f.ioTiming == "":
+		return &pgmo.Setting{Name: name, Value: "off"}, nil
+	case name == "track_io_timing":
+		return &pgmo.Setting{Name: name, Value: f.ioTiming}, nil
+	case name != "block_size" || f.blockSize == "":
 		return nil, pgmo.ErrNotFound
 	}
 	return &pgmo.Setting{Name: name, Value: f.blockSize}, nil

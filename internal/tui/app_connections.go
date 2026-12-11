@@ -128,6 +128,67 @@ func (a *App) selectedServerConn() *db.ServerConn {
 	return a.explorer.selectedConn()
 }
 
+// activeServerConn is the selected node's connection, else the first open
+// one, else nil: what a Tools item with no node of its own acts on.
+func (a *App) activeServerConn() *db.ServerConn {
+	if sc := a.selectedServerConn(); sc != nil {
+		return sc
+	}
+	if len(a.connections) > 0 {
+		return a.connections[0]
+	}
+	return nil
+}
+
+// connOrFirst is activeServerConn that reports a missing connection on the
+// status bar: `sc := a.connOrFirst(); if sc == nil { return }`.
+func (a *App) connOrFirst() *db.ServerConn {
+	sc := a.activeServerConn()
+	if sc == nil {
+		a.setStatus(notConnectedMessage)
+	}
+	return sc
+}
+
+// connectForActivityMonitor opens the Activity Monitor's own connection
+// (RoleActivityMonitor, so pg_stat_activity names it) and starts the
+// collector. The panel owns and closes it; its reads every few seconds
+// mustn't queue behind Object Explorer's work.
+func (a *App) connectForActivityMonitor(am *ActivityMonitor, sc *db.ServerConn) {
+	if am.connecting {
+		return
+	}
+	am.connecting = true
+	if a.panelHosted(am) {
+		am.buildTools()
+	}
+	opts := sc.Opts
+	// Scoped to sc for the duration of the dial only, exactly as
+	// connectForQueryPanel is.
+	parent := sc.Server.Context()
+	a.safego("connecting Activity Monitor", func() {
+		newConn, err := db.Connect(parent, opts, db.RoleActivityMonitor)
+		a.postAndWake(func() {
+			am.connecting = false
+			if err != nil {
+				// The collector will not start, so the header says why.
+				am.act.status = "Connection failed: " + firstErrorLine(err.Error())
+				if a.panelHosted(am) {
+					am.buildTools()
+				}
+				return
+			}
+			if !a.panelHosted(am) {
+				// Panel closed while connecting; close newConn here.
+				newConn.Close()
+				return
+			}
+			am.startCollector(newConn)
+			am.buildTools()
+		})
+	})
+}
+
 // disconnect closes sc and removes it from the connection list and tree.
 func (a *App) disconnect(sc *db.ServerConn) {
 	sc.Close()

@@ -27,6 +27,7 @@ const (
 	kindPrivilege
 	kindDatabaseOwner
 	kindPredefined
+	kindSignal
 )
 
 // Right is one thing that permits an action. Any one of a set suffices
@@ -126,6 +127,16 @@ var (
 	// every relation, and REINDEX DATABASE. Never held where the server
 	// does not define it.
 	PgMaintain = Right{kind: kindPredefined, attr: "pg_maintain"}
+	// Signal is what pg_cancel_backend and pg_terminate_backend need on a
+	// process of Target.Role: that role's privileges, or pg_signal_backend's.
+	// A superuser role's process (RoleSuperuser, or the probe's answer for
+	// Role), and one with no role (the autovacuum launcher and workers), are
+	// a superuser's alone, pg_signal_backend notwithstanding: "must be a
+	// superuser to cancel superuser query" on 15, "permission denied to
+	// cancel query" on 18. The server's auxiliary processes (checkpointer,
+	// background writer, …) are no one's: the server answers false with a
+	// WARNING, which the caller reports.
+	Signal = Right{kind: kindSignal}
 )
 
 // Facts is what the gate knows of the connected role: the cluster-scope
@@ -168,6 +179,10 @@ type Target struct {
 	Role                           string
 	RoleSuperuser, RoleReplication bool
 }
+
+// SignalTarget is the Target for a signal sent to process s: its role,
+// "" for a process with none.
+func SignalTarget(s *pgmo.Session) Target { return Target{Role: s.Role} }
 
 // RoleTarget is the Target for an action aimed at role r.
 func RoleTarget(r *pgmo.Role) Target {

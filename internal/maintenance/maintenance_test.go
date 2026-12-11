@@ -118,3 +118,35 @@ func TestThousands(t *testing.T) {
 		}
 	}
 }
+
+// The Progress tab's rows: COPY and base backups, which no maintenance run
+// reports, and the counted share of each phase.
+func TestSteps(t *testing.T) {
+	for _, tc := range []struct {
+		got  Step
+		text string
+		pct  string
+	}{
+		{CopyStep(&pgmo.CopyProgress{BytesProcessed: 3 << 20, BytesTotal: 12 << 20, TuplesProcessed: 1500, TuplesSkipped: 2}),
+			"3.0 MB of 12 MB (25%), 1,500 rows, 2 skipped", "25%"},
+		{CopyStep(&pgmo.CopyProgress{BytesProcessed: 900, TuplesProcessed: 1}), "900 bytes, 1 row", ""},
+		{BaseBackupStep(&pgmo.BaseBackupProgress{Phase: "streaming database files", BackupStreamed: 1 << 30,
+			BackupTotal: 4 << 30, TablespacesTotal: 2, TablespacesStreamed: 1}),
+			"streaming database files, 1.0 GB of 4.0 GB (25%), 1 of 2 tablespaces", "25%"},
+		{BaseBackupStep(&pgmo.BaseBackupProgress{Phase: "waiting for checkpoint to finish"}), "waiting for checkpoint to finish", ""},
+		{VacuumStep(&pgmo.VacuumProgress{Phase: "scanning heap", HeapBlocksScanned: 50, HeapBlocksTotal: 200}),
+			"scanning heap, 50 of 200 blocks (25%)", "25%"},
+		{CreateIndexStep(&pgmo.CreateIndexProgress{Phase: "building index", IndexName: "Ix", TuplesDone: 1, TuplesTotal: 4}, true),
+			`"Ix", building index, 1 of 4 rows (25%)`, "25%"},
+		{ClusterStep(&pgmo.ClusterProgress{Phase: "writing new heap", HeapTuplesWritten: 3}), "writing new heap, 3 rows written", ""},
+	} {
+		if tc.got.Text != tc.text || tc.got.Percent() != tc.pct {
+			t.Errorf("%q %q, want %q %q", tc.got.Text, tc.got.Percent(), tc.text, tc.pct)
+		}
+	}
+	for n, want := range map[int64]string{0: "0 bytes", 1023: "1,023 bytes", 1024: "1.0 kB", 15 << 20: "15 MB", 3 << 40: "3.0 TB"} {
+		if got := Size(n); got != want {
+			t.Errorf("Size(%d) = %q, want %q", n, got, want)
+		}
+	}
+}

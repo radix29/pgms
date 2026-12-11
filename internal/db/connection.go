@@ -259,21 +259,10 @@ func (sc *ServerConn) IsOpen() bool {
 // not shown. A nil Server falls back to the fields and leaves the version
 // out.
 func (sc *ServerConn) Label() string {
-	host, port, user := sc.Opts.Host, sc.Opts.Port, sc.Opts.User
+	name, user := sc.resolved()
 	version := ""
 	if sc.Server != nil {
-		if p := sc.Server.Pool(); p != nil {
-			cc := p.Config().ConnConfig
-			host, port, user = cc.Host, int(cc.Port), cc.User
-		}
 		version = sc.Server.Version().String()
-	}
-	if host == "" {
-		host = sc.Opts.DisplayName()
-	}
-	name := host
-	if port != 0 && port != config.DefaultPort {
-		name += ":" + strconv.Itoa(port)
 	}
 	switch {
 	case user != "" && version != "":
@@ -282,6 +271,33 @@ func (sc *ServerConn) Label() string {
 		return fmt.Sprintf("%s (%s)", name, user)
 	}
 	return name
+}
+
+// Address is Label's "host[:port]" alone: the server, for a heading that
+// names its release apart (the Activity Monitor's).
+func (sc *ServerConn) Address() string {
+	name, _ := sc.resolved()
+	return name
+}
+
+// resolved is the host[:port] and user the connection resolved to, the
+// fields' own for a nil Server (Label).
+func (sc *ServerConn) resolved() (name, user string) {
+	host, port, user := sc.Opts.Host, sc.Opts.Port, sc.Opts.User
+	if sc.Server != nil {
+		if p := sc.Server.Pool(); p != nil {
+			cc := p.Config().ConnConfig
+			host, port, user = cc.Host, int(cc.Port), cc.User
+		}
+	}
+	if host == "" {
+		host = sc.Opts.DisplayName()
+	}
+	name = host
+	if port != 0 && port != config.DefaultPort {
+		name += ":" + strconv.Itoa(port)
+	}
+	return name, user
 }
 
 // User is the role the connection logged in as: what libpq's chain resolved

@@ -168,6 +168,22 @@ func TestLabel(t *testing.T) {
 	}
 }
 
+// Address is Label without the user and release.
+func TestAddress(t *testing.T) {
+	for _, tc := range []struct {
+		c    config.Connection
+		want string
+	}{
+		{config.Connection{Host: "db1", User: "alice"}, "db1"},
+		{config.Connection{Host: "db1", Port: 5433, User: "alice"}, "db1:5433"},
+		{config.Connection{Service: "pg18"}, "service pg18"},
+	} {
+		if got := (&ServerConn{Opts: tc.c}).Address(); got != tc.want {
+			t.Errorf("%+v: %q, want %q", tc.c, got, tc.want)
+		}
+	}
+}
+
 func TestCloseMarksClosed(t *testing.T) {
 	sc := &ServerConn{}
 	if !sc.IsOpen() {

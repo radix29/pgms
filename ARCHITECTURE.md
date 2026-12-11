@@ -93,7 +93,7 @@ pgms/
 ├── cmd/
 │   ├── pgms/                # main entry point: no argument → TUI; --version; other arguments → command line (P16)
 │   ├── plandemo/            # dev harness: hosts the EXPLAIN viewer full-screen against a plan file (not shipped)
-│   └── amdemo/              # dev harness: Activity Monitor dashboards on mock data (not shipped)
+│   └── amdemo/              # dev harness: Activity Monitor dashboards on mock data (not shipped); loadtest.sql, a psql load that moves every panel
 ├── packaging/linux/         # pgms.desktop + hicolor icons for archives, Homebrew and the .deb (P15)
 ├── scripts/                 # wintest.sh: run go on win10cli over ssh (P15)
 ├── internal/
@@ -117,8 +117,18 @@ pgms/
 │       ├── dashboard/       # Activity Monitor dashboard layouts over a plain view model
 │       ├── gate/            # may this connection be offered this action? privileges and role attributes; fails open
 │       │
+│       ├── activity_monitor.go # Activity Monitor panel (Tools menu, toolbar 📈, a server's context menu, footer Monitor): tabs, the one collector feed (rate, Pause, Retry), its own RoleActivityMonitor connection, layout; showActivityMonitorFor
+│       ├── activity_monitor_draw.go # its title, tab bar, toolbar and the dashboard canvas (cached by amCanvasKey, blitted through a viewport)
+│       ├── activity_monitor_history.go # the store → dashboard.HistoryView: series per panel, KPIs, chart and wait colours
+│       ├── activity_monitor_input.go # its keys (Tab, P, R, +/-, I/S, scrolling) and mouse (tabs, toolbar, scrollbars, pinning a chart column, the process grids)
+│       ├── activity_monitor_locks.go # pg_locks and pg_stat_progress_* reads → the Locks and Progress grids' rows, each joined to its process; relations of other databases named (relNames)
+│       ├── activity_monitor_processes.go # a pg_stat_activity read → the Processes and Blocking grids' rows (procRows): NULLs, ages on the server's clock, the blocking tree drawn
+│       ├── activity_monitor_proctab.go # the Processes, Blocking, Locks and Progress tabs (amProcTab, gossms's Sessions/Block): read on show and R, Idle/System, Waiting Only and Auto Refresh switches, Cancel Query / Terminate Session gated on gate.SignalRights
+│       ├── activity_monitor_sample.go # the newest sample → dashboard.SampleView: bars, top wait events, busiest databases
+│       ├── activity_monitor_toolbar.go # its rate/Pause/Retry row (a process tab's switches), the title's Refresh, the first-load spinner, header()
+│       ├── activity_monitor_tooltip.go # a History chart's pinned readout (charts.Pin): bucket times, follow, drop
 │       ├── app.go           # root App: NewApp, Run (event loop, frame coalescing), buildUI, layoutAll, draw, wake queue (postAndWake, drainPending), quit, setStatus/logStatus
-│       ├── app_connections.go # Object Explorer's connections: connectServer (background dial, cancel), rememberConnection, Disconnect, closeConnections
+│       ├── app_connections.go # Object Explorer's connections: connectServer (background dial, cancel), rememberConnection, Disconnect, closeConnections; activeServerConn/connOrFirst; connectForActivityMonitor (the panel's own RoleActivityMonitor connection)
 │       ├── app_dialogs.go   # dialogOf lazy slots: one accessor per dialog type, registered in App.modals on first use; setScreen, builtDialog
 │       ├── app_explorer_data.go # the App's side of Object Explorer: loadChildren (background, latest, repair on panic), selection → status bar, database-privilege priming and Details, the node context menu, refreshSelected
 │       ├── app_events.go    # handleKey/handleGlobalKey (app-wide bindings), handleMouse, routeRelease, gesture ownership, overlay snapshot
@@ -194,6 +204,7 @@ pgms/
 │       ├── new_view_dialog.go # New View (columns, check option, security barrier/invoker, the query) and New Materialized View (columns, WITH NO DATA, the query, Storage) — one CREATE — Privileges, Comment
 │       ├── object_explorer.go # Object Explorer pane: explorerNode, the TreeView driven by a controls.TreeModel (rows, Reload, SetChildren, selection survival by nodeKey), roots per connection, node paths
 │       ├── options_dialog.go # Tools > Options (icons, color theme, cell/text lengths, indent, fetch rows, IntelliSense, export) and applyColorTheme
+│       ├── panel_title.go   # a monitor panel's title bar: the server and refresh time (dashboard.DrawMonitorHeader), the [⟳] button and its tint; connectionHeader
 │       ├── prop_apply.go    # the Properties OK/Apply/Script Changes pipeline: dirty pages' applies in order, pgmo's statement observer telling which reached the server (those reload), Details staleness; ScriptDialog (the script, copied to the clipboard, until P9's query window)
 │       ├── prop_comment.go  # the Comment page every sheet shows (COMMENT ON; clearing removes it)
 │       ├── prop_dialog.go   # PropDialog: the Properties dialog over tuikit's propsheet.PropertySheet — propPage, show, page loads (latest per page, repair on panic), requireConn

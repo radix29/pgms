@@ -70,6 +70,12 @@ func RoleAttributeRights(attr string, v pgmo.ServerVersion) [][]Right {
 	return [][]Right{alter}
 }
 
+// SignalRights are what permits Cancel Query and Terminate Session on a
+// process of Target.Role (SignalTarget). Checked live on pg15 and pg18 as a
+// role holding pg_signal_backend and one not, against a superuser's client
+// session, the autovacuum launcher (no role) and the checkpointer.
+func SignalRights() []Right { return []Right{Signal} }
+
 // LeakproofRights are what permits marking a function LEAKPROOF; NOT
 // LEAKPROOF is the owner's.
 func LeakproofRights() []Right { return []Right{Superuser} }

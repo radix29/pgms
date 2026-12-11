@@ -5,6 +5,8 @@ package maintenance
 // the phase, and how far through the phase's work it is where the view
 // counts it — and that the command is waiting for a lock, which no view
 // counts but which is the usual reason a maintenance command seems stuck.
+// Each view's row is worded by its …Step function, which the Activity
+// Monitor's Progress tab shares for every command in progress.
 
 import (
 	"fmt"
@@ -93,22 +95,23 @@ func Describe(o Op, p *pgmo.Progress, s *pgmo.Session, pid int) string {
 func rowDetail(o Op, p *pgmo.Progress, pid int) string {
 	for _, r := range p.Cluster {
 		if r.PID == pid {
-			return withRelation(o, r.ProgressTarget, clusterDetail(r))
+			return withRelation(o, r.ProgressTarget, ClusterStep(r).Text)
 		}
 	}
 	for _, r := range p.CreateIndex {
 		if r.PID == pid {
-			return withRelation(o, r.ProgressTarget, createIndexDetail(o, r))
+			return withRelation(o, r.ProgressTarget,
+				CreateIndexStep(r, !(o.Target.Scope == ScopeIndex && r.IndexName == o.Target.Index)).Text)
 		}
 	}
 	for _, r := range p.Vacuum {
 		if r.PID == pid {
-			return withRelation(o, r.ProgressTarget, vacuumDetail(r))
+			return withRelation(o, r.ProgressTarget, VacuumStep(r).Text)
 		}
 	}
 	for _, r := range p.Analyze {
 		if r.PID == pid {
-			return withRelation(o, r.ProgressTarget, analyzeDetail(r))
+			return withRelation(o, r.ProgressTarget, AnalyzeStep(r).Text)
 		}
 	}
 	return ""
@@ -131,74 +134,158 @@ func withRelation(o Op, t pgmo.ProgressTarget, detail string) string {
 	return rel + ", " + detail
 }
 
-// vacuumDetail words a pg_stat_progress_vacuum row: the heap phases count
+// Step is one pg_stat_progress_* row worded: Text is the phase and the
+// counts the view keeps for it; Done of Total is that work as numbers, for a
+// percentage (Total 0: the phase counts nothing). Shared with the Activity
+// Monitor's Progress tab.
+type Step struct {
+	Text        string
+	Done, Total int64
+}
+
+// Percent is the step's work done, "21%", "" for a phase that counts none.
+func (s Step) Percent() string {
+	if s.Total <= 0 {
+		return ""
+	}
+	return percent(s.Done, s.Total)
+}
+
+// counted is a phase with done of total units, worded "phase, words".
+func counted(phase, words string, done, total int64) Step {
+	return Step{Text: phase + ", " + words, Done: done, Total: total}
+}
+
+// VacuumStep words a pg_stat_progress_vacuum row: the heap phases count
 // blocks, the index phases (17 and later) indexes.
-func vacuumDetail(r *pgmo.VacuumProgress) string {
+func VacuumStep(r *pgmo.VacuumProgress) Step {
 	switch r.Phase {
 	case "scanning heap":
-		return r.Phase + ", " + ofBlocks(r.HeapBlocksScanned, r.HeapBlocksTotal)
+		return counted(r.Phase, ofBlocks(r.HeapBlocksScanned, r.HeapBlocksTotal), r.HeapBlocksScanned, r.HeapBlocksTotal)
 	case "vacuuming heap":
-		return r.Phase + ", " + ofBlocks(r.HeapBlocksVacuumed, r.HeapBlocksTotal)
+		return counted(r.Phase, ofBlocks(r.HeapBlocksVacuumed, r.HeapBlocksTotal), r.HeapBlocksVacuumed, r.HeapBlocksTotal)
 	case "vacuuming indexes", "cleaning up indexes":
 		if r.IndexesTotal > 0 {
-			return fmt.Sprintf("%s, %s of %s", r.Phase, thousands(r.IndexesProcessed), plural(r.IndexesTotal, "index", "indexes"))
+			return counted(r.Phase, ofUnits(r.IndexesProcessed, r.IndexesTotal, "index", "indexes"), r.IndexesProcessed, r.IndexesTotal)
 		}
 	}
-	return r.Phase
+	return Step{Text: r.Phase}
 }
 
-// analyzeDetail words a pg_stat_progress_analyze row.
-func analyzeDetail(r *pgmo.AnalyzeProgress) string {
+// AnalyzeStep words a pg_stat_progress_analyze row.
+func AnalyzeStep(r *pgmo.AnalyzeProgress) Step {
 	switch {
 	case r.Phase == "acquiring sample rows" && r.SampleBlocksTotal > 0:
-		return r.Phase + ", " + ofBlocks(r.SampleBlocksScanned, r.SampleBlocksTotal)
+		return counted(r.Phase, ofBlocks(r.SampleBlocksScanned, r.SampleBlocksTotal), r.SampleBlocksScanned, r.SampleBlocksTotal)
 	case r.Phase == "acquiring inherited sample rows" && r.ChildTablesTotal > 0:
-		return fmt.Sprintf("%s, %s of %s", r.Phase, thousands(r.ChildTablesDone), plural(r.ChildTablesTotal, "child table", "child tables"))
+		return counted(r.Phase, ofUnits(r.ChildTablesDone, r.ChildTablesTotal, "child table", "child tables"), r.ChildTablesDone, r.ChildTablesTotal)
 	case r.Phase == "computing extended statistics" && r.ExtendedStatsTotal > 0:
-		return fmt.Sprintf("%s, %s of %s", r.Phase, thousands(r.ExtendedStatsComputed), plural(r.ExtendedStatsTotal, "object", "objects"))
+		return counted(r.Phase, ofUnits(r.ExtendedStatsComputed, r.ExtendedStatsTotal, "object", "objects"), r.ExtendedStatsComputed, r.ExtendedStatsTotal)
 	}
-	return r.Phase
+	return Step{Text: r.Phase}
 }
 
-// createIndexDetail words a pg_stat_progress_create_index row: the index
-// being built when the target is not that index, the lockers a waiting
-// phase waits for, then the blocks or tuples the phase counts.
-func createIndexDetail(o Op, r *pgmo.CreateIndexProgress) string {
-	detail := r.Phase
-	if r.IndexName != "" && !(o.Target.Scope == ScopeIndex && r.IndexName == o.Target.Index) {
-		detail = pgsql.QuoteIdent(r.IndexName) + ", " + detail
+// CreateIndexStep words a pg_stat_progress_create_index row: the index
+// being built when withIndex is set (the caller's target is not already
+// that index), the lockers a waiting phase waits for, then the blocks or
+// tuples the phase counts.
+func CreateIndexStep(r *pgmo.CreateIndexProgress, withIndex bool) Step {
+	st := Step{Text: r.Phase}
+	if withIndex && r.IndexName != "" {
+		st.Text = pgsql.QuoteIdent(r.IndexName) + ", " + st.Text
 	}
 	switch {
 	case r.LockersTotal > 0:
-		detail += fmt.Sprintf(", %s of %s", thousands(r.LockersDone), plural(r.LockersTotal, "transaction", "transactions"))
+		st = counted(st.Text, ofUnits(r.LockersDone, r.LockersTotal, "transaction", "transactions"), r.LockersDone, r.LockersTotal)
 		if r.CurrentLockerPID != 0 {
-			detail += fmt.Sprintf(" (PID %d)", r.CurrentLockerPID)
+			st.Text += fmt.Sprintf(" (PID %d)", r.CurrentLockerPID)
 		}
 	case r.BlocksTotal > 0:
-		detail += ", " + ofBlocks(r.BlocksDone, r.BlocksTotal)
+		st = counted(st.Text, ofBlocks(r.BlocksDone, r.BlocksTotal), r.BlocksDone, r.BlocksTotal)
 	case r.TuplesTotal > 0:
-		detail += fmt.Sprintf(", %s of %s rows (%s)", thousands(r.TuplesDone), thousands(r.TuplesTotal), percent(r.TuplesDone, r.TuplesTotal))
+		st = counted(st.Text, fmt.Sprintf("%s of %s rows (%s)", thousands(r.TuplesDone), thousands(r.TuplesTotal),
+			percent(r.TuplesDone, r.TuplesTotal)), r.TuplesDone, r.TuplesTotal)
 	}
-	return detail
+	return st
 }
 
-// clusterDetail words a pg_stat_progress_cluster row (CLUSTER, VACUUM
-// FULL): a sequential scan counts blocks, writing counts rows, the index
-// rebuild counts indexes.
-func clusterDetail(r *pgmo.ClusterProgress) string {
+// ClusterStep words a pg_stat_progress_cluster row (CLUSTER, VACUUM FULL):
+// a sequential scan counts blocks, writing counts rows, the index rebuild
+// counts indexes.
+func ClusterStep(r *pgmo.ClusterProgress) Step {
 	switch r.Phase {
 	case "seq scanning heap":
 		if r.HeapBlocksTotal > 0 {
-			return r.Phase + ", " + ofBlocks(r.HeapBlocksScanned, r.HeapBlocksTotal)
+			return counted(r.Phase, ofBlocks(r.HeapBlocksScanned, r.HeapBlocksTotal), r.HeapBlocksScanned, r.HeapBlocksTotal)
 		}
 	case "index scanning heap", "sorting tuples":
-		return r.Phase + ", " + plural(r.HeapTuplesScanned, "row", "rows") + " read"
+		return Step{Text: r.Phase + ", " + plural(r.HeapTuplesScanned, "row", "rows") + " read"}
 	case "writing new heap":
-		return r.Phase + ", " + plural(r.HeapTuplesWritten, "row", "rows") + " written"
+		return Step{Text: r.Phase + ", " + plural(r.HeapTuplesWritten, "row", "rows") + " written"}
 	case "rebuilding index":
-		return r.Phase + ", " + plural(r.IndexRebuildCount, "index", "indexes") + " done"
+		return Step{Text: r.Phase + ", " + plural(r.IndexRebuildCount, "index", "indexes") + " done"}
 	}
-	return r.Phase
+	return Step{Text: r.Phase}
+}
+
+// CopyStep words a pg_stat_progress_copy row, which has no phase: the
+// bytes against the source file's size where there is one, and the rows.
+func CopyStep(r *pgmo.CopyProgress) Step {
+	rows := plural(r.TuplesProcessed, "row", "rows")
+	if r.TuplesExcluded > 0 {
+		rows += ", " + thousands(r.TuplesExcluded) + " excluded"
+	}
+	if r.TuplesSkipped > 0 {
+		rows += ", " + thousands(r.TuplesSkipped) + " skipped"
+	}
+	if r.BytesTotal > 0 {
+		return Step{Text: fmt.Sprintf("%s of %s (%s), %s", Size(r.BytesProcessed), Size(r.BytesTotal),
+			percent(r.BytesProcessed, r.BytesTotal), rows), Done: r.BytesProcessed, Total: r.BytesTotal}
+	}
+	return Step{Text: Size(r.BytesProcessed) + ", " + rows}
+}
+
+// BaseBackupStep words a pg_stat_progress_basebackup row: the bytes
+// streamed against the estimate where one was made, and the tablespaces.
+func BaseBackupStep(r *pgmo.BaseBackupProgress) Step {
+	st := Step{Text: r.Phase}
+	if r.Phase != "streaming database files" {
+		return st
+	}
+	if r.BackupTotal > 0 {
+		st = counted(r.Phase, fmt.Sprintf("%s of %s (%s)", Size(r.BackupStreamed), Size(r.BackupTotal),
+			percent(r.BackupStreamed, r.BackupTotal)), r.BackupStreamed, r.BackupTotal)
+	} else {
+		st.Text += ", " + Size(r.BackupStreamed)
+	}
+	if r.TablespacesTotal > 1 {
+		st.Text += ", " + ofUnits(r.TablespacesStreamed, r.TablespacesTotal, "tablespace", "tablespaces")
+	}
+	return st
+}
+
+// ofUnits is "3 of 7 indexes".
+func ofUnits(done, total int64, one, many string) string {
+	return thousands(done) + " of " + plural(total, one, many)
+}
+
+// Size is n bytes as pg_size_pretty words it, a tenth kept below 10: "512
+// bytes", "8.0 kB", "123 MB".
+func Size(n int64) string {
+	units := []string{"kB", "MB", "GB", "TB", "PB"}
+	if n < 1024 && n > -1024 {
+		return plural(n, "byte", "bytes")
+	}
+	v := float64(n) / 1024
+	u := 0
+	for (v >= 1024 || v <= -1024) && u < len(units)-1 {
+		v /= 1024
+		u++
+	}
+	if v < 10 && v > -10 {
+		return fmt.Sprintf("%.1f %s", v, units[u])
+	}
+	return fmt.Sprintf("%.0f %s", v, units[u])
 }
 
 // ofBlocks is "1,234 of 5,678 blocks (21%)".

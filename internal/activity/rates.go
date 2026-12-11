@@ -29,6 +29,9 @@ type Sample struct {
 	// (ioFromCounters), where IOFromBlocks is set.
 	IO           IOActivity
 	IOFromBlocks bool
+	// IOTiming is track_io_timing at the read: off, IO's latencies are 0
+	// because nothing was timed, not because the I/O was fast.
+	IOTiming bool
 
 	Checkpoints CheckpointActivity
 	WAL         WALActivity
@@ -62,7 +65,7 @@ type SampleDetail struct {
 // Derive turns two consecutive snapshots into a Sample. prev may be nil (first
 // tick): only gauges are set and every rate is zero.
 func Derive(prev, cur *Snapshot) Sample {
-	s := Sample{At: cur.At, Sessions: cur.Sessions, Waits: cur.Waits.byCategory()}
+	s := Sample{At: cur.At, Sessions: cur.Sessions, Waits: cur.Waits.byCategory(), IOTiming: cur.IOTiming}
 	if prev == nil {
 		// Differencing against nothing leaves every rate zero and keeps
 		// the gauges: one code path for both cases.

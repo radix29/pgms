@@ -125,8 +125,8 @@ action, in gossms's position, its key added to `helpLines` in the same change
   Edit's editor items, Find/Replace (Ctrl+F, F3), Alt+Z; the
   plan items and toggles (P12); the status bar's "N servers connected"
   suffix ("N tasks running" landed with P10.3).
-- **Later**: Tools > Activity Monitor (P11), Help > Check for Updates
-  (P15). Tools > Background Tasks and the `loop.Tasks` registry landed with
+- **Later**: Help > Check for Updates (P15). Tools > Activity Monitor and
+  the toolbar's 📈 landed with P11.2. Tools > Background Tasks and the `loop.Tasks` registry landed with
   P10.3, Generate Scripts being the first long-running task.
 
 Options already offers settings nothing reads yet (cell and text lengths,
@@ -623,11 +623,56 @@ selection's priming of `DatabasePrivileges` landed with P8.1.
   cluster's I/O there is `pg_stat_database`'s and `pg_stat_bgwriter`'s
   blocks, with no extends, evictions or writebacks.
 - **Latencies read 0 unless `track_io_timing` is on** (off on the lab
-  clusters); the dashboard should say so rather than draw 0 ms.
+  clusters); the dashboards say so rather than draw 0 ms (P11.2).
 - **`pgbench` is not installed** on the development machine
   (`pg_wrapper: pgbench was not found in /usr/lib/postgresql/18/bin`),
-  though `testing.md` lists it; P11's 30-minute exit run needs it, or a load
-  of the test's own as P11.1's 40-second watch used.
+  though `testing.md` lists it; P11's 30-minute exit run needs it, or
+  `cmd/amdemo/loadtest.sql` (P11.2), a psql load of short statements.
+
+## P11.2 dashboards: what they leave out
+
+- **No per-relation I/O view on 15** (`pg_statio_*`): it is per database,
+  so a cluster-wide view needs a pool per database; the plan's "`pg_statio_*`
+  on 15" is the cluster's blocks from `pg_stat_database` and
+  `pg_stat_bgwriter` (P11.1) instead. Nor a per-process I/O panel from
+  `SampleDetail.IOByProcess` on 16+, collected but not drawn.
+- **A long statement's work shows when it ends**: a backend reports its
+  counters to the cumulative statistics when it goes idle, so one CALL or
+  statement running for minutes adds nothing to TPS, tuples or WAL until it
+  finishes, then all at once. The waits (a gauge) show it working
+  meanwhile. Found driving the first load script (one looping CALL); not
+  said on screen.
+- **Sample's database names are clipped** to the bar label width
+  ("pgms_test_am12…"); the full name is not offered.
+- **No tooltip on Sample**: its bars carry their values, so a click there
+  pins nothing (gossms's pins its memory composition bar, which pgms has no
+  counterpart of).
+
+## P11.3 Processes and Blocking: what they leave out
+
+- **No `pg_signal_autovacuum_worker` (18)**: an autovacuum worker has no
+  role, so the gate offers its signals to a superuser alone; a holder of
+  that predefined role may signal it on 18 but is withheld. pgmo does not
+  probe the role.
+- **The non-superuser gate is unit-tested, not driven**: the lab logins are
+  superusers and a second login needs a password; the rule itself was
+  probed with `SET ROLE` on pg15 and pg18.
+- **No sorting or filtering** of the grids (gossms's have none either), no
+  auto-refresh, and no "open the query in an editor".
+- **The confirmation centres its lines** (tuikit's ConfirmDialog), as
+  gossms's Kill Process prompt does.
+
+## P11.4 Locks and Progress: what they leave out
+
+- **No blocking view of locks**: the Locks grid lists, it does not pair a
+  waiter with the lock it waits behind (Blocking has the tree by process).
+  An `object` lock's `classid` is a number, not the catalog's name.
+- **Naming opens a pool per database** with unnamed relations, kept until
+  pgmo evicts it; those idle connections show on Processes with Idle
+  Sessions on, as the monitor's own application name.
+- **An unreproduced `internal/tui` failure**: one full `go test ./...` run
+  failed the package with its message lost to a filter; nine reruns, two
+  under the whole suite, passed. Watch for it.
 
 ## gokit: two copies until gossms switches
 

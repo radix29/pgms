@@ -23,8 +23,8 @@ type Source interface {
 	CheckpointerStats(ctx context.Context) (*pgmo.CheckpointerStats, error)
 	WALStats(ctx context.Context) (*pgmo.WALStats, error)
 
-	// SettingByName is read once, for block_size: buffer counts, and
-	// PostgreSQL 15's I/O, are in blocks (io.go).
+	// SettingByName reads block_size once (buffer counts, and PostgreSQL
+	// 15's I/O, are in blocks: io.go) and track_io_timing every tick.
 	SettingByName(ctx context.Context, name string) (*pgmo.Setting, error)
 }
 

@@ -27,7 +27,8 @@ var livedb = flag.String("livedb", "", "libpq connection string of a live cluste
 //   - the server's own idle processes counted as background, never as work
 //     (no Activity wait among the working sessions, no wait type outside
 //     the categories);
-//   - pg_stat_io's rows on 16+, PostgreSQL 15's blocks before.
+//   - pg_stat_io's rows on 16+, PostgreSQL 15's blocks before;
+//   - track_io_timing as the server reports it.
 func TestLiveCollectReadsEverything(t *testing.T) {
 	if *livedb == "" {
 		t.Skip("no -livedb")
@@ -75,6 +76,14 @@ func TestLiveCollectReadsEverything(t *testing.T) {
 	prev, err := r.collect(ctx, srv)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// track_io_timing as the server says it (off on the lab clusters).
+	var ioTiming string
+	if err := load.QueryRow(ctx, "SELECT pg_catalog.current_setting('track_io_timing')").Scan(&ioTiming); err != nil {
+		t.Fatal(err)
+	}
+	if prev.IOTiming != (ioTiming == "on") {
+		t.Errorf("IOTiming = %v, track_io_timing is %s", prev.IOTiming, ioTiming)
 	}
 
 	for range 200 {

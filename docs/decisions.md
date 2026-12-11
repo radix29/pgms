@@ -964,3 +964,116 @@ P11.1.
 - **The monitor's own reads count**: each is its own transaction, about
   three a second at the 2-second rate, in TPS and buffer hits — as
   gossms's own batches count in Batch Requests/sec.
+
+## Activity Monitor dashboards: gossms's History and Sample, PostgreSQL's sections (2026-12-10)
+
+P11.2.
+
+- **gossms's panel and dashboards, ported**: History (the store's 30
+  minutes) and Sample (its newest sample) as fixed-size canvases through a
+  viewport, one collector feeding both, rate/Pause/Retry, a History click
+  pinning the column's values. The plan's four dashboards (Overview, I/O,
+  Waits, Checkpoints/WAL) are the four sections each tab draws, as
+  gossms's are Activity, Waits, Memory and Database IO, rather than four
+  tabs: a tab per dashboard would split one instant over four screens.
+- **Sections**: Server Activity (sessions by state stacked, transactions,
+  cache hit, tuples, temp MB), Waits (full width on History: wait patterns
+  need horizontal history), Data I/O, Checkpoints / WAL. Tuples written are
+  one series (inserted + updated + deleted) on History so the legend fits;
+  Sample splits them.
+- **Latency says when it is not measured**: with `track_io_timing` off the
+  server times nothing, and a 0 ms line would read as fast storage; the
+  latency panels say "track_io_timing is off" instead. The collector reads
+  the setting each tick, since a reload can turn it on.
+- **Sessions by state**: Active (with fastpath), Idle in transaction, Idle
+  in transaction (aborted), Idle; Disabled is in the Sessions total only.
+  Hidden sessions (no `pg_read_all_stats`) are a KPI shown only when there
+  are some.
+- **Checkpoints as counts**: checkpoints are rare, so per-second rates
+  would chart as noise; the KPI counts the timed and requested ones over
+  the samples held ("Checkpoints in 12 min").
+- **Header names the server as Object Explorer does** (host[:port], the
+  profile where there is one) and its release; `ServerConn.Address` is
+  `Label` without the user.
+- **No permission gate**: the menu items need only an open connection
+  (every statistics view is readable; P11.1).
+- **T5 not taken**: the SQL-agnostic canvas is already tuikit's `charts`;
+  pgms keeps gossms's `dashboard` package shape of its own.
+
+## Processes and Blocking tabs: gossms's Sessions and Block, over pgmo's reads (2026-12-11)
+
+P11.3.
+
+- **Two tabs, as gossms's two**: Processes (gossms's Sessions,
+  sp_WhoIsActive) is `pg_stat_activity` as a grid; Blocking (Block,
+  sp_block) is pgmo's `BlockingTree` drawn in its first column, head
+  blockers at the left and each waiter under what it waits on — a process
+  waiting on two others shows under each. gossms's `amProcTab` is ported
+  with its procedures replaced by `Server.Sessions`: read when first shown,
+  on R and on each switch; no timer.
+- **The panel's own connection**, not one per tab: gossms gave each
+  procedure a connection so a slow one could not delay the dashboards'
+  tick; a `pg_stat_activity` read is a moment and the connection is a pool.
+- **Switches**: Idle Sessions (I; off leaves out state `idle` — an idle
+  session in a transaction stays, as sp_WhoIsActive's default keeps a
+  sleeping session holding one) and System Processes (S; off reads
+  `ClientSessions`). Blocking reads every process: an autovacuum worker can
+  block. The monitor's own reading session is left out.
+- **Columns are `pg_stat_activity`'s names** where they are its columns, so
+  they read as psql shows them; `client` (host:port, `local` over a socket),
+  `blocked_by`, `xact_age` and `state_age` are derived. Ages run from the
+  read's own `query_start` — the server's clock — not the client's. A value
+  the server left empty (no wait, withheld from this role) is a NULL.
+- **Cancel Query and Terminate Session** (gossms's Kill Process) re-read the
+  process first (a PID is reused) and ask, default No; Terminate waits up
+  to 5 s for the exit so the refresh shows it gone. The monitor's reading
+  session is refused; its other pooled connections are not told apart (a
+  terminated one is replaced by the pool).
+- **The gate, probed on pg15 and pg18**: a process of a role whose
+  privileges the connected role holds, or any with `pg_signal_backend` —
+  but a superuser role's process, and one with no role (the autovacuum
+  launcher), a superuser's alone ("must be a superuser to cancel superuser
+  query" on 15, "permission denied to cancel query" on 18). Auxiliary
+  processes (checkpointer, background writer, walwriter, io workers) are no
+  one's: the server answers false with a WARNING, and the status line says
+  the process was not signalled. `gate.Signal`; the target role's SUPERUSER
+  comes from the capability probe, which pgmo's `RoleAccess.Superuser` now
+  reads.
+
+## Locks and Progress tabs: two more grids of the same tab, a session read beside each (2026-12-11)
+
+P11.4. gossms has neither tab (SQL Server's Activity Monitor shows neither
+as a grid), so these are pgMS's own, built as P11.3's `amProcTab` is.
+
+- **One tab type**: Locks and Progress are `amProcTab` kinds — read when
+  first shown and on R, a grid with the query panel's cell menu, Cancel
+  Query and Terminate Session on the selected row's process.
+- **A `pg_stat_activity` read beside each**, after the view's own: pg_locks
+  and pg_stat_progress_* carry no role, query or wait, and the signals are
+  gated on the process's role. Two statements, not a snapshot: a process
+  ended in between shows NULLs and an ungated menu (the server answers).
+- **Locks are pg_locks' columns**, in pgmo's order (PID, granted first),
+  `t`/`f` as psql shows them; the object columns only where pg_locks sets
+  them for the type; `wait_age` from `waitstart`, on the server's clock. A
+  prepared transaction's lock has a NULL pid and no process. Waiting Only
+  (W, off) narrows to the awaited locks; the monitor's own are left out.
+- **Progress is one grid for six views**, in PID order — a CLUSTER or
+  VACUUM FULL rebuilding indexes shows in two, so twice. The phase and its
+  counts read as the maintenance dialog's sentence (`maintenance.…Step`,
+  one wording, P10.4's moved there and exported; COPY's bytes and rows and
+  a base backup's streamed bytes added); `done` is the counted share,
+  NULL for a phase that counts nothing. A command the server hides from
+  the role shows its PID, command and database alone.
+- **Auto Refresh, on the Progress tab only, on at first**: progress is
+  what moves. It rides the dashboards' collector — a re-read per sample
+  while the tab shows — so it has the panel's rate and stops with its
+  Pause, with no timer of its own; skipped while a read is in flight or
+  the grid's menu or value popup is open (a new source closes both: found
+  driving, the Cancel Query chosen from a menu went nowhere). Locks has
+  none: a lock list changes under the reader too fast to act on.
+- **Relations of other databases are named in their own database**:
+  pg_locks and pg_stat_progress_* are cluster-wide but a name is only in
+  its database's catalog, and the panel's connection is on one. The OIDs a
+  read left unnamed are grouped by database and read with pgmo's new
+  `Database.RelationNames` (one `pg_class` read, through that database's
+  pool); a database the role may not connect to keeps its OIDs.

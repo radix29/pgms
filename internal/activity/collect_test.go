@@ -141,8 +141,28 @@ func TestCollectorReadsTheBlockSizeOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := src.calls["SettingByName"]; n != 1 {
+	if n := src.calls["SettingByName block_size"]; n != 1 {
 		t.Errorf("block_size read %d times over 3 ticks, want 1", n)
+	}
+	// track_io_timing is read every tick: a reload can change it.
+	if n := src.calls["SettingByName track_io_timing"]; n != 3 {
+		t.Errorf("track_io_timing read %d times over 3 ticks, want 3", n)
+	}
+}
+
+// track_io_timing reaches the sample, so the dashboard can say why the
+// latencies read 0.
+func TestCollectReadsIOTiming(t *testing.T) {
+	for _, value := range []string{"on", "off"} {
+		src := snapshotSource()
+		src.ioTiming = value
+		snap, err := Collect(context.Background(), src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := Derive(nil, snap).IOTiming; got != (value == "on") {
+			t.Errorf("track_io_timing %s: Sample.IOTiming = %v", value, got)
+		}
 	}
 }
 

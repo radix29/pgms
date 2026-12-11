@@ -45,6 +45,11 @@ func (f Facts) phrase(r Right, t Target) string {
 			return ""
 		}
 		return "membership in " + r.attr
+	case kindSignal:
+		if f.superuserOnly(t) {
+			return ""
+		}
+		return "the privileges of " + t.Role + " or membership in pg_signal_backend"
 	case kindPrivilege:
 		return string(r.priv) + " on " + r.on
 	case kindGrantOption:
@@ -132,6 +137,10 @@ func (f Facts) note(t Target, rights ...Right) string {
 			return "needs ownership"
 		case kindGrantOption:
 			return "needs a grant option"
+		case kindSignal:
+			if !f.superuserOnly(t) {
+				return "needs pg_signal_backend"
+			}
 		}
 		if p := f.phrase(r, t); p != "" {
 			return "needs " + p

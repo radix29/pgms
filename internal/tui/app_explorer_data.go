@@ -116,7 +116,8 @@ func (a *App) showContextMenu(node *explorerNode, x, y int) {
 // P8.7b a folder's New <object>..., P9.4 New Query (first, on every node of
 // an open connection, in the node's database), P9.8 Use Database above it
 // on a database, P10.2 Script <Noun> as above Rename / Delete, as gossms
-// has it, P10.4 Maintenance above Script <Noun> as. Shared groups are spliced above
+// has it, P10.4 Maintenance above Script <Noun> as, P11.2 Activity Monitor
+// below a server's New Database. Shared groups are spliced above
 // Refresh (insertBeforeRefresh), as SSMS does; which types get one is
 // decided by its own predicate (filterProps), not here.
 func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
@@ -131,6 +132,12 @@ func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
 		}
 	}
 	items = insertBeforeRefresh(items, a.newObjectMenuItems(node))
+	if node.data.Type == NodeServer {
+		// Below New Database, as gossms's serverMenuItems has it (P11.2).
+		sc := node.data.conn
+		items = insertBeforeRefresh(items, []controls.MenuItem{
+			{Label: "Activity Monitor", Action: func() { a.showActivityMonitorFor(sc) }}})
+	}
 	items = insertBeforeRefresh(items, a.maintenanceMenuItems(node))
 	items = insertBeforeRefresh(items, a.scriptMenuItems(node))
 	items = insertBeforeRefresh(items, a.objectOpsMenuItems(node))

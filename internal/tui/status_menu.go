@@ -216,9 +216,9 @@ func statusCommand(key, label string, action func(), enabled func() bool) status
 // actions, the navigation tail (ObjectExplorerDetails or ObjectExplorer),
 // Quit last. Labels are CamelCase without spaces (docs/ui-rules.md § Footer).
 //
-// gossms's Monitor (P11), the query panel's EstPlan/ActPlan (P12) and Save
-// (P9.7), and the report panels' actions join as those land; until then the
-// numbers after them sit lower than gossms's.
+// The query panel's EstPlan/ActPlan (P12) and Save (P9.7), and the report
+// panels' actions join as those land; until then the numbers after them sit
+// lower than gossms's.
 func (a *App) statusActions() []statusAction {
 	var actions []statusAction
 	if a.focus == focusOnExplorer {
@@ -291,6 +291,10 @@ func (a *App) explorerStatusActions() []statusAction {
 		statusCommand("new", "NewQuery", a.newQueryPanel, nil).abbreviated("New"),
 		a.statusDisconnect(resolveConn(n)),
 		statusCommand("refresh", "Refresh", func() { a.explorer.Reload(n) }, live).abbreviated("Refr"),
+	}
+	if sc := resolveConn(n); sc != nil && live() {
+		actions = append(actions, statusAction{key: "activity", shorts: []string{"Mon"},
+			MenuItem: controls.MenuItem{Label: "Monitor", Action: func() { a.showActivityMonitorFor(sc) }}})
 	}
 	if live() {
 		if props, ok := a.statusProperties(n); ok {
@@ -430,6 +434,11 @@ func (a *App) reportStatusActions(panel layout.Panel) []statusAction {
 	var actions []statusAction
 	if layout.PanelClosable(panel) {
 		actions = append(actions, statusCommand("close", "Close", a.closeActivePanel, nil))
+	}
+	if p, ok := panel.(*ActivityMonitor); ok {
+		actions = append(actions, statusCommand("refresh", "Refresh", func() { p.refreshTools.RunCell(0) }, func() bool {
+			return len(p.refreshTools.Cells) > 0 && !p.refreshTools.Cells[0].Disabled
+		}).abbreviated("Refr"))
 	}
 	return actions
 }

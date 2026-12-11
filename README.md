@@ -33,8 +33,9 @@ installer, client libraries or separate drivers.
   (and CONCURRENTLY), CLUSTER and REFRESH MATERIALIZED VIEW from Object
   Explorer, with live progress from `pg_stat_progress_*` and the lock a
   command waits for.
-- **Activity Monitor** over `pg_stat_activity`, locks, blocking, I/O and
-  waits, with cancel and terminate; top queries from `pg_stat_statements`;
+- **Activity Monitor** over `pg_stat_activity`, locks, blocking, I/O,
+  waits and command progress (`pg_stat_progress_*`), with cancel and
+  terminate; top queries from `pg_stat_statements`;
   the server log.
 - **EXPLAIN viewer**: estimated and actual plans as a graph, a tree, JSON and
   text.

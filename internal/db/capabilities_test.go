@@ -58,7 +58,7 @@ func (s *capTestScript) capabilitiesAnswer(q pgmotest.Query) pgmotest.Result {
 	}
 	return pgmotest.Result{Rows: [][]any{{"app", false, false, true, false, false,
 		[]string{"pg_monitor", "pg_signal_backend"}, held,
-		[]string{"app"}, []bool{true}, []bool{false}}}}
+		[]string{"app"}, []bool{true}, []bool{false}, []bool{false}}}}
 }
 
 // privilegesAnswer is the database privileges read (pgmo's

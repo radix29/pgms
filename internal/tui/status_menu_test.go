@@ -147,12 +147,12 @@ func TestStatusExplorerActionsFollowTheSelection(t *testing.T) {
 	st := newSelectionTree(t)
 	a := st.a
 	st.selectNode(t, st.alice)
-	want := []string{"Help", "Connect", "NewQuery", "Disconnect", "Refresh", "Properties", "ObjectExplorerDetails", "Quit"}
+	want := []string{"Help", "Connect", "NewQuery", "Disconnect", "Refresh", "Monitor", "Properties", "ObjectExplorerDetails", "Quit"}
 	if got := statusLabels(a); !slices.Equal(got, want) {
 		t.Fatalf("on a role: %v, want %v", got, want)
 	}
 	st.selectNode(t, st.login)
-	want = slices.Delete(slices.Clone(want), 5, 6)
+	want = slices.Delete(slices.Clone(want), 6, 7)
 	if got := statusLabels(a); !slices.Equal(got, want) {
 		t.Fatalf("on a folder without a sheet: %v, want %v", got, want)
 	}
@@ -273,5 +273,24 @@ func TestStatusAltDigitGoesToAnOpenPanelMenu(t *testing.T) {
 	}
 	if !a.panels.OverlayActive() {
 		t.Fatal("Alt+1 did not reach the panel's menu: it closed")
+	}
+}
+
+// Monitor follows Refresh only while the selection's connection is open;
+// gone, it leaves Refresh where it was (gossms's
+// TestStatusExplorerRefreshKeepsItsPositionWhenMonitorDisappears).
+func TestStatusExplorerRefreshKeepsItsPositionWhenMonitorDisappears(t *testing.T) {
+	st := newSelectionTree(t)
+	a := st.a
+	st.selectNode(t, st.root)
+	actions := a.statusActions()
+	if actions[4].key != "refresh" || actions[5].key != "activity" {
+		t.Fatalf("connected Explorer actions = %v", statusLabels(a))
+	}
+	st.sc.Close()
+	actions = a.statusActions()
+	if actions[4].key != "refresh" ||
+		slices.ContainsFunc(actions, func(action statusAction) bool { return action.key == "activity" }) {
+		t.Fatalf("closed connection moved Refresh or kept Monitor: %v", statusLabels(a))
 	}
 }

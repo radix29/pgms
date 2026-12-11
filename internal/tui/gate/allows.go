@@ -86,6 +86,11 @@ func (f Facts) permits(r Right, t Target) bool {
 		return holds(c, t.DatabaseOwner)
 	case kindPredefined:
 		return c.InRole(r.attr)
+	case kindSignal:
+		if f.superuserOnly(t) {
+			return false
+		}
+		return c.InRole("pg_signal_backend") || holds(c, t.Role)
 	case kindDatabaseCreate:
 		if f.Database == nil {
 			return true
@@ -137,6 +142,17 @@ func (f Facts) manages(t Target, v16 bool) bool {
 	}
 	admin, known := f.Caps.AdminOf(t.Role)
 	return admin || !known
+}
+
+// superuserOnly reports a Signal target only a superuser may signal: a
+// process with no role, or a superuser role's — as Target says, or the probe
+// (a role created since is unknown, so not refused).
+func (f Facts) superuserOnly(t Target) bool {
+	if t.Role == "" || t.RoleSuperuser {
+		return true
+	}
+	super, _ := f.Caps.IsSuperuserRole(t.Role)
+	return super
 }
 
 // holds reports whether c holds role's privileges, unknown (a role created

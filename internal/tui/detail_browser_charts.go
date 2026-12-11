@@ -227,14 +227,6 @@ func detailChartPanels(r core.Rect, n int) (body core.Rect, panels []core.Rect) 
 	return body, core.SplitColumns(body, n, detailChartGutter, detailChartMinPanelW)
 }
 
-// chartColors are the theme's chart colours, resolved at the call so a theme
-// switch reaches the next chart built (gossms's, in its
-// activity_monitor_history.go; it moves there with the Activity Monitor).
-func chartColors() (cyan, green, yellow, blue, red, purple, neutral tcell.Color) {
-	p := theme.Active()
-	return p.ChartCyan, p.ChartGreen, p.ChartYellow, p.ChartBlue, p.ChartRed, p.ChartPurple, p.ChartNeutral
-}
-
 // mib is a byte count in MiB, the unit the space bar plots: its total is
 // drawn by charts.FormatValue, whose K/M/G are decimal, so bytes would read
 // "24.8M" beside a tooltip's "23.7 MB".

@@ -345,8 +345,8 @@ func (a *App) resultsModeItem(label string, mode ResultsMode) controls.MenuItem 
 		Checked: func() bool { qp := a.activeQueryPanel(); return qp != nil && qp.resultsMode == mode }}
 }
 
-// queryToolbar is the toolbar's query buttons (gossms's buildToolbar's
-// first group; the plan toggles come with P12, Activity Monitor with P11).
+// queryToolbar is the toolbar: gossms's buildToolbar's query buttons and
+// Activity Monitor (P11.2); the plan toggles come with P12.
 func (a *App) queryToolbar() []controls.ToolbarButton {
 	anyPanel := func() bool { return a.activeQueryPanel() != nil }
 	return []controls.ToolbarButton{
@@ -356,6 +356,9 @@ func (a *App) queryToolbar() []controls.ToolbarButton {
 		{Icon: "▷", Tooltip: "Execute Selection", Action: a.executeSelectedQuery, DropRank: 3, Enabled: anyPanel},
 		{Icon: "■", Tooltip: "Stop Execution", Action: a.cancelExecutingQuery, DropRank: 1,
 			Enabled: func() bool { qp := a.activeQueryPanel(); return qp != nil && qp.cancellable() }},
+		{Divider: true, Icon: "|"},
+		{Icon: "📈", Tooltip: "Activity Monitor", Action: a.showActivityMonitor, DropRank: 4,
+			Enabled: a.activityMonitorEnabled},
 	}
 }
 

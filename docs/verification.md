@@ -87,6 +87,15 @@ A test package that can save config sandboxes `os.UserConfigDir` in
 `TestMain` (`XDG_CONFIG_HOME`, `HOME`, `AppData` → a temp dir) — goSSMS once
 flipped the developer's real theme on every test run.
 
+## Loads for the Activity Monitor
+
+`cmd/amdemo/loadtest.sql` in a throwaway database (two or three copies for
+Lock waits) where `pgbench` is missing. A load must be many short
+statements: a backend reports its counters only when it goes idle, so one
+long CALL moved nothing on the dashboards until it ended (P11.2). Stop a load
+by its pid (`pgrep -f '^psql service=…'`): `pkill -f <pattern>` also matches
+the shell whose command line names the pattern, and killed it.
+
 ## Lab prerequisites per phase
 
 Some phases need cluster changes the lab does not have yet
