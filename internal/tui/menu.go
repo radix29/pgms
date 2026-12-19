@@ -81,6 +81,15 @@ func (a *App) buildMenus() []controls.Menu {
 		}},
 		a.queryMenu(),
 		{Label: "Tools", Items: []controls.MenuItem{
+			{Label: "Replication Topology...", Action: a.showTopologyDashboard, Enabled: func() bool {
+				for _, sc := range a.connections {
+					if sc != nil && sc.IsOpen() {
+						return true
+					}
+				}
+				return false
+			}},
+			{Divider: true},
 			{Label: "Activity Monitor", Action: a.showActivityMonitor, Enabled: a.activityMonitorEnabled},
 			{Label: "Top Queries", Action: a.showTopQueries, Enabled: a.activityMonitorEnabled},
 			{Label: "Server Log", Action: a.showServerLog, Enabled: a.activityMonitorEnabled},

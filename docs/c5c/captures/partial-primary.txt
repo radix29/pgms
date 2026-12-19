@@ -1,0 +1,31 @@
+ Topology from the selected registered subset
+ / filter · Esc clear · ? filter help · F5 refresh · S change subset
+ Item    | Node or relationship           | Observation                           |
+─────────┼────────────────────────────────┼───────────────────────────────────────┼─────────────────────────────────────
+ Node    | primary                        | primary                               |
+ physical| primary → unknown peer         | observed · peer identity unknown · un…|
+ physical| primary → unknown peer         | observed · peer identity unknown · un…|
+ logical | primary → unknown peer         | observed · peer identity unknown · un…|
+ logical | primary → unknown peer         | observed · peer identity unknown · un…|
+ physical| async-standby → cascade-standby| stale_last_seen · stale               |
+ logical | logical-sub1 → unknown peer    | stale_last_seen · stale               |
+ logical | logical-sub2 → unknown peer    | stale_last_seen · stale               |
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                   1 registered · 7 relationships · last sample 16:39:37 · F5 refresh · S change subset
+ Selected details
+ Relationship: logical-sub1 → unknown peer · Kind: logical · Confidence: stale_last_seen · State: stale · Evidence:
+ server reported local logical subscription intent · Evidence: configured publisher slot: logical_slot1 · Evidence:
+ latest family was not sampled · First observed: 2026-12-17T16:39:37Z · Last observed: 2026-12-17T16:39:37Z

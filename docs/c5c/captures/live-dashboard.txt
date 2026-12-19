@@ -1,0 +1,32 @@
+ Topology from the selected registered subset
+ / filter · Esc clear · ? filter help · F5 refresh · S change subset
+ Item    | Node or relationship           | Observation                           |
+─────────┼────────────────────────────────┼───────────────────────────────────────┼─────────────────────────────────────
+ Node    | primary                        | primary                               |
+ Node    | sync-standby                   | standby                               |
+ Node    | async-standby                  | standby                               |
+ Node    | cascade-standby                | standby                               |
+ Node    | logical-sub1                   | primary                               |
+ Node    | logical-sub2                   | primary                               |
+ physical| primary → sync-standby         | inferred_match · current              |
+ physical| primary → async-standby        | inferred_match · current              |
+ logical | primary → logical-sub1         | inferred_match · current              |
+ logical | primary → logical-sub2         | inferred_match · current              |
+ physical| async-standby → cascade-standby| inferred_match · current              |
+ logical | logical-sub1 → unknown peer    | observed · peer identity unknown · un…|
+ logical | logical-sub2 → unknown peer    | observed · peer identity unknown · un…|
+
+
+
+
+
+
+
+
+
+                                   6 registered · 7 relationships · last sample 16:39:37 · F5 refresh · S change subset
+ Selected details
+ Registered node: primary · Role: primary · Configured route: 127.0.0.1:56632 · PostgreSQL: 18.7 (Debian
+ 18.7-1.pgdg13+5) · Role sampled: 2026-12-17T16:39:37Z · server_info: observed · sampled 2026-12-17T16:39:37Z · role:
+ observed · sampled 2026-12-17T16:39:37Z · senders: observed · slots: observed · receiver: no_rows · subscriptions:
+ no_rows · workers: no_rows

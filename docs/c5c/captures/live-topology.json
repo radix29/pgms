@@ -1,0 +1,847 @@
+{
+  "StartedAt": "2026-12-17T16:39:37.548537093Z",
+  "CompletedAt": "2026-12-17T16:39:37.569806745Z",
+  "Nodes": [
+    {
+      "ID": "registered:0x1546d97fa360",
+      "Label": "primary",
+      "Route": "127.0.0.1:56632",
+      "Open": true,
+      "Role": "primary",
+      "RoleSampledAt": "2026-12-17T16:39:37.551323Z",
+      "ServerStart": "2026-12-17T15:57:15.486223Z",
+      "Version": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "Timeline": 0,
+      "Results": {
+        "receiver": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.553656052Z"
+        },
+        "role": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.551323Z",
+          "CollectedAt": "2026-12-17T16:39:37.551368251Z"
+        },
+        "senders": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.55286328Z"
+        },
+        "server_info": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.549334Z",
+          "CollectedAt": "2026-12-17T16:39:37.551106827Z"
+        },
+        "slots": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.553389103Z"
+        },
+        "subscriptions": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.554487349Z"
+        },
+        "workers": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.555012407Z"
+        }
+      }
+    },
+    {
+      "ID": "registered:0x1546d9a1a000",
+      "Label": "sync-standby",
+      "Route": "127.0.0.1:57633",
+      "Open": true,
+      "Role": "standby",
+      "RoleSampledAt": "2026-12-17T16:39:37.551332Z",
+      "ServerStart": "2026-12-17T15:57:20.790525Z",
+      "Version": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "Timeline": 0,
+      "Results": {
+        "receiver": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.553514Z",
+          "CollectedAt": "2026-12-17T16:39:37.553565355Z"
+        },
+        "role": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.551332Z",
+          "CollectedAt": "2026-12-17T16:39:37.551387791Z"
+        },
+        "senders": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.552762632Z"
+        },
+        "server_info": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.549306Z",
+          "CollectedAt": "2026-12-17T16:39:37.551133713Z"
+        },
+        "slots": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.553262011Z"
+        },
+        "subscriptions": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.55441455Z"
+        },
+        "workers": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.55493814Z"
+        }
+      }
+    },
+    {
+      "ID": "registered:0x1546d96aa000",
+      "Label": "async-standby",
+      "Route": "127.0.0.1:56634",
+      "Open": true,
+      "Role": "standby",
+      "RoleSampledAt": "2026-12-17T16:39:37.557888Z",
+      "ServerStart": "2026-12-17T15:57:21.56509Z",
+      "Version": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "Timeline": 0,
+      "Results": {
+        "receiver": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.560628Z",
+          "CollectedAt": "2026-12-17T16:39:37.560671857Z"
+        },
+        "role": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.557888Z",
+          "CollectedAt": "2026-12-17T16:39:37.557945015Z"
+        },
+        "senders": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.559644696Z"
+        },
+        "server_info": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.555748Z",
+          "CollectedAt": "2026-12-17T16:39:37.557631244Z"
+        },
+        "slots": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.560395209Z"
+        },
+        "subscriptions": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.561455862Z"
+        },
+        "workers": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.561957352Z"
+        }
+      }
+    },
+    {
+      "ID": "registered:0x1546d9a1b8c0",
+      "Label": "cascade-standby",
+      "Route": "127.0.0.1:57635",
+      "Open": true,
+      "Role": "standby",
+      "RoleSampledAt": "2026-12-17T16:39:37.557872Z",
+      "ServerStart": "2026-12-17T15:57:25.315411Z",
+      "Version": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "Timeline": 0,
+      "Results": {
+        "receiver": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.560622Z",
+          "CollectedAt": "2026-12-17T16:39:37.560700139Z"
+        },
+        "role": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.557872Z",
+          "CollectedAt": "2026-12-17T16:39:37.557915755Z"
+        },
+        "senders": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.559325524Z"
+        },
+        "server_info": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.555789Z",
+          "CollectedAt": "2026-12-17T16:39:37.55763112Z"
+        },
+        "slots": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.560378628Z"
+        },
+        "subscriptions": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.561480154Z"
+        },
+        "workers": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.561987802Z"
+        }
+      }
+    },
+    {
+      "ID": "registered:0x1546d9a926c0",
+      "Label": "logical-sub1",
+      "Route": "127.0.0.1:56636",
+      "Open": true,
+      "Role": "primary",
+      "RoleSampledAt": "2026-12-17T16:39:37.565347Z",
+      "ServerStart": "2026-12-17T15:57:23.057148Z",
+      "Version": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "Timeline": 0,
+      "Results": {
+        "receiver": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.567922912Z"
+        },
+        "role": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.565347Z",
+          "CollectedAt": "2026-12-17T16:39:37.565396837Z"
+        },
+        "senders": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.567137241Z"
+        },
+        "server_info": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.562695Z",
+          "CollectedAt": "2026-12-17T16:39:37.565053919Z"
+        },
+        "slots": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.567620937Z"
+        },
+        "subscriptions": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.568917944Z"
+        },
+        "workers": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.569788782Z"
+        }
+      }
+    },
+    {
+      "ID": "registered:0x1546d96aa240",
+      "Label": "logical-sub2",
+      "Route": "127.0.0.1:56637",
+      "Open": true,
+      "Role": "primary",
+      "RoleSampledAt": "2026-12-17T16:39:37.565208Z",
+      "ServerStart": "2026-12-17T15:57:23.234596Z",
+      "Version": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "Timeline": 0,
+      "Results": {
+        "receiver": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.567950368Z"
+        },
+        "role": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.565208Z",
+          "CollectedAt": "2026-12-17T16:39:37.565257287Z"
+        },
+        "senders": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.56703858Z"
+        },
+        "server_info": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "2026-12-17T16:39:37.562702Z",
+          "CollectedAt": "2026-12-17T16:39:37.564869025Z"
+        },
+        "slots": {
+          "State": "no_rows",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.567596083Z"
+        },
+        "subscriptions": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.568925985Z"
+        },
+        "workers": {
+          "State": "observed",
+          "Err": "",
+          "SampledAt": "0001-01-01T00:00:00Z",
+          "CollectedAt": "2026-12-17T16:39:37.569791331Z"
+        }
+      }
+    }
+  ],
+  "Senders": [
+    {
+      "ObserverID": "registered:0x1546d97fa360",
+      "SampledAt": "2026-12-17T16:39:37.552656Z",
+      "CollectedAt": "2026-12-17T16:39:37.552861871Z",
+      "PID": 113,
+      "BackendStart": "2026-12-17T15:57:23.067912Z",
+      "ApplicationName": "sync_standby",
+      "ClientAddr": "192.168.0.3",
+      "ClientHostname": "",
+      "ClientPort": 41976,
+      "State": "streaming",
+      "SyncState": "sync",
+      "SlotName": "sync_slot",
+      "SlotType": "physical",
+      "DetailsHidden": false
+    },
+    {
+      "ObserverID": "registered:0x1546d97fa360",
+      "SampledAt": "2026-12-17T16:39:37.552656Z",
+      "CollectedAt": "2026-12-17T16:39:37.552862613Z",
+      "PID": 114,
+      "BackendStart": "2026-12-17T15:57:23.307292Z",
+      "ApplicationName": "async_standby",
+      "ClientAddr": "192.168.0.4",
+      "ClientHostname": "",
+      "ClientPort": 34096,
+      "State": "streaming",
+      "SyncState": "async",
+      "SlotName": "async_slot",
+      "SlotType": "physical",
+      "DetailsHidden": false
+    },
+    {
+      "ObserverID": "registered:0x1546d97fa360",
+      "SampledAt": "2026-12-17T16:39:37.552656Z",
+      "CollectedAt": "2026-12-17T16:39:37.55286297Z",
+      "PID": 140,
+      "BackendStart": "2026-12-17T15:57:29.839201Z",
+      "ApplicationName": "playground_sub1",
+      "ClientAddr": "192.168.0.5",
+      "ClientHostname": "",
+      "ClientPort": 46440,
+      "State": "streaming",
+      "SyncState": "async",
+      "SlotName": "logical_slot1",
+      "SlotType": "logical",
+      "DetailsHidden": false
+    },
+    {
+      "ObserverID": "registered:0x1546d97fa360",
+      "SampledAt": "2026-12-17T16:39:37.552656Z",
+      "CollectedAt": "2026-12-17T16:39:37.552863147Z",
+      "PID": 142,
+      "BackendStart": "2026-12-17T15:57:30.208253Z",
+      "ApplicationName": "playground_sub2",
+      "ClientAddr": "192.168.0.6",
+      "ClientHostname": "",
+      "ClientPort": 48546,
+      "State": "streaming",
+      "SyncState": "async",
+      "SlotName": "logical_slot2",
+      "SlotType": "logical",
+      "DetailsHidden": false
+    },
+    {
+      "ObserverID": "registered:0x1546d96aa000",
+      "SampledAt": "2026-12-17T16:39:37.559231Z",
+      "CollectedAt": "2026-12-17T16:39:37.55964421Z",
+      "PID": 51,
+      "BackendStart": "2026-12-17T15:57:25.968135Z",
+      "ApplicationName": "cascade_standby",
+      "ClientAddr": "192.168.0.7",
+      "ClientHostname": "",
+      "ClientPort": 46216,
+      "State": "streaming",
+      "SyncState": "async",
+      "SlotName": "cascade_slot",
+      "SlotType": "physical",
+      "DetailsHidden": false
+    }
+  ],
+  "Receivers": [
+    {
+      "ObserverID": "registered:0x1546d9a1a000",
+      "SampledAt": "2026-12-17T16:39:37.553514Z",
+      "CollectedAt": "2026-12-17T16:39:37.553564951Z",
+      "PID": 36,
+      "Status": "streaming",
+      "SenderHost": "primary",
+      "SlotName": "sync_slot",
+      "SenderPort": 5432,
+      "ReceiveTimeline": 1,
+      "ReceivedTimeline": 1,
+      "DetailsHidden": false
+    },
+    {
+      "ObserverID": "registered:0x1546d96aa000",
+      "SampledAt": "2026-12-17T16:39:37.560628Z",
+      "CollectedAt": "2026-12-17T16:39:37.560671369Z",
+      "PID": 35,
+      "Status": "streaming",
+      "SenderHost": "primary",
+      "SlotName": "async_slot",
+      "SenderPort": 5432,
+      "ReceiveTimeline": 1,
+      "ReceivedTimeline": 1,
+      "DetailsHidden": false
+    },
+    {
+      "ObserverID": "registered:0x1546d9a1b8c0",
+      "SampledAt": "2026-12-17T16:39:37.560622Z",
+      "CollectedAt": "2026-12-17T16:39:37.56069793Z",
+      "PID": 36,
+      "Status": "streaming",
+      "SenderHost": "async-standby",
+      "SlotName": "cascade_slot",
+      "SenderPort": 5432,
+      "ReceiveTimeline": 1,
+      "ReceivedTimeline": 1,
+      "DetailsHidden": false
+    }
+  ],
+  "Subscriptions": [
+    {
+      "ObserverID": "registered:0x1546d9a926c0",
+      "SampledAt": "2026-12-17T16:39:37.568917313Z",
+      "CollectedAt": "2026-12-17T16:39:37.56891736Z",
+      "Database": "playground",
+      "Name": "playground_sub1",
+      "SlotName": "logical_slot1",
+      "Enabled": true,
+      "Publications": [
+        "playground_pub"
+      ],
+      "DetailsHidden": false
+    },
+    {
+      "ObserverID": "registered:0x1546d96aa240",
+      "SampledAt": "2026-12-17T16:39:37.568922983Z",
+      "CollectedAt": "2026-12-17T16:39:37.56892305Z",
+      "Database": "playground",
+      "Name": "playground_sub2",
+      "SlotName": "logical_slot2",
+      "Enabled": true,
+      "Publications": [
+        "playground_pub"
+      ],
+      "DetailsHidden": false
+    }
+  ],
+  "Slots": [
+    {
+      "ObserverID": "registered:0x1546d97fa360",
+      "SampledAt": "0001-01-01T00:00:00Z",
+      "CollectedAt": "2026-12-17T16:39:37.553387858Z",
+      "Name": "async_slot",
+      "Type": "physical",
+      "Database": "",
+      "Active": true,
+      "ActivePID": 114
+    },
+    {
+      "ObserverID": "registered:0x1546d97fa360",
+      "SampledAt": "0001-01-01T00:00:00Z",
+      "CollectedAt": "2026-12-17T16:39:37.553388365Z",
+      "Name": "logical_slot1",
+      "Type": "logical",
+      "Database": "playground",
+      "Active": true,
+      "ActivePID": 140
+    },
+    {
+      "ObserverID": "registered:0x1546d97fa360",
+      "SampledAt": "0001-01-01T00:00:00Z",
+      "CollectedAt": "2026-12-17T16:39:37.553388701Z",
+      "Name": "logical_slot2",
+      "Type": "logical",
+      "Database": "playground",
+      "Active": true,
+      "ActivePID": 142
+    },
+    {
+      "ObserverID": "registered:0x1546d97fa360",
+      "SampledAt": "0001-01-01T00:00:00Z",
+      "CollectedAt": "2026-12-17T16:39:37.553389012Z",
+      "Name": "sync_slot",
+      "Type": "physical",
+      "Database": "",
+      "Active": true,
+      "ActivePID": 113
+    },
+    {
+      "ObserverID": "registered:0x1546d96aa000",
+      "SampledAt": "0001-01-01T00:00:00Z",
+      "CollectedAt": "2026-12-17T16:39:37.560394816Z",
+      "Name": "cascade_slot",
+      "Type": "physical",
+      "Database": "",
+      "Active": true,
+      "ActivePID": 51
+    }
+  ],
+  "Workers": [
+    {
+      "ObserverID": "registered:0x1546d9a926c0",
+      "SampledAt": "2026-12-17T16:39:37.569666Z",
+      "CollectedAt": "2026-12-17T16:39:37.569787886Z",
+      "Database": "playground",
+      "Subscription": "playground_sub1",
+      "Type": "apply",
+      "PID": 121
+    },
+    {
+      "ObserverID": "registered:0x1546d96aa240",
+      "SampledAt": "2026-12-17T16:39:37.569674Z",
+      "CollectedAt": "2026-12-17T16:39:37.56979044Z",
+      "Database": "playground",
+      "Subscription": "playground_sub2",
+      "Type": "apply",
+      "PID": 121
+    }
+  ],
+  "Relationships": [
+    {
+      "ID": "registered:0x1546d97fa360/physical/113/1797523043067912000",
+      "FromID": "registered:0x1546d97fa360",
+      "ToID": "registered:0x1546d9a1a000",
+      "Kind": "physical",
+      "Confidence": "inferred_match",
+      "State": "current",
+      "Evidence": [
+        "server reported direct WAL sender session",
+        "sender slot: sync_slot",
+        "slot type: physical",
+        "application_name: sync_standby",
+        "sender slot matches one registered streaming receiver; peer identity inferred from slot metadata",
+        "server reported local WAL receiver",
+        "reported upstream endpoint: primary:5432",
+        "receiver slot matches one registered physical sender; peer identity inferred from slot metadata"
+      ],
+      "Candidates": null,
+      "FirstSeen": "2026-12-17T16:39:37.552656Z",
+      "LastSeen": "2026-12-17T16:39:37.553514Z",
+      "Sender": {
+        "ObserverID": "registered:0x1546d97fa360",
+        "SampledAt": "2026-12-17T16:39:37.552656Z",
+        "CollectedAt": "2026-12-17T16:39:37.552861871Z",
+        "PID": 113,
+        "BackendStart": "2026-12-17T15:57:23.067912Z",
+        "ApplicationName": "sync_standby",
+        "ClientAddr": "192.168.0.3",
+        "ClientHostname": "",
+        "ClientPort": 41976,
+        "State": "streaming",
+        "SyncState": "sync",
+        "SlotName": "sync_slot",
+        "SlotType": "physical",
+        "DetailsHidden": false
+      },
+      "Receiver": {
+        "ObserverID": "registered:0x1546d9a1a000",
+        "SampledAt": "2026-12-17T16:39:37.553514Z",
+        "CollectedAt": "2026-12-17T16:39:37.553564951Z",
+        "PID": 36,
+        "Status": "streaming",
+        "SenderHost": "primary",
+        "SlotName": "sync_slot",
+        "SenderPort": 5432,
+        "ReceiveTimeline": 1,
+        "ReceivedTimeline": 1,
+        "DetailsHidden": false
+      },
+      "Subscription": null
+    },
+    {
+      "ID": "registered:0x1546d97fa360/physical/114/1797523043307292000",
+      "FromID": "registered:0x1546d97fa360",
+      "ToID": "registered:0x1546d96aa000",
+      "Kind": "physical",
+      "Confidence": "inferred_match",
+      "State": "current",
+      "Evidence": [
+        "server reported direct WAL sender session",
+        "sender slot: async_slot",
+        "slot type: physical",
+        "application_name: async_standby",
+        "sender slot matches one registered streaming receiver; peer identity inferred from slot metadata",
+        "server reported local WAL receiver",
+        "reported upstream endpoint: primary:5432",
+        "receiver slot matches one registered physical sender; peer identity inferred from slot metadata"
+      ],
+      "Candidates": null,
+      "FirstSeen": "2026-12-17T16:39:37.552656Z",
+      "LastSeen": "2026-12-17T16:39:37.560628Z",
+      "Sender": {
+        "ObserverID": "registered:0x1546d97fa360",
+        "SampledAt": "2026-12-17T16:39:37.552656Z",
+        "CollectedAt": "2026-12-17T16:39:37.552862613Z",
+        "PID": 114,
+        "BackendStart": "2026-12-17T15:57:23.307292Z",
+        "ApplicationName": "async_standby",
+        "ClientAddr": "192.168.0.4",
+        "ClientHostname": "",
+        "ClientPort": 34096,
+        "State": "streaming",
+        "SyncState": "async",
+        "SlotName": "async_slot",
+        "SlotType": "physical",
+        "DetailsHidden": false
+      },
+      "Receiver": {
+        "ObserverID": "registered:0x1546d96aa000",
+        "SampledAt": "2026-12-17T16:39:37.560628Z",
+        "CollectedAt": "2026-12-17T16:39:37.560671369Z",
+        "PID": 35,
+        "Status": "streaming",
+        "SenderHost": "primary",
+        "SlotName": "async_slot",
+        "SenderPort": 5432,
+        "ReceiveTimeline": 1,
+        "ReceivedTimeline": 1,
+        "DetailsHidden": false
+      },
+      "Subscription": null
+    },
+    {
+      "ID": "registered:0x1546d97fa360/logical/140/1797523049839201000",
+      "FromID": "registered:0x1546d97fa360",
+      "ToID": "registered:0x1546d9a926c0",
+      "Kind": "logical",
+      "Confidence": "inferred_match",
+      "State": "current",
+      "Evidence": [
+        "server reported direct WAL sender session",
+        "sender slot: logical_slot1",
+        "slot type: logical",
+        "application_name: playground_sub1",
+        "sender slot matches one registered subscription; subscriber identity unverified"
+      ],
+      "Candidates": null,
+      "FirstSeen": "2026-12-17T16:39:37.552656Z",
+      "LastSeen": "2026-12-17T16:39:37.552656Z",
+      "Sender": {
+        "ObserverID": "registered:0x1546d97fa360",
+        "SampledAt": "2026-12-17T16:39:37.552656Z",
+        "CollectedAt": "2026-12-17T16:39:37.55286297Z",
+        "PID": 140,
+        "BackendStart": "2026-12-17T15:57:29.839201Z",
+        "ApplicationName": "playground_sub1",
+        "ClientAddr": "192.168.0.5",
+        "ClientHostname": "",
+        "ClientPort": 46440,
+        "State": "streaming",
+        "SyncState": "async",
+        "SlotName": "logical_slot1",
+        "SlotType": "logical",
+        "DetailsHidden": false
+      },
+      "Receiver": null,
+      "Subscription": null
+    },
+    {
+      "ID": "registered:0x1546d97fa360/logical/142/1797523050208253000",
+      "FromID": "registered:0x1546d97fa360",
+      "ToID": "registered:0x1546d96aa240",
+      "Kind": "logical",
+      "Confidence": "inferred_match",
+      "State": "current",
+      "Evidence": [
+        "server reported direct WAL sender session",
+        "sender slot: logical_slot2",
+        "slot type: logical",
+        "application_name: playground_sub2",
+        "sender slot matches one registered subscription; subscriber identity unverified"
+      ],
+      "Candidates": null,
+      "FirstSeen": "2026-12-17T16:39:37.552656Z",
+      "LastSeen": "2026-12-17T16:39:37.552656Z",
+      "Sender": {
+        "ObserverID": "registered:0x1546d97fa360",
+        "SampledAt": "2026-12-17T16:39:37.552656Z",
+        "CollectedAt": "2026-12-17T16:39:37.552863147Z",
+        "PID": 142,
+        "BackendStart": "2026-12-17T15:57:30.208253Z",
+        "ApplicationName": "playground_sub2",
+        "ClientAddr": "192.168.0.6",
+        "ClientHostname": "",
+        "ClientPort": 48546,
+        "State": "streaming",
+        "SyncState": "async",
+        "SlotName": "logical_slot2",
+        "SlotType": "logical",
+        "DetailsHidden": false
+      },
+      "Receiver": null,
+      "Subscription": null
+    },
+    {
+      "ID": "registered:0x1546d96aa000/physical/51/1797523045968135000",
+      "FromID": "registered:0x1546d96aa000",
+      "ToID": "registered:0x1546d9a1b8c0",
+      "Kind": "physical",
+      "Confidence": "inferred_match",
+      "State": "current",
+      "Evidence": [
+        "server reported direct WAL sender session",
+        "sender slot: cascade_slot",
+        "slot type: physical",
+        "application_name: cascade_standby",
+        "sender slot matches one registered streaming receiver; peer identity inferred from slot metadata",
+        "server reported local WAL receiver",
+        "reported upstream endpoint: async-standby:5432",
+        "receiver slot matches one registered physical sender; peer identity inferred from slot metadata"
+      ],
+      "Candidates": null,
+      "FirstSeen": "2026-12-17T16:39:37.559231Z",
+      "LastSeen": "2026-12-17T16:39:37.560622Z",
+      "Sender": {
+        "ObserverID": "registered:0x1546d96aa000",
+        "SampledAt": "2026-12-17T16:39:37.559231Z",
+        "CollectedAt": "2026-12-17T16:39:37.55964421Z",
+        "PID": 51,
+        "BackendStart": "2026-12-17T15:57:25.968135Z",
+        "ApplicationName": "cascade_standby",
+        "ClientAddr": "192.168.0.7",
+        "ClientHostname": "",
+        "ClientPort": 46216,
+        "State": "streaming",
+        "SyncState": "async",
+        "SlotName": "cascade_slot",
+        "SlotType": "physical",
+        "DetailsHidden": false
+      },
+      "Receiver": {
+        "ObserverID": "registered:0x1546d9a1b8c0",
+        "SampledAt": "2026-12-17T16:39:37.560622Z",
+        "CollectedAt": "2026-12-17T16:39:37.56069793Z",
+        "PID": 36,
+        "Status": "streaming",
+        "SenderHost": "async-standby",
+        "SlotName": "cascade_slot",
+        "SenderPort": 5432,
+        "ReceiveTimeline": 1,
+        "ReceivedTimeline": 1,
+        "DetailsHidden": false
+      },
+      "Subscription": null
+    },
+    {
+      "ID": "registered:0x1546d9a926c0/subscription/playground/playground_sub1",
+      "FromID": "registered:0x1546d9a926c0",
+      "ToID": "unknown:registered:0x1546d9a926c0/subscription/playground/playground_sub1",
+      "Kind": "logical",
+      "Confidence": "confirmed_observation",
+      "State": "unresolved",
+      "Evidence": [
+        "server reported local logical subscription intent",
+        "configured publisher slot: logical_slot1"
+      ],
+      "Candidates": null,
+      "FirstSeen": "2026-12-17T16:39:37.568917313Z",
+      "LastSeen": "2026-12-17T16:39:37.568917313Z",
+      "Sender": null,
+      "Receiver": null,
+      "Subscription": {
+        "ObserverID": "registered:0x1546d9a926c0",
+        "SampledAt": "2026-12-17T16:39:37.568917313Z",
+        "CollectedAt": "2026-12-17T16:39:37.56891736Z",
+        "Database": "playground",
+        "Name": "playground_sub1",
+        "SlotName": "logical_slot1",
+        "Enabled": true,
+        "Publications": [
+          "playground_pub"
+        ],
+        "DetailsHidden": false
+      }
+    },
+    {
+      "ID": "registered:0x1546d96aa240/subscription/playground/playground_sub2",
+      "FromID": "registered:0x1546d96aa240",
+      "ToID": "unknown:registered:0x1546d96aa240/subscription/playground/playground_sub2",
+      "Kind": "logical",
+      "Confidence": "confirmed_observation",
+      "State": "unresolved",
+      "Evidence": [
+        "server reported local logical subscription intent",
+        "configured publisher slot: logical_slot2"
+      ],
+      "Candidates": null,
+      "FirstSeen": "2026-12-17T16:39:37.568922983Z",
+      "LastSeen": "2026-12-17T16:39:37.568922983Z",
+      "Sender": null,
+      "Receiver": null,
+      "Subscription": {
+        "ObserverID": "registered:0x1546d96aa240",
+        "SampledAt": "2026-12-17T16:39:37.568922983Z",
+        "CollectedAt": "2026-12-17T16:39:37.56892305Z",
+        "Database": "playground",
+        "Name": "playground_sub2",
+        "SlotName": "logical_slot2",
+        "Enabled": true,
+        "Publications": [
+          "playground_pub"
+        ],
+        "DetailsHidden": false
+      }
+    }
+  ],
+  "Errors": null
+}

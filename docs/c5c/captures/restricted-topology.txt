@@ -1,0 +1,32 @@
+ Topology from the selected registered subset
+ / filter · Esc clear · ? filter help · F5 refresh · S change subset
+ Item    | Node or relationship  | Observation                           |
+─────────┼───────────────────────┼───────────────────────────────────────┼──────────────────────────────────────────────
+ Node    | primary               | primary · monitoring details restrict…|
+ Node    | sync                  | standby · monitoring details restrict…|
+ Node    | async                 | standby · monitoring details restrict…|
+ Node    | cascade               | standby · monitoring details restrict…|
+ Node    | sub1                  | primary                               |
+ Node    | sub2                  | primary                               |
+ physical| primary → unknown peer| observed · peer identity unknown · un…|
+ physical| primary → unknown peer| observed · peer identity unknown · un…|
+ logical | primary → sub1        | inferred_match · unresolved           |
+ logical | primary → sub2        | inferred_match · unresolved           |
+ physical| async → unknown peer  | observed · peer identity unknown · un…|
+ physical| unknown peer → sync   | observed · peer identity unknown · un…|
+ physical| unknown peer → async  | observed · peer identity unknown · un…|
+ physical| unknown peer → cascade| observed · peer identity unknown · un…|
+ logical | sub1 → unknown peer   | observed · peer identity unknown · un…|
+ logical | sub2 → unknown peer   | observed · peer identity unknown · un…|
+
+
+
+
+
+
+                                  6 registered · 10 relationships · last sample 14:04:05 · F5 refresh · S change subset
+ Selected details
+ Relationship: primary → sub2 · Kind: logical · Confidence: inferred_match · State: unresolved · Evidence: server
+ reported direct WAL sender session · Evidence: sender slot: logical_slot2 · Evidence: slot type: logical · Evidence:
+ application_name: playground_sub2 · Evidence: sender slot matches one registered subscription; subscriber identity
+ unverified · First observed: 2026-12-17T14:04:05Z · Last observed: 2026-12-17T14:04:05Z

@@ -1,0 +1,30 @@
+ Topology from the selected registered subset
+ / filter · Esc clear · ? filter help · F5 refresh · S change subset
+ Item            | Node or relationship| Observation                           |
+─────────────────┼─────────────────────┼───────────────────────────────────────┼────────────────────────────────────────
+ Node            | primary             | unknown · disconnected                |
+ Node            | sync                | standby                               |
+ Node            | async               | primary                               |
+ Node            | cascade             | standby                               |
+ Node            | sub1                | primary                               |
+ Node            | sub2                | primary                               |
+ physical        | async → cascade     | inferred_match · unresolved           |
+ logical         | sub1 → unknown peer | observed · peer identity unknown · un…|
+ logical         | sub2 → unknown peer | observed · peer identity unknown · un…|
+ Collection error| primary             | connection_closed · registered connec…|
+
+
+
+
+
+
+
+
+
+
+
+
+                                   6 registered · 3 relationships · last sample 14:02:05 · F5 refresh · S change subset
+ Selected details
+ Registered connection: primary · Collection state: connection_closed · Error: registered connection is closed or
+ unavailable
