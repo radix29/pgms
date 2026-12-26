@@ -41,6 +41,21 @@ type fakeSession struct {
 	plan     []byte            // PlanJSON of ExplainEstimated and of a script's Execute
 	execSets []query.ResultSet // Sets of a script's Execute
 	parse    query.Result      // Parse's answer
+
+	whatIf    query.WhatIf        // what ExplainWhatIf was given
+	whatIfRes *query.WhatIfResult // its answer
+}
+
+func (s *fakeSession) Database() string { return "app" }
+
+func (s *fakeSession) ExplainWhatIf(_ context.Context, script string, w query.WhatIf, _ ...query.Option) *query.WhatIfResult {
+	s.sent, s.whatIf = append(s.sent, script), w
+	return s.whatIfRes
+}
+
+func (s *fakeSession) SuggestIndexes(_ context.Context, script string, _ ...query.Option) *query.WhatIfResult {
+	s.sent = append(s.sent, script)
+	return s.whatIfRes
 }
 
 // ExplainEstimated answers result with plan as its PlanJSON.

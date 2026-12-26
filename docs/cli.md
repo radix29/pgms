@@ -696,7 +696,7 @@ second Ctrl+C kills the process.
 | `query classify` | read | Classifies a script without connecting (§ Safety) |
 | `query run` | read | Runs a script, gated by `--allow` on what it does (§ Running SQL); `--param` binds `$n` (§ Parameters) |
 | `query parse` | read | Record: `valid`, `statementCount` (statements the server checked), `detectedClass`; each error a `SQL_ERROR` with its script line (§ Checking SQL) |
-| `plan estimated` | read | Record: `planType` (`estimated`), `detectedClass`, `statementCount`, `planJson`/`planText` with those formats, `planFile` when written; named sets per format (§ Execution plans) |
+| `plan estimated` | read | Record: `planType` (`estimated`), `detectedClass`, `statementCount`, `planJson`/`planText` with those formats, `planFile` when written; named sets per format, after `cost_comparison` and `whatif_indexes` with `--hypothetical-index`, `--hide-index` or `--suggest-indexes` (§ Execution plans) |
 | `plan actual` | read | Runs the script as `query run` does, each statement EXPLAIN takes under `EXPLAIN ANALYZE` and rolled back. Record as `plan estimated`'s (`planType` `actual`), then a wrapped run's `transaction`; the format's sets, then `result_sets` (§ Execution plans) |
 
 ### SQL input
@@ -1256,6 +1256,30 @@ it would need.
   a SQL Server reason.
 - The role needs the privileges the statements would: `42501` is
   `PERMISSION_DENIED`, exit 9.
+- **`--hypothetical-index <ddl>`** and **`--hide-index <name>`** (`plan estimated`
+  only, both repeatable) are the TUI's What-If Index: the script is planned
+  twice, as things are and then as if those indexes existed, or did not, through
+  the `hypopg` extension on the command's own session. Nothing is built or
+  dropped, so the class stays `read`. The format's sets, `planJson` and
+  `--plan-file` are the second plan's; two sets come before them:
+  `cost_comparison` — `stmt`, `cost_before`, `cost_after`, `change_pct` (NULL from
+  a cost of 0); `whatif_indexes` — `n`, `kind` (`hypothetical` or `hidden`),
+  `index` (as given), `used` (a hypothetical index by any second plan, a hidden
+  one by any first), `size_bytes` (HypoPG's estimate; NULL for a hidden index and
+  on a partitioned table), `plan_name` (what the plan calls it), `extends` (of a
+  suggested index, the existing ones it could replace; else NULL).
+  Anything but `CREATE INDEX` is `USAGE_ERROR` before connecting; HypoPG takes
+  B-tree, hash, BRIN and bloom. Without the extension, or below 1.4.0 with
+  `--hide-index`, `UNSUPPORTED`, exit 11; an unknown index to hide is
+  `NOT_FOUND`. The role needs `SELECT` on each table indexed.
+- **`--suggest-indexes`** (`plan estimated` only) is the TUI's Suggest Indexes:
+  pgMS looks for the indexes itself, for a script of one statement, and answers
+  as if they had been given, their `kind` being `suggested`. Each is a B-tree
+  index the plan uses that takes at least 20% off the estimated cost;
+  `whatif_indexes` is empty, and the plan the one as things are, when there is
+  none. The messages say what was tried and what an estimate leaves out. Not
+  with the other two (`USAGE_ERROR`); more than one statement is
+  `GENERAL_ERROR`; without the extension `UNSUPPORTED`, exit 11.
 - **`--plan-format summary`** (default), three named sets:
   `statements` — `n`, `leader` (the statement's first keyword), `cost` (the
   root's total cost), `est_rows` (the root's), `actual_rows` (over every
@@ -1276,7 +1300,8 @@ it would need.
   per loop more than 10× the estimate, either way; NULL on a node that did
   not run);
   `warnings` — `stmt`, `node`, `operation`, `warning`. gossms's
-  `missing_indexes` has no PostgreSQL counterpart. The actual columns are
+  `missing_indexes` has no PostgreSQL counterpart; `--suggest-indexes` is
+  pgMS's own. The actual columns are
   NULL on an estimated plan, and so are `planning_ms` and `execution_ms`
   (`EXPLAIN` without `ANALYZE` reports neither).
 - **`tree`**: one set, `tree`, every node in preorder statement by

@@ -208,6 +208,11 @@ PostgreSQL's rules:
   transaction: one that fails (the script's `statement_timeout`, a cancel
   landing late) fails it. Read `TxStatus` after the last of them, never
   before (`Session.execute`, `endTransaction`).
+- **What-if indexes outlive a ROLLBACK**: `hypopg`'s live in the backend's
+  memory. `ExplainWhatIf` removes what the session holds and did not before the
+  run, on a context of its own, so also what a cancelled call made unheard;
+  never `hypopg_reset()`, which would take the user's own. Tests:
+  `live_whatif_test.go`.
 - Those reads run `unprepared`: a script's `DISCARD ALL` or `DEALLOCATE ALL`
   drops what pgx prepared, and the next read failed.
 - Every connection speaks UTF-8 (`pgmo.UseUTF8`; a SQL_ASCII database's text

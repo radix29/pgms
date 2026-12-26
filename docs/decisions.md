@@ -41,7 +41,8 @@ without a new PostgreSQL feature to point at:
 - Synonyms, XML schema collections, CLR assemblies (replaced by languages and
   extensions), plan guides, Service Broker (v1).
 - Extended Events and the XEvent viewer; deadlock graphs (v1); Live Query
-  Statistics (replaced by `pg_stat_progress_*`); missing-index suggestions.
+  Statistics (replaced by `pg_stat_progress_*`); the server's own missing-index
+  suggestions (§ Index suggestions has pgMS's).
 - SQL Server Agent alerts, operators, categories.
 - Azure SQL Managed Instance and Fabric DW layouts.
 - The `GO` batch separator: PostgreSQL scripts are split on `;`.
@@ -1461,7 +1462,8 @@ is PostgreSQL's:
 - **EXPLAIN runs on the window's own session** (`query.Session`), never
   pgmo's `Database.Explain` and its pool: the statement may read the
   session's temporary tables, follow its search_path, or sit in its open
-  transaction. The head is pgmo's (`ExplainOptions.Prefix`), so the options stay explicit as `Explain` sends them.
+  transaction. The head is pgmo's (`ExplainOptions.Prefix`), so the options stay explicit as
+  `Explain` sends them, but for an `ANALYZE` that is off (§ What-If Index).
 - **Every EXPLAIN is rolled back** (§ EXPLAIN): on an idle session in a
   `BEGIN … ROLLBACK` of its own, inside an open block to a savepoint
   (`pgms_explain`), released after — so a failing EXPLAIN does not fail
@@ -1878,7 +1880,8 @@ SQL, § Execution plans).
 - **`--plan-format` is summary, tree, json, text**: json is gossms's xml
   (the document the plan viewer saves; `--plan-file` writes it), text is
   `EXPLAIN`'s text format, which agents read well. No `missing_indexes`
-  set: PostgreSQL's planner suggests none. Operator columns are
+  set: PostgreSQL's planner suggests none (`--suggest-indexes` is pgMS's own,
+  § Index suggestions). Operator columns are
   PostgreSQL's (`loops`, `own_ms`, `total_ms`, `label`); the ranking and
   warnings are the plan viewer's (`internal/explain`).
 - **`plan estimated` takes `--param`**: gossms dropped it because SQL
@@ -2394,8 +2397,8 @@ gossms's rule, over tuikit's `Editor.SetTabExpansion` (the author).
 The plan is `plan-pg19-search-health-hypopg.md`; none of it is in v0.1.0
 (the author, 2026-12-26). Find Object is `Ctrl+P`. "Missing-index
 suggestions" (§ Dropped goSSMS features) is reopened: PostgreSQL still records
-none, but HypoPG can test a proposed index. It is built only if the plan's
-go/no-go trial passes.
+none, but HypoPG can test a proposed index. The plan's
+go/no-go trial passed, and it is built (§ Index suggestions).
 
 ## PostgreSQL 19: compatibility
 
@@ -2495,3 +2498,61 @@ pgMS's own: gossms has none (2026-12-26). `internal/health`, for the panel and
 - **A run stopped or failed never replaces a whole report.**
 - **Thresholds are not options** (`health.DefaultLimits`) until someone needs
   one changed.
+
+## What-If Index
+
+pgMS's own: gossms has none (2026-12-26). `query.Session.ExplainWhatIf`, for the
+Query menu, the plan menu and `plan estimated` alike. Each fact was checked on
+pg15 and pg19 with HypoPG 1.4.6.
+
+- **Any `ANALYZE` option turns HypoPG off, `ANALYZE false` included**: it looks
+  for the word, not its value. pgmo sent it always; it now sends `ANALYZE` only
+  when on.
+- **Estimated plans only.** `EXPLAIN ANALYZE` ignores a hypothetical index, so
+  the dialog says so and there is no actual form.
+- **The plan before is the session as it is**, the user's own hypothetical and
+  hidden indexes included; only what pgMS adds differs between the two.
+- **A partitioned index is hidden through its partitions'**: hiding the parent
+  alone changes no plan. A hypothetical index on a partitioned table reaches
+  every partition, but its size gets no figure: HypoPG's is far too small there.
+- **An EXECUTE is planned with `force_custom_plan`**, for both plans: HypoPG does
+  not reach a generic plan the session has cached.
+- **HypoPG's functions, not its views**: the views are not granted to PUBLIC. A
+  role needs USAGE on the extension's schema and SELECT on the whole table.
+- **A definition that is not `CREATE INDEX` is refused here**: HypoPG only warns
+  and goes on. Access methods and columns are left to HypoPG's own errors.
+- **The draft from a plan node is a starting point**, not advice: the scanned
+  table and the columns of its conditions, those compared with `=` first; with no
+  condition, the join columns. The schema is the one the statement writes, since
+  `EXPLAIN` names none. It plans the node's statement, not the editor's text.
+- **The index used is matched by the name the plan gives**, so a hidden index
+  that shares its name with one in another schema can read as used.
+- **CLI: the plan answered is the one with the indexes**, after the sets
+  `cost_comparison` and `whatif_indexes`; `--plan-file` writes that one.
+
+## Index suggestions
+
+pgMS's own (2026-12-26). `internal/indexadvice` proposes from the plan and the
+catalog, `query.Session.SuggestIndexes` tests with HypoPG; for Query > Suggest
+Indexes, the plan menu and `plan estimated --suggest-indexes`. The rules passed
+a trial on 17 queries (12 got a suggestion, nine as a DBA would make them).
+
+- **One statement at a time.** An advisor over `pg_stat_statements` is out of
+  scope.
+- **Reported only if used and 20% cheaper** (`Margin`), each further index
+  against what the ones before it left; at most three rounds. One that a later
+  one makes unused is dropped.
+- **Never a column unique by itself**: `(id, placed_at)` beside the primary key
+  won on cost alone.
+- **Within 10% of the lowest cost the narrowest wins** (`NearTie`), then one that
+  extends an existing index.
+- **The sides of an `OR` are one candidate**: neither index is used alone. A side
+  served already adds none; one that cannot be served drops the candidate.
+- **A filter alone must keep under 10% of the table** (`Selective`); joins and
+  sorts are tried whatever they keep. Tables under 1,000 rows get nothing.
+- **Columns compared with `=` start with an existing index's**, so the new one can
+  replace it, and are otherwise in the plan's order.
+- **The analysed plan is `VERBOSE`**: it names schemas and qualifies every column.
+  A partition's index goes on the partitioned table.
+- **The limits are said each time** (`query.SuggestionLimits`): estimates only,
+  this statement's values, no expression, partial or trigram index.

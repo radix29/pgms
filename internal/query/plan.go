@@ -89,7 +89,9 @@ type planDoc struct {
 // runStatement's: an error stops the script.
 func (s *Session) explainStatement(r *run, n int, st sqltext.Statement) stmtOutcome {
 	res := r.res
-	head, err := explainOptions(r.opts.plan, s.version).Prefix(s.version)
+	eo := explainOptions(r.opts.plan, s.version)
+	eo.Verbose = r.opts.verbose
+	head, err := eo.Prefix(s.version)
 	if err != nil {
 		res.addError(err.Error())
 		return stmtFailed
@@ -102,6 +104,9 @@ func (s *Session) explainStatement(r *run, n int, st sqltext.Statement) stmtOutc
 	case TxActive:
 		begin = []string{"SAVEPOINT " + explainSavepoint}
 		end = []string{"ROLLBACK TO SAVEPOINT " + explainSavepoint, "RELEASE SAVEPOINT " + explainSavepoint}
+	}
+	if len(begin) > 0 && r.opts.customPlans && sqltext.FirstKeyword(st.Text) == "EXECUTE" {
+		begin = append(begin, "SET LOCAL plan_cache_mode = force_custom_plan")
 	}
 	// A failed block (TxFailed) gets neither: the server refuses the
 	// EXPLAIN as it refuses everything there, and says why.

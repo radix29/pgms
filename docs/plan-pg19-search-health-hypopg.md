@@ -4,7 +4,7 @@ Written 2026-12-26. Follows from `suggestions.md`. Delete each item as it is
 done; record settled choices in `decisions.md`.
 
 Sources for PostgreSQL 19 and HypoPG are their published release notes and
-docs. Phase 1's facts were checked on `pg19`; the rest has not been run yet.
+docs. Every phase was checked live.
 Verify each fact live before writing code that depends on it.
 
 ## Order
@@ -60,63 +60,13 @@ Settled choices are in `decisions.md` § Find Object.
 Both sets of checks. Settled choices are in `decisions.md` § Health Report; what
 the lab cannot show is in `open-threads.md` § Not driven live.
 
-## Phase 5: HypoPG what-if indexes
+## Phase 5: HypoPG what-if indexes (done 2026-12-26)
 
-A hypothetical index exists only in one session's memory, so everything runs
-on the query window's session.
+Settled choices are in `decisions.md` § What-If Index.
 
-### Features
+## Phase 6: missing index suggestions (done 2026-12-26)
 
-- **What-If Index** in the Execution Plan tab and Query menu: enter one or more
-  index definitions, or start from a plan node (table and filter columns
-  filled in from it).
-- Run estimated EXPLAIN without and with them, and open the two in the existing
-  plan comparison. Show the cost change, whether each index was used and its
-  estimated size (`hypopg_relation_size`).
-- **Hide Index** (1.4.0+): what the plan would be without an existing index.
-- The `CREATE INDEX [CONCURRENTLY]` script for one worth keeping.
-- CLI: `plan estimated --hypothetical-index <ddl>` (repeatable) and
-  `--hide-index <name>`, class `read`.
-
-### Rules
-
-- Extension absent: say so and offer the `CREATE EXTENSION hypopg` script.
-  Never install it silently.
-- Schema-qualify the functions from `pg_extension.extnamespace`.
-- Pass the definition as a bound parameter. HypoPG ignores statements that are
-  not `CREATE INDEX`; refuse them in pgMS with a message.
-- Drop only the indexes pgMS created (`hypopg_drop_index`), not
-  `hypopg_reset`, which would remove the user's own. Do it even after an error
-  or cancel.
-- Estimated plans only: `EXPLAIN ANALYZE` ignores hypothetical indexes. Say so
-  in the UI.
-- Supported access methods: B-tree, BRIN, hash, bloom. Not GIN or GiST.
-- Verify live: behaviour inside an open transaction, with `$n` parameters
-  (generic plans are undocumented), on partitioned tables, and which privileges
-  the functions need.
-
-**Done when** a comparison can be driven from the built binary and no
-hypothetical or hidden index remains in the session afterwards.
-
-## Phase 6: missing index suggestions (optional)
-
-This reopens "missing-index suggestions" under `decisions.md` § Dropped goSSMS
-features and the CLI's "No `missing_indexes`". PostgreSQL still records none;
-pgMS would propose and HypoPG would test.
-
-**Scope, if done:** one statement at a time, from a query window plan.
-
-1. Candidates from the plan: sequential scans with a selective filter, join
-   keys, sorts. Equality columns before range and sort columns. B-tree only.
-2. Skip candidates an existing index already covers.
-3. Test each with HypoPG, then the best in combination.
-4. Report only an index the planner uses **and** that lowers estimated cost by
-   a set margin, with cost before and after, size, and a note that write cost
-   and real run time are not measured.
-
-**Go/no-go** after phase 5: try the rules by hand on about ten realistic
-queries. Build it only if most suggestions are ones a DBA would accept. A
-workload-wide advisor over `pg_stat_statements` is out of scope.
+Settled choices are in `decisions.md` § Index suggestions.
 
 ## Every phase
 
@@ -130,4 +80,4 @@ workload-wide advisor over `pg_stat_statements` is out of scope.
 - None of this goes into v0.1.0.
 - The lab gets `pg19` (ubusql1, port 5419) and HypoPG on ubusql1 and ubusql2.
 - `Ctrl+P` opens Find Object.
-- Missing index suggestions may be built if phase 6 passes its go/no-go.
+- Missing index suggestions may be built if phase 6 passes its go/no-go (it did).

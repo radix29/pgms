@@ -64,7 +64,10 @@ installer, client libraries or separate drivers.
   the server log.
 - **EXPLAIN viewer**: estimated and actual plans as a graph, a tree, JSON,
   text and a sortable node summary; saved and opened as `.json`, and two plans
-  compared node by node.
+  compared node by node. What-If Index plans a query as if other indexes
+  existed, or without some that do, and compares the plans, building nothing;
+  Suggest Indexes looks for B-tree indexes that would lower a statement's
+  estimated cost (both need the `hypopg` extension).
 - **Backup and restore** through `pg_dump`, `pg_restore` and `pg_dumpall`: Back Up
   Database... dumps a database to this machine in any of pg_dump's formats
   (custom, directory with parallel jobs, tar, plain SQL), schema or data

@@ -150,7 +150,9 @@ func (p *QueryPanel) newPlanView() *planview.PlanView {
 			pp.planView.SelectNode(stmt, id)
 		}
 	}
-	v.OnContextMenu = func(x, y int, items []controls.MenuItem) { p.app.showPlanContextMenu(x, y, p, items...) }
+	v.OnContextMenu = func(x, y int, items []controls.MenuItem) {
+		p.app.showPlanContextMenu(x, y, p, append(items, p.whatIfMenuItems()...)...)
+	}
 	v.OnTextContextMenu = p.app.showClipboardMenu
 	return v
 }

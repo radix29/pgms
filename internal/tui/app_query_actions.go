@@ -501,6 +501,8 @@ func (a *App) queryMenu() controls.Menu {
 		{Label: "Output Column Metadata", Action: a.toggleOutputColumnMeta,
 			Checked: func() bool { return a.metaEnabled }},
 		{Divider: true},
+		{Label: "What-If Index...", Action: a.showWhatIfIndex, Enabled: a.activePanelIsSQL},
+		{Label: "Suggest Indexes", Action: a.showSuggestIndexes, Enabled: a.activePanelIsSQL},
 		{Label: "Compare Showplan...", Action: a.compareShowplan,
 			Enabled: func() bool { return a.activePlan() != nil }, Note: "no execution plan"},
 		a.activeCompareWithItem(),

@@ -81,9 +81,17 @@ func PlanCommands(d Deps) []*spec.Command {
 				"cost_pct its share of its statement) and warnings; tree is every operator in preorder with its " +
 				"depth; json is the plan document itself, one entry per statement with its Query Text; text is the " +
 				"plan as EXPLAIN's text format writes it. --plan-file writes the JSON document, as the plan viewer's " +
-				"Save does, for the plan viewer to open; an existing file needs --force.",
-			Options: append(append(append(sqlInputOptions(), ConnectOptions()...), timeoutOption(), paramOption()),
-				planOptions()...),
+				"Save does, for the plan viewer to open; an existing file needs --force. " +
+				"--hypothetical-index and --hide-index plan the script twice, as things are and with those indexes " +
+				"there or gone, through the hypopg extension (exit 11 without it): nothing is built or dropped. " +
+				"Everything above then describes the second plan, after the sets cost_comparison (stmt, cost_before, " +
+				"cost_after, change_pct) and whatif_indexes (kind, index, used, size_bytes, plan_name: the name the " +
+				"plan calls it by, extends). --suggest-indexes looks for such indexes itself, for one statement: B-tree " +
+				"indexes the plan uses and that take at least 20% off its estimated cost, as rows of kind suggested, " +
+				"extends naming the existing indexes each could replace; whatif_indexes is empty when there is none. " +
+				"The messages say what an estimate does not: write cost and real run time are not measured.",
+			Options: append(append(append(append(sqlInputOptions(), ConnectOptions()...), timeoutOption(), paramOption()),
+				planOptions()...), whatIfOptions()...),
 			Class: spec.ClassRead,
 			Run:   d.planEstimated,
 			Examples: []string{
@@ -92,6 +100,9 @@ func PlanCommands(d Deps) []*spec.Command {
 				"pgms plan estimated -p dev --file report.sql --plan-format tree",
 				"pgms plan estimated -p dev --file by-id.sql --param 1=42:int4",
 				"pgms plan estimated -p dev --file report.sql --plan-format text --plan-file report.json",
+				`pgms plan estimated -p dev --file report.sql --hypothetical-index "CREATE INDEX ON orders (customer_id)"`,
+				"pgms plan estimated -p dev --file report.sql --hide-index sales.orders_status_idx",
+				"pgms plan estimated -p dev --file report.sql --suggest-indexes -o json",
 			},
 		},
 		{
@@ -156,6 +167,10 @@ func (d Deps) planEstimated(ctx context.Context, inv *spec.Invocation) (*output.
 	if err != nil {
 		return nil, err
 	}
+	whatIf, err := readWhatIf(inv)
+	if err != nil {
+		return nil, err
+	}
 	// Nothing runs, so the class is not checked and the profile's ceiling
 	// does not apply.
 	inv.Audit.Class = in.sc.Class
@@ -185,14 +200,36 @@ func (d Deps) planEstimated(ctx context.Context, inv *spec.Invocation) (*output.
 		}
 		opts = append(opts, query.WithParams(bound))
 	}
-	qr := c.sess.ExplainEstimated(rctx, in.script, opts...)
+	var qr *query.Result
+	var compared *query.WhatIfResult
+	suggest := inv.Values[optSuggestIndexes].(bool)
+	if whatIf.Empty() && !suggest {
+		qr = c.sess.ExplainEstimated(rctx, in.script, opts...)
+	} else {
+		if suggest {
+			compared = c.sess.SuggestIndexes(rctx, in.script, opts...)
+		} else {
+			compared = c.sess.ExplainWhatIf(rctx, in.script, whatIf, opts...)
+		}
+		if refusal := whatIfUnsupported(compared.HypoPG, c.sess.Database()); refusal != nil {
+			return res, refusal
+		}
+		qr = compared.Result
+	}
 	collect(res, qr, rctx.Err() != nil)
+	if compared != nil && compared.NoIndex && len(res.Errors) > 0 {
+		res.Errors[0].Code = output.CodeNotFound
+		res.Errors[0].Hint = "--" + optHideIndex + " takes an index's name, with its schema when search_path does not reach it."
+	}
 	if timedOut() {
 		res.Errors = append([]*output.Error{timeoutError(timeout)}, res.Errors...)
 	}
 	hintNothingRan(res, "plan estimated")
 	res.Fields = []output.Field{{Key: "planType", Value: "estimated"}, {Key: "detectedClass", Value: string(in.sc.Class)}}
 	addRunPlan(res, qr, ps, "The server returned no plan: the script has no statement EXPLAIN takes, or rules rewrite them to nothing.")
+	if compared != nil && len(qr.PlanJSON) > 0 {
+		addWhatIf(res, compared, suggest)
+	}
 	return res, nil
 }
 

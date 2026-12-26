@@ -34,6 +34,12 @@ type runOptions struct {
 	plan planMode
 	// params are WithParams's, bound to the script's one statement.
 	params []Param
+	// customPlans plans an EXECUTE anew under EXPLAIN, never from the
+	// session's cached generic plan (ExplainWhatIf).
+	customPlans bool
+	// verbose asks an EXPLAIN for schemas and qualified columns
+	// (SuggestIndexes).
+	verbose bool
 }
 
 // WithProgress reports the rows read into prog. Rows streamed to a RowSink
@@ -155,6 +161,13 @@ func (s *Session) ExecuteToSink(ctx context.Context, script string, sink RowSink
 }
 
 func (s *Session) execute(ctx context.Context, script string, sink RowSink, opts []Option) *Result {
+	s.busy.Lock()
+	defer s.busy.Unlock()
+	return s.executeHeld(ctx, script, sink, opts)
+}
+
+// executeHeld is execute for a caller holding busy.
+func (s *Session) executeHeld(ctx context.Context, script string, sink RowSink, opts []Option) *Result {
 	start := time.Now()
 	r := &run{ctx: ctx, sink: sink, res: &Result{}}
 	for _, opt := range opts {
@@ -167,8 +180,6 @@ func (s *Session) execute(ctx context.Context, script string, sink RowSink, opts
 	res.MaxRows = r.opts.maxRows
 	defer func() { res.Elapsed = time.Since(start) }()
 
-	s.busy.Lock()
-	defer s.busy.Unlock()
 	if s.lost.Load() {
 		res.addError(ErrSessionLost.Error())
 		res.SessionLost = true

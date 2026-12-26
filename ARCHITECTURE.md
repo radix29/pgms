@@ -145,10 +145,11 @@ pgms/
 │   ├── dump/                # pg_dump / pg_restore / pg_dumpall runner: tool discovery, version check, the run's own password file (dump.go: P10.3's pg_dump --schema-only); runfiles.go: that file's end, by the run or, after a kill, by the next pgMS; backup.go: Dump in any format through a staging path renamed over the destination, --verbose lines as progress (P13.3); excludes.go: the exclude patterns that match nothing, by a pg_dump stopped once it has matched them; restore.go: the archive's format by its first bytes, pg_restore --list read into an Archive, Restore with pg_restore's refusals said first and its benign transaction_timeout error on servers before 17 set apart (P13.4); globals.go: DumpGlobals, pg_dumpall --globals-only/--roles-only/--tablespaces-only through the same staging (P13.5); quote.go: the command line shown, quoted for POSIX shells or cmd; the rest P13; decisions.md D12
 │   ├── health/              # the health report without a screen: Checks (ID, minimum version, privilege, run) over pgmo's catalog-wide reads, each under its own time limit; findings with severity, figures, explanation and a fix script, and what was not checked and why; shared by the Health Report panel and `maint health`
 │   ├── maintenance/         # the Maintenance menu without a screen: VACUUM/ANALYZE/REINDEX/CLUSTER/REPACK/REFRESH through pgmo's writes on a session of the run's own, its pg_stat_progress_* row (by PID) worded as one sentence, its notices kept
+│   ├── indexadvice/         # the B-tree indexes worth testing for a statement, out of its EXPLAIN (VERBOSE) and its tables' catalog facts (Candidates), and the pick among tested ones (Best); query.Session.SuggestIndexes does the testing
 │   ├── objsearch/           # the name typed to search objects by, qualified or not, read into pgmo's filter; shared by Find Object and `object search`
 │   ├── scripting/           # Script As without a screen: per family, the verbs and their pgmo Scripter call; shared with the CLI
 │   ├── serverlog/           # a server log file read as entries (its last 16 MB, an unfinished last entry held back) and followed; shared by the Server Log viewer and `server log`
-│   ├── sqltext/             # the one PostgreSQL lexer: tokens, statement splitter, StatementAt, statement heads, routine bodies, ASCII folding
+│   ├── sqltext/             # the one PostgreSQL lexer: tokens, statement splitter, StatementAt, statement heads, CREATE INDEX statements, routine bodies, ASCII folding
 │   ├── format/              # Format Document: the PostgreSQL SQL style; JSON and XML come from gokit
 │   ├── version/             # pgms version metadata (ldflags → BuildInfo → "(devel)"; InstallChannel: Store/Homebrew/APT/release)
 │   ├── cli/                 # the command line (P16, docs/cli.md): Main, help, tree.go; spec (the tree as data), args (parser), connect (options → config.Connection, failures → exit codes), output (envelope, renderers, Sink), safety (the PostgreSQL classifier; funcs_gen.go and keywords_gen.go from scripts/gen-safety-funcs.sh; calls.go the function calls in a statement, settings.go SET and set_config, names.go names as the server compares them; writes.go the table writes --max-rows-affected checks, on the server in cmd/query_writes.go), audit (audit.jsonl), agent (guide, schema), cmd (profile, query, plan handlers)
@@ -323,6 +324,7 @@ pgms/
 │       ├── query_panel_sort_values.go # cells whose text order is not their value's, read into sort keys: dates and timestamps (BC, long years, ±infinity), intervals, inet/cidr, pg_lsn
 │       ├── query_panel_tabs.go # result tabs as one persistent controls.TabGroup (bindResultTabs): a page per set borrowing the shared grid (or text), the Execution Plan and Messages as children of their own (error lines coloured, Enter/double-click goes to the error's line), alignment by column kind
 │       ├── query_panel_text.go # Results To Text: a set in psql's aligned format (centred headers, numbers right, "+" continuations, "(n rows)"), large sets formatted off the UI goroutine
+│       ├── query_panel_whatif.go # Query > What-If Index..., Query > Suggest Indexes and the plan menu's What-If Index / Hide Index / Suggest Indexes (pgMS's own): the run through launch, an index drafted from a plan node (explain.Node.ConditionColumns), the CREATE EXTENSION script offered when hypopg is missing
 │       ├── replication_dashboard.go # Replication Dashboard (P14.3, gossms's Always On dashboard): state, the refresh loop and its reads, rows applied in place, Show Dashboard's entry point
 │       ├── replication_dashboard_draw.go # its regions (containers.ReportRegions: header, three section grids sized to their rows, hint), drawing, keys and the Enter drill between senders, slots and subscriptions
 │       ├── replication_dashboard_rows.go # its grid rows and derived figures (lag, retained WAL, issues), the role summary: pure functions of one reading
@@ -373,7 +375,9 @@ pgms/
 │       ├── update_check.go  # Help > Check for Updates: the GitHub releases API, semver compare; a Store install makes no request
 │       ├── update_dialog.go # UpdateDialog: installed vs. latest release, then the releases link or, for Homebrew/APT, the upgrade command
 │       ├── view_props.go    # View Properties (General: owner, check option, security_barrier/invoker; Definition; Columns; Privileges; Comment) and Materialized View Properties (General, Definition, Columns, Storage, Privileges, Comment)
-│       └── viewer_panel.go  # newViewerPanel (gossms's): the containers.GridDetailView the Server Log viewer is built on, its grid wired to the app's copy and cell width
+│       ├── viewer_panel.go  # newViewerPanel (gossms's): the containers.GridDetailView the Server Log viewer is built on, its grid wired to the app's copy and cell width
+│       ├── what_if_compare.go # what a What-If Index or Suggest Indexes run adds to a PlanComparePanel: the cost change and a row per index above the properties, an index's CREATE INDEX [CONCURRENTLY] script
+│       └── what_if_dialog.go # WhatIfDialog (a propsheet.FormDialog): the CREATE INDEX statements to plan with and the existing indexes to plan without
 └── docs/                    # testing (lab), verification, ui-rules, db-rules, decisions, open-threads, upstream, cli; ico/, release/
 ```
 

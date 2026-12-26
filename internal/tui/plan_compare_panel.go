@@ -60,6 +60,10 @@ type PlanComparePanel struct {
 
 	diffs []explain.NodeDiff
 
+	// whatIf, when set, is the what-if run plans A and B are of: its rows lead
+	// the properties (what_if_compare.go).
+	whatIf *whatIfComparison
+
 	props *controls.DataGrid
 	ops   *controls.DataGrid
 	split *layout.Splitter
@@ -115,7 +119,8 @@ func NewPlanComparePanel(app *App, title string, a, b *explain.Plan) *PlanCompar
 func (p *PlanComparePanel) compare() {
 	sa, sb := statementAt(p.planA, p.stmtA), statementAt(p.planB, p.stmtB)
 	p.diffs = explain.CompareStatements(sa, sb)
-	resetGrid(p.props, planComparePropColumns, planComparePropRows(explain.CompareProperties(sa, sb)), 0)
+	resetGrid(p.props, planComparePropColumns,
+		append(p.whatIf.rows(sa, sb), planComparePropRows(explain.CompareProperties(sa, sb))...), 0)
 	resetGrid(p.ops, planCompareColumns, planCompareRows(p.diffs), 0)
 	p.props.SetStatus(planCompareSummary(p.diffs))
 	p.refreshPickerLabels()

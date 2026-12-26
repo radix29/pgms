@@ -298,6 +298,11 @@ Added as code lands.
   rebuilt only by `showRows`, which keeps the cursor on its finding; a landed Go
   to Object acts only while the panel is active, focused and on that row. What
   was not checked is always a row. Tests: `health_panel_test.go`.
+- **What-If Index opens its comparison behind the user's back only as a tab**
+  (`setWhatIf`): the panel is added always, but activated only when the query
+  window is still in front (`QueryPanel.inFront`), as is the prompt for a
+  missing extension. Work that ends in the background and opens something asks
+  `inFront` first. Tests: `what_if_test.go`.
 - **A multi-choice menu is a `containers.ChecklistSelector`** (gossms
   `4152edc`; Select Files...): `ChecklistStaged` ticks a draft seeded on each
   showing, and only its last entry commits. It opens at `ToolRow.MenuAnchor`

@@ -4726,7 +4726,7 @@
     {
       "path": "plan estimated",
       "summary": "Show the estimated plan of SQL without running it (EXPLAIN)",
-      "description": "Plans each statement EXPLAIN takes (SELECT, INSERT, UPDATE, DELETE, MERGE, VALUES, WITH, TABLE, EXECUTE, DECLARE, CREATE TABLE ... AS) under EXPLAIN, inside a transaction rolled back after, and runs nothing: any other statement (CREATE TABLE, SET, PREPARE) is skipped with a message, so no --allow is needed whatever the script does. Because nothing runs, a statement that uses a table the script creates earlier fails, as in the query editor. The role needs the privileges the statements would (exit 9 without them). --param binds $n of a one-statement script as for query run, so the plan is the one for those values. --plan-format summary (default) answers sets statements (cost, rows), operators (every one, or the --top costliest, by own estimated cost across statements, cost_pct its share of its statement) and warnings; tree is every operator in preorder with its depth; json is the plan document itself, one entry per statement with its Query Text; text is the plan as EXPLAIN's text format writes it. --plan-file writes the JSON document, as the plan viewer's Save does, for the plan viewer to open; an existing file needs --force.",
+      "description": "Plans each statement EXPLAIN takes (SELECT, INSERT, UPDATE, DELETE, MERGE, VALUES, WITH, TABLE, EXECUTE, DECLARE, CREATE TABLE ... AS) under EXPLAIN, inside a transaction rolled back after, and runs nothing: any other statement (CREATE TABLE, SET, PREPARE) is skipped with a message, so no --allow is needed whatever the script does. Because nothing runs, a statement that uses a table the script creates earlier fails, as in the query editor. The role needs the privileges the statements would (exit 9 without them). --param binds $n of a one-statement script as for query run, so the plan is the one for those values. --plan-format summary (default) answers sets statements (cost, rows), operators (every one, or the --top costliest, by own estimated cost across statements, cost_pct its share of its statement) and warnings; tree is every operator in preorder with its depth; json is the plan document itself, one entry per statement with its Query Text; text is the plan as EXPLAIN's text format writes it. --plan-file writes the JSON document, as the plan viewer's Save does, for the plan viewer to open; an existing file needs --force. --hypothetical-index and --hide-index plan the script twice, as things are and with those indexes there or gone, through the hypopg extension (exit 11 without it): nothing is built or dropped. Everything above then describes the second plan, after the sets cost_comparison (stmt, cost_before, cost_after, change_pct) and whatif_indexes (kind, index, used, size_bytes, plan_name: the name the plan calls it by, extends). --suggest-indexes looks for such indexes itself, for one statement: B-tree indexes the plan uses and that take at least 20% off its estimated cost, as rows of kind suggested, extends naming the existing indexes each could replace; whatif_indexes is empty when there is none. The messages say what an estimate does not: write cost and real run time are not measured.",
       "operationClass": "read",
       "arguments": [],
       "options": [
@@ -4931,6 +4931,36 @@
           "negation": null,
           "env": null,
           "help": "Also write the plan document (EXPLAIN's JSON) to this file, as the plan viewer saves it; --force replaces one"
+        },
+        {
+          "name": "--hypothetical-index",
+          "short": null,
+          "type": "repeat",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "A CREATE INDEX statement to plan with as if the index existed (needs the hypopg extension)"
+        },
+        {
+          "name": "--hide-index",
+          "short": null,
+          "type": "repeat",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "An existing index, schema.name or resolved by search_path, to plan without (needs hypopg 1.4.0)"
+        },
+        {
+          "name": "--suggest-indexes",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-suggest-indexes",
+          "env": null,
+          "help": "Look for B-tree indexes that would lower the statement's estimated cost, and plan with them (one statement; needs hypopg)"
         }
       ],
       "examples": [
@@ -4938,7 +4968,10 @@
         "pgms plan estimated -p dev --file - -o json",
         "pgms plan estimated -p dev --file report.sql --plan-format tree",
         "pgms plan estimated -p dev --file by-id.sql --param 1=42:int4",
-        "pgms plan estimated -p dev --file report.sql --plan-format text --plan-file report.json"
+        "pgms plan estimated -p dev --file report.sql --plan-format text --plan-file report.json",
+        "pgms plan estimated -p dev --file report.sql --hypothetical-index \"CREATE INDEX ON orders (customer_id)\"",
+        "pgms plan estimated -p dev --file report.sql --hide-index sales.orders_status_idx",
+        "pgms plan estimated -p dev --file report.sql --suggest-indexes -o json"
       ]
     },
     {
