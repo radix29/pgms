@@ -55,57 +55,10 @@ new features.
 
 Settled choices are in `decisions.md` § Find Object.
 
-## Phase 4: health report
+## Phase 4: health report (done 2026-12-26)
 
-### Shape
-
-- `internal/health`, headless like `internal/maintenance`: a list of checks,
-  each with an ID, a minimum version, a required privilege and a run function.
-- pgmo supplies the reads; add what is missing there. Existing ones to reuse:
-  `TableStats`, `IndexStats`, `SequenceStats`, `ReplicationSlots`, `Sessions`,
-  `DatabaseStats`, `CheckpointerStats`.
-- A finding: severity, check ID, object, evidence (the numbers), explanation,
-  optional fix script.
-- TUI: a panel opened from a database's context menu, grouped by severity.
-  Actions: go to object, open fix script in a query window, export.
-- CLI: `maint health [--check …] [--min-severity …]`, class `read`, with the
-  usual envelope.
-
-### Rules
-
-- Read only. A fix is a script the user runs; nothing runs from the panel.
-- A check that could not run says **not checked** and why. It never counts as
-  passed.
-- Show when statistics were last reset next to every usage-based finding.
-- Each check has its own statement timeout; one slow or failing check does not
-  stop the rest.
-- Write each query against `pg15` and `pg18` first, then `pg19`.
-
-### First set of checks
-
-| Check | Notes |
-|---|---|
-| Invalid indexes | From a failed `CONCURRENTLY` build. |
-| Duplicate indexes | Same columns, operator classes, collations, order, predicate and expressions. |
-| Unused indexes | Exclude primary key, unique, exclusion and replica identity. Warn that standbys keep their own counts. |
-| Foreign keys without an index | |
-| Tables without a primary key | |
-| Dead tuples, overdue autovacuum or analyze | Use per-table thresholds, not only the global settings. |
-| Transaction ID and multixact age | Database and table level. |
-| Sequences near their limit | Against the column type too: `integer` fed by a `bigint` sequence. |
-| Old transactions, idle in transaction, old prepared transactions | |
-| Inactive or lagging replication slots | WAL retained. |
-| Cache hit ratio, requested checkpoints, temp files | Server section. |
-| Security | `pg_hba_file_rules` errors and `trust` lines (superuser; the view has fewer columns on 15), MD5 verifiers, superuser logins, `PUBLIC` CREATE on a schema. |
-
-### Second set
-
-- Bloat: `pgstattuple_approx` when installed, run on request because it reads
-  the table. No catalog-only estimate at first: it is often wrong.
-- Autovacuum scores (19).
-
-**Done when** each check has a live test that creates the condition and one
-that shows it quiet, and a non-superuser run shows "not checked" correctly.
+Both sets of checks. Settled choices are in `decisions.md` § Health Report; what
+the lab cannot show is in `open-threads.md` § Not driven live.
 
 ## Phase 5: HypoPG what-if indexes
 

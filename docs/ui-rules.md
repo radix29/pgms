@@ -294,6 +294,10 @@ Added as code lands.
   keys around it. Setters are silent: a programmatic row change resets
   `Details.Scroll` itself. `ReserveField` keeps the filter while buttons fold
   into More. Tests: `log_viewer_panel_test.go`.
+- **The Health Report uses the same shell** (`health_panel.go`). Its rows are
+  rebuilt only by `showRows`, which keeps the cursor on its finding; a landed Go
+  to Object acts only while the panel is active, focused and on that row. What
+  was not checked is always a row. Tests: `health_panel_test.go`.
 - **A multi-choice menu is a `containers.ChecklistSelector`** (gossms
   `4152edc`; Select Files...): `ChecklistStaged` ticks a draft seeded on each
   showing, and only its last entry commits. It opens at `ToolRow.MenuAnchor`

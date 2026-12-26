@@ -2462,3 +2462,36 @@ Tools > Find Object... (`Ctrl+P`), pgMS's own: gossms has none (2026-12-26).
   would open a pool per database.
 - **A filter is never lifted to show a hit**: the status line names it and its
   folder is selected, for Remove Filter.
+
+## Health Report
+
+pgMS's own: gossms has none (2026-12-26). `internal/health`, for the panel and
+`maint health` alike.
+
+- **Not checked is a result of its own**, listed after the findings and counted
+  in the summary: a refused privilege, an older server, a standby, a time limit.
+  A check that saw only part and found nothing is not checked either.
+- **The server decides what a role may run**: a check is tried and the refusal
+  worded, not gated by a probe.
+- **No finding rests on an estimate of bloat.** Bloat is measured with
+  `pgstattuple_approx`, on request, since it reads the table.
+- **Autovacuum is overdue at twice its threshold**, the table's own: a table is
+  past it once before every vacuum. With autovacuum off for the table, at once.
+  Age is overdue at 1.5 times `autovacuum_freeze_max_age` for the same reason,
+  and critical at `vacuum_failsafe_age`'s default.
+- **Duplicate means the same index**: columns, included ones, operator classes,
+  collations, order, expressions, predicate. An index that is a prefix of
+  another is not reported: dropping it can slow the queries that fit it. A
+  unique index goes only where the one kept is as strict.
+- **Unused indexes under 1 MB are left out**, and a warning only from 100 MB
+  with a week or more of statistics: small ones cost little, and the counts of
+  standbys and the age of an index are not known.
+- **A partitioned table's index or key is reported once, on the parent**, its
+  partitions' figures added up; what is attached cannot be dropped by itself.
+- **The panel runs nothing.** A fix opens as text in a query window under what
+  it is for; a choice the user has to make (columns of a key, which way to end a
+  prepared transaction) stays in comments. No script for a password: pgMS never
+  writes a `PASSWORD` clause.
+- **A run stopped or failed never replaces a whole report.**
+- **Thresholds are not options** (`health.DefaultLimits`) until someone needs
+  one changed.

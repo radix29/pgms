@@ -284,7 +284,7 @@
     },
     {
       "name": "maint",
-      "summary": "Back up, restore, backup history, check for corruption, vacuum, repack, analyze, reindex, index fragmentation"
+      "summary": "Back up, restore, backup history, health report, check for corruption, vacuum, repack, analyze, reindex, index fragmentation"
     },
     {
       "name": "job",
@@ -10284,6 +10284,182 @@
       "examples": [
         "pgms maint index-fragmentation -p prod-ro -d sales",
         "pgms maint index-fragmentation -p dev -d sales --schema app --min-pages 100 -o json"
+      ]
+    },
+    {
+      "path": "maint health",
+      "summary": "Report what is wrong or wasteful in the connection's database and its server",
+      "description": "Runs a list of read-only checks on the connection's database (-d) and on the server: invalid, duplicate and unused indexes, foreign keys without an index, tables without a primary key, overdue vacuums, transaction ID age, sequences near their limit, old transactions, replication slots, cache and checkpoint figures, and security. The set findings has a row per finding, the most severe first, with its evidence and, where there is one, the script that would fix it: nothing is changed, and the script is yours to read and run. The set checks has a row per check run with its status: passed, found, or not_checked with the reason (a privilege, the server's version, a time limit of 30 seconds). not_checked is not passed: a warning counts them, and a check named with --check that could not run ends the command PARTIAL (exit 10). Findings are an answer, not a failure: exit 0. A finding with counted true rests on the statistics counted since counted_since (null: never reset), on this server alone. --check runs only those named; bloat, which reads the tables (pgstattuple_approx), runs only so. --min-severity keeps the findings at or above it.",
+      "operationClass": "read",
+      "arguments": [],
+      "options": [
+        {
+          "name": "--profile",
+          "short": "-p",
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_PROFILE",
+          "help": "Saved connection profile (pgms profile list); connection options override its values"
+        },
+        {
+          "name": "--server",
+          "short": "-S",
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_SERVER",
+          "help": "Host: a name, an IP address, a Unix-socket directory, or a comma-separated list (libpq's host)"
+        },
+        {
+          "name": "--port",
+          "short": null,
+          "type": "int",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "Port (libpq's default, 5432, when neither this nor the profile, service or PGPORT gives one)"
+        },
+        {
+          "name": "--database",
+          "short": "-d",
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_DATABASE",
+          "help": "Database to connect to"
+        },
+        {
+          "name": "--user",
+          "short": "-U",
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_USER",
+          "help": "Role to log in as"
+        },
+        {
+          "name": "--service",
+          "short": null,
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_SERVICE",
+          "help": "Entry in the connection service file (~/.pg_service.conf) supplying what is not given"
+        },
+        {
+          "name": "--password-env",
+          "short": null,
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "Name of the environment variable holding the password"
+        },
+        {
+          "name": "--password-stdin",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-password-stdin",
+          "env": null,
+          "help": "Read the password from stdin"
+        },
+        {
+          "name": "--sslmode",
+          "short": null,
+          "type": "enum",
+          "enum": [
+            "disable",
+            "allow",
+            "prefer",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_SSLMODE",
+          "help": "TLS mode (libpq's sslmode)"
+        },
+        {
+          "name": "--sslrootcert",
+          "short": null,
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "CA file verify-ca and verify-full check the server certificate against"
+        },
+        {
+          "name": "--connect-timeout",
+          "short": null,
+          "type": "int",
+          "enum": [],
+          "default": 15,
+          "negation": null,
+          "env": null,
+          "help": "Connect timeout in seconds, 1 to 30"
+        },
+        {
+          "name": "--check",
+          "short": null,
+          "type": "list",
+          "enum": [
+            "invalid-indexes",
+            "duplicate-indexes",
+            "unused-indexes",
+            "unindexed-foreign-keys",
+            "no-primary-key",
+            "vacuum-overdue",
+            "autovacuum-score",
+            "table-age",
+            "sequence-limit",
+            "public-create",
+            "cache-hit",
+            "temp-files",
+            "bloat",
+            "database-age",
+            "old-transactions",
+            "replication-slots",
+            "checkpoints",
+            "hba-rules",
+            "md5-passwords",
+            "superuser-logins"
+          ],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "Only these checks"
+        },
+        {
+          "name": "--min-severity",
+          "short": null,
+          "type": "enum",
+          "enum": [
+            "info",
+            "warning",
+            "critical"
+          ],
+          "default": "info",
+          "negation": null,
+          "env": null,
+          "help": "Only findings at least this severe"
+        }
+      ],
+      "examples": [
+        "pgms maint health -p prod-ro -d sales --min-severity warning",
+        "pgms maint health -p prod-ro -d sales --check unused-indexes,duplicate-indexes -o json",
+        "pgms maint health -p dev -d sales --check bloat"
       ]
     },
     {

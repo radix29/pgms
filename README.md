@@ -47,6 +47,11 @@ installer, client libraries or separate drivers.
 - **Find Object** (Ctrl+P): a database's objects by name as you type, by a
   column's name, or by the text of a view's or routine's definition; Enter shows
   one in Object Explorer or opens the definition at the match.
+- **Health Report** of a database and its server: invalid, duplicate and unused
+  indexes, foreign keys without one, overdue vacuums, transaction ID age,
+  sequences about to run out, old transactions, replication slots, security and
+  more, by severity, each with its figures and, where there is one, a script to
+  fix it that opens in a query window; exported, or as `pgms maint health`.
 - **Script As** and Generate Scripts for every object family.
 - **Maintenance**: VACUUM (plain, ANALYZE, FREEZE, FULL), ANALYZE, REINDEX
   (and CONCURRENTLY), CLUSTER, REPACK (PostgreSQL 19: plain, ANALYZE, by an

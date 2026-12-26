@@ -56,6 +56,7 @@ func TestClosePanelAtDisposesAnyDisposablePanel(t *testing.T) {
 // finding nothing, and a new entry is a deliberate edit.
 var panelsWithClose = []string{
 	"ActivityMonitor",
+	"HealthPanel",
 	"LogViewer",
 	"QueryPanel",
 	"ReplicationDashboard",
@@ -147,6 +148,7 @@ func TestEveryPanelCloseIsDisposable(t *testing.T) {
 // Compile-time: each of panelsWithClose is disposed by closePanelAt.
 var (
 	_ layout.Disposable = (*ActivityMonitor)(nil)
+	_ layout.Disposable = (*HealthPanel)(nil)
 	_ layout.Disposable = (*LogViewer)(nil)
 	_ layout.Disposable = (*QueryPanel)(nil)
 	_ layout.Disposable = (*ReplicationDashboard)(nil)

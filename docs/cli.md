@@ -21,7 +21,7 @@ classify/run/parse`,
 top/sample/profile/count/export`, `monitor
 sessions/blocking/waits/top-queries/kill` and `security roles
 list/role-members/permissions/grant/revoke/role add-member/role remove-member`, `maint
-backup/backup-globals/backup-history/restore/checkdb/vacuum/repack/update-stats/index-rebuild/index-fragmentation` and `job
+backup/backup-globals/backup-history/restore/checkdb/vacuum/repack/update-stats/index-rebuild/index-fragmentation/health` and `job
 list/show/history/create/set/stop/delete`; the formats `text`, `json`,
 `jsonl`, `csv`, `tsv` and `markdown`. `profile test`, the `server`, `db`,
 `object`, `script`, `data`, `monitor`, `security`, `maint` and `job` commands, `query run`, `query parse`, the `plan` commands,
@@ -252,11 +252,12 @@ Named sets:
   `server info` (the file paths) and `server config list/get` (the
   superuser-only parameters); `pg_read_all_stats (role)`, for `db list`
   and `db info` (the size of a database the role holds no CONNECT on) and
-  the four `monitor` commands (other roles' sessions and statements);
+  the four `monitor` commands (other roles' sessions and statements) and
+  `maint health` (`old-transactions`);
   `pg_monitor (role)`, for `server log` (listing the log directory; the
   EXECUTE grants reading a file also needs are not probed);
-  `pg_stat_scan_tables (role)`, for `object indexes` (`--fragmentation`)
-  and `maint index-fragmentation`;
+  `pg_stat_scan_tables (role)`, for `object indexes` (`--fragmentation`),
+  `maint index-fragmentation` and `maint health` (`--check bloat`);
   `pg_signal_backend (role)`, for `monitor kill` and `job stop`; `ADMIN OPTION on a role, or
   CREATEROLE`, for `security role add-member/remove-member` — listed when the
   role administers no other role, since the need is per role; `CREATEDB (role
@@ -688,6 +689,7 @@ second Ctrl+C kills the process.
 | `maint index-rebuild <object>` | ddl | § Maintenance |
 | `maint checkdb` | admin | Record: the options, `tablesChecked`, `indexesChecked`, `corruptRelations`, `corruptionErrors`; set `errors` (§ Maintenance) |
 | `maint index-fragmentation` | read | Record, then the set `indexes` (§ Maintenance) |
+| `maint health` | read | Record, then the sets `findings` and `checks` (§ Maintenance) |
 | `job list` / `job show <job>` / `job history <job>` | read | § Jobs |
 | `job create <name>` / `job set <job>` / `job stop <job>` | admin | § Jobs |
 | `job delete <job> --confirm <job>` | admin | § Jobs |
@@ -1968,6 +1970,40 @@ relation after another; one dropped meanwhile is passed over.
   50 % density or above 30 % fragmentation, as Index Properties; else
   `none`). An index that could not be measured is a warning. Needs
   `pgstattuple` (exit 11) and a superuser or `pg_stat_scan_tables` (exit 9).
+
+### Health report
+
+- **`maint health [--check <id>,...] [--min-severity info|warning|critical]`** —
+  the TUI's Health Report (`internal/health`): read-only checks of the
+  connection's database (`-d`), then of its server, each with a time limit of
+  30 seconds. Record: `database`, `standby`, `statsReset` (a time, `never` or
+  `unknown`), `checksPassed`, `checksFound`, `checksNotChecked`, `critical`,
+  `warning`, `info`. Set `findings`, the most severe first: `severity`,
+  `check`, `kind`, `schema`, `name`, `table` (an index's), `evidence`,
+  `counted`, `counted_since`, `explanation`, `fix`. Set `checks`, one row per
+  check run: `check`, `title`, `scope` (`database`, `server`), `status`
+  (`passed`, `found`, `not_checked`), `findings`, `reason`, `duration_ms`.
+- **Findings are an answer, not a failure** (exit 0): test `critical` and
+  `warning`, which count every finding, those `--min-severity` left out
+  included (a warning says how many).
+- **`not_checked` is not `passed`**: the server is too old or a standby, the
+  role lacks a privilege, or the check ran out of time; `reason` says which. A
+  warning names those checks; when `--check` named one, the command ends
+  `PARTIAL` (exit 10). A check that `found` something may have a `reason` too:
+  it saw only part.
+- **`counted` true** rests on the cumulative statistics: on what this server,
+  not its standbys, has counted since `counted_since` (NULL: never reset).
+- **`fix` is text**, never run: DDL and maintenance to read first; it may be
+  comments only, where there is a choice to make. NULL when there is none.
+- **Checks**: `invalid-indexes`, `duplicate-indexes`, `unused-indexes`,
+  `unindexed-foreign-keys`, `no-primary-key`, `vacuum-overdue`,
+  `autovacuum-score` (PostgreSQL 19), `table-age`, `sequence-limit`,
+  `public-create`, `cache-hit`, `temp-files`, `bloat`, `database-age`,
+  `old-transactions` (`pg_read_all_stats` for other roles' sessions),
+  `replication-slots`, `checkpoints`, `hba-rules` and `md5-passwords` (a
+  superuser), `superuser-logins`. `bloat` reads the tables
+  (`pgstattuple_approx`, up to 10 minutes), so runs only when named; it needs
+  the extension and a superuser or `pg_stat_scan_tables`.
 
 ## Jobs
 

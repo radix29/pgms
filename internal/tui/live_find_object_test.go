@@ -14,6 +14,7 @@ import (
 	"github.com/radix29/pgmo/pgsql"
 	"github.com/radix29/pgms/internal/config"
 	"github.com/radix29/pgms/internal/db"
+	"github.com/radix29/pgms/internal/health"
 )
 
 // Every kind Find Object finds is where locateObject says Object Explorer
@@ -65,7 +66,8 @@ func TestLiveRevealFoundObjects(t *testing.T) {
 		CREATE TRIGGER zq_tr BEFORE INSERT ON @.zq_p11 FOR EACH ROW EXECUTE FUNCTION @.touch();
 		CREATE TRIGGER zq_tv INSTEAD OF INSERT ON @.zq_v FOR EACH ROW EXECUTE FUNCTION @.touch();
 		CREATE SEQUENCE @.zq_s; CREATE DOMAIN @.zq_d AS int; CREATE TYPE @.zq_e AS ENUM ('a');
-		CREATE TYPE @.zq_r AS RANGE (subtype = int4)`)); err != nil {
+		CREATE TYPE @.zq_r AS RANGE (subtype = int4);
+		CREATE INDEX zq_it ON @.zq_t (id); CREATE INDEX zq_ip ON @.zq_p11 (id); CREATE INDEX zq_im ON @.zq_mv (zq_col)`)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -107,9 +109,41 @@ func TestLiveRevealFoundObjects(t *testing.T) {
 			t.Errorf("%v %q found %d, want %d: %+v", c.q.mode, c.q.text, len(got), c.want, got)
 		}
 	}
+	reveal := func(what string, steps []nodeKey) {
+		t.Helper()
+		a.explorer.tree.Select(root)
+		a.explorer.Reveal(sc, dbName, false, steps)
+		want := steps[len(steps)-1]
+		deadline := time.Now().Add(10 * time.Second)
+		for a.explorer.Selected() == root && time.Now().Before(deadline) {
+			a.drainPending()
+			time.Sleep(time.Millisecond)
+		}
+		if got := a.explorer.Selected(); got == nil || got.data.key() != want {
+			t.Errorf("grouped %v, %s: selected %q, want %+v; status %q", a.groupBySchema, what, FormatNodePath(got), want, a.statusText)
+		}
+	}
+	// What the Health Report goes to besides.
+	objects := []health.Object{
+		{Kind: health.KindSchema, Name: schema},
+		{Kind: health.KindTable, Schema: schema, Name: "zq_p11"},
+		{Kind: health.KindMaterializedView, Schema: schema, Name: "zq_mv"},
+		{Kind: health.KindSequence, Schema: schema, Name: "zq_s"},
+		{Kind: health.KindIndex, Schema: schema, Name: "zq_it", Table: "zq_t"},
+		{Kind: health.KindIndex, Schema: schema, Name: "zq_ip", Table: "zq_p11"},
+		{Kind: health.KindIndex, Schema: schema, Name: "zq_im", Table: "zq_mv", OnView: true},
+	}
 	for _, grouped := range []bool{false, true} {
 		a.groupBySchema = grouped
 		a.explorer.regroupAll()
+		for _, o := range objects {
+			steps, _, err := healthObjectSteps(ctx, sc, dbName, o)
+			if err != nil {
+				t.Errorf("%+v: %v", o, err)
+				continue
+			}
+			reveal(o.String(), steps)
+		}
 		for _, h := range hits {
 			p, err := locateObject(l, dbName, h)
 			if err != nil {
@@ -119,18 +153,7 @@ func TestLiveRevealFoundObjects(t *testing.T) {
 			if h.column == "" && p.node.data.key() != p.steps[len(p.steps)-1] {
 				t.Errorf("%+v: node %+v is not the last of %+v", h, p.node.data.key(), p.steps)
 			}
-			a.explorer.tree.Select(root)
-			a.explorer.Reveal(sc, dbName, false, p.steps)
-			want := p.steps[len(p.steps)-1]
-			deadline := time.Now().Add(10 * time.Second)
-			for a.explorer.Selected() == root && time.Now().Before(deadline) {
-				a.drainPending()
-				time.Sleep(time.Millisecond)
-			}
-			if got := a.explorer.Selected(); got == nil || got.data.key() != want {
-				t.Errorf("grouped %v, %s %s: selected %q, want %+v; status %q", grouped, nodeTypeName(h.typ), h.name,
-					FormatNodePath(got), want, a.statusText)
-			}
+			reveal(nodeTypeName(h.typ)+" "+h.name, p.steps)
 		}
 	}
 }

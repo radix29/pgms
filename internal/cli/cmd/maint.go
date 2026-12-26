@@ -48,10 +48,10 @@ func MaintCommands(d Deps) []*spec.Command {
 	const counters = " Set statistics: the relation's counters before and, on a real run, after (phase, " +
 		"live_tuples, dead_tuples, modified_since_analyze, last_vacuum, last_analyze, data_bytes, index_bytes); " +
 		"a foreign table has none."
-	return slices.Concat(backupCommands(d), checkCommands(d), []*spec.Command{
+	return slices.Concat(backupCommands(d), checkCommands(d), healthCommands(d), []*spec.Command{
 		{
 			Path:    []string{"maint"},
-			Summary: "Back up, restore, backup history, check for corruption, vacuum, repack, analyze, reindex, index fragmentation",
+			Summary: "Back up, restore, backup history, health report, check for corruption, vacuum, repack, analyze, reindex, index fragmentation",
 			Class:   spec.ClassRead,
 		},
 		{

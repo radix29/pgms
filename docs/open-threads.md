@@ -74,6 +74,10 @@ Offline tests pass; Browser is live-tested on Azure PostgreSQL and MSIT Fabric.
 
 ## Not driven live
 
+- **Health Report** checks the lab has no condition for, tested against fakes
+  only: `trust` and unreadable `pg_hba.conf` lines, prepared transactions
+  (`max_prepared_transactions = 0`), lost or far-behind slots, multixact age, a
+  standby.
 - **pg_cron jobs as a non-superuser with EXECUTE on `cron.alter_job`**: change
   and disable.
 - **As a role without `pg_read_all_stats`**: the replication dashboard's note.

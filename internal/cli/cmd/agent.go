@@ -292,10 +292,11 @@ var permissionNeeds = []permissionNeed{
 		permission: readAllStats + " (role)",
 		roles:      []string{readAllStats},
 		commands: []string{"db list", "db info", "monitor sessions", "monitor blocking", "monitor waits",
-			"monitor top-queries"},
+			"monitor top-queries", "maint health"},
 		effect: "NULL, warned: the size of a database the role holds no CONNECT on (db list, db info); another " +
 			"role's session shown with its state, wait and query withheld, and left out of monitor waits' " +
-			"counts, warned; another role's statements with no query or query_id (monitor top-queries), warned",
+			"counts, warned; another role's statements with no query or query_id (monitor top-queries), warned; " +
+			"old-transactions not checked or in part (maint health)",
 	},
 	{
 		permission: "pg_monitor (role)",
@@ -308,9 +309,9 @@ var permissionNeeds = []permissionNeed{
 	{
 		permission: pgStatScanTables + " (role)",
 		roles:      []string{pgStatScanTables},
-		commands:   []string{"object indexes", "maint index-fragmentation"},
+		commands:   []string{"object indexes", "maint index-fragmentation", "maint health"},
 		effect: "PERMISSION_DENIED: pgstatindex (object indexes only with --fragmentation), which also needs the " +
-			"pgstattuple extension in the database",
+			"pgstattuple extension in the database; bloat not checked, PARTIAL (maint health --check bloat)",
 	},
 	{
 		permission: signalBackend + " (role)",
