@@ -968,6 +968,10 @@ of a privilege; a read the server refuses is `PERMISSION_DENIED` (exit
   `column_number`, `data_type`. `%` and `_` are literal. Rows: `schema`,
   `name`, `type`, then `identity` and `table`, or the column's. System
   schemas only with `--include-system`. Empty text is `USAGE_ERROR`.
+  A name may be qualified, as in Find Object: `schema.name`, for a column
+  `table.column` or `schema.table.column`; what is before a dot is matched
+  exactly (folded), `app.` finds all of a schema, and more parts are
+  `USAGE_ERROR`. A name holding a dot goes in double quotes.
 - **`object describe <object> [--type <kind>]`**, a record: `schema`,
   `name`, `type`, `identity`, `oid`, `owner` (not a trigger's),
   `isSystem`, `extension`, `comment`, then per kind — table

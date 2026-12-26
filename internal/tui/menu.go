@@ -108,6 +108,10 @@ func (a *App) buildMenus() []controls.Menu {
 		}},
 		a.queryMenu(),
 		{Label: "Tools", Items: []controls.MenuItem{
+			// Ctrl+P is pgMS's own (the author, 2026-12-26), as an editor's go to.
+			{Label: "Find Object...", Shortcut: "Ctrl+P", Global: true, Action: func() { a.showFindObject(a.selectedConnTarget()) },
+				Enabled: func() bool { sc, _ := a.selectedConnTarget(); return sc != nil }},
+			{Divider: true},
 			{Label: "Replication Topology...", Action: a.showTopologyDashboard, Enabled: func() bool {
 				for _, sc := range a.connections {
 					if sc != nil && sc.IsOpen() {

@@ -84,6 +84,9 @@ func TestObjectLookupErrors(t *testing.T) {
 		{[]string{"object", "definition", "app.seq"}, 2, "(sequence) has no definition", ""},
 		{[]string{"object", "describe", "a.b.c.d"}, 2, "4 parts", ""},
 		{[]string{"object", "search", " "}, 2, "empty", ""},
+		{[]string{"object", "search", `""`}, 2, "empty", ""},
+		{[]string{"object", "search", "a.b.c"}, 2, "too many parts", "schema.name at most"},
+		{[]string{"object", "search", "a.b.c.d", "--in", "column"}, 2, "too many parts", "schema.table.column at most"},
 	} {
 		exit, env := runServer(t, newObjectFake(), append(tc.args, "-p", "dev")...)
 		errs, _ := env["errors"].([]any)

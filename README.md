@@ -44,6 +44,9 @@ installer, client libraries or separate drivers.
   to move it there), Find and Replace, Go to Line, Word Wrap, Format Document, results to
   grid, text or file, notices and errors with SQLSTATE, optionally each result
   column's type, and Show Value for JSON, arrays and pictures in `bytea` cells.
+- **Find Object** (Ctrl+P): a database's objects by name as you type, by a
+  column's name, or by the text of a view's or routine's definition; Enter shows
+  one in Object Explorer or opens the definition at the match.
 - **Script As** and Generate Scripts for every object family.
 - **Maintenance**: VACUUM (plain, ANALYZE, FREEZE, FULL), ANALYZE, REINDEX
   (and CONCURRENTLY), CLUSTER, REPACK (PostgreSQL 19: plain, ANALYZE, by an

@@ -219,6 +219,11 @@ Added as code lands.
   Delete once its rows changed (`confirmDeleteObjectsWhen`); a filter on a
   retired folder is refused. Tests: `detail_browser_lifecycle_test.go`,
   `explorer_ownership_test.go`.
+- **Going to an object from outside the tree is `ObjectExplorer.Reveal`**, given
+  the steps `locateObject` read: never a walk of its own. Each step is a
+  `drillInto`, whose `miss` says the child is not listed; a folder loaded before
+  the object existed is read once more first, a filtered one is not. Tests:
+  `find_object_test.go`, `TestLiveRevealFoundObjects`.
 - **A Details result cut short is shown, never cached** (gossms `c59fbb7`,
   `b3b4501`): a loader that turns a failed read into N/A sets `uncacheable`
   through `summaryRetryable`, passing each error by itself. A lasting

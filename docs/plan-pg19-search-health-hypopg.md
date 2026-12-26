@@ -51,47 +51,9 @@ new features.
 5. **Completion and Properties**: the new settings, the storage parameter
    `autovacuum_parallel_workers`, `ALL SEQUENCES` on publications (read only).
 
-## Phase 3: go to object and definition search
+## Phase 3: go to object and definition search (done 2026-12-26)
 
-The TUI side of what pgmo (`Search`, `SearchColumns`, `SearchDefinitions`) and
-the CLI's `object search` already do. goSSMS has no object search dialog to
-port, so check once more at build time and otherwise design it here.
-
-### Dialog
-
-- Opened from Tools > Find Object... and from a database's context menu.
-  Key: `Ctrl+P` (no existing binding found).
-- Fields: text, database (defaults to the selected one), mode, kinds, "include
-  system objects".
-- Modes: **Names**, **Columns**, **Definitions**.
-- Results grid: type, schema, name, table or column.
-- Actions: Enter shows the object in Object Explorer; also Script As and
-  Properties; for a definition hit, open the script with the first match
-  selected.
-
-### Behaviour
-
-- Names mode searches as you type, debounced, with the previous query
-  cancelled. Definitions mode searches on Enter only.
-- Matching follows the existing rules (`decisions.md` § Filters fold typed
-  text): names fold as identifiers, definition text is matched as written.
-- Cap the result count and say when it is cut.
-- One database at a time. "All databases" would open a pool per database;
-  leave it out.
-
-### Work
-
-- **Reveal in Object Explorer** is the main new code: expand database, schema
-  or folder and select, with Group by Schema on or off, filters active, system
-  folders, triggers under their table. Reuse the follow logic used after a
-  rename (`object_explorer.go`). A filtered-out object needs a message, not a
-  silent failure.
-- Fuzzy matching is **not** in this phase: pgmo matches substrings. Rank exact,
-  then prefix, then substring on the client. Add fuzzy later only if this
-  proves too weak.
-
-**Done when** each result kind can be revealed in both tree layouts, on a
-database with thousands of objects, without blocking the UI.
+Settled choices are in `decisions.md` § Find Object.
 
 ## Phase 4: health report
 

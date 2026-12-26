@@ -2436,3 +2436,29 @@ Each checked on `pg19` (19.0), 2026-12-26, and hidden before 19.
   `BUFFERS` count does not, and Node Properties shows every key EXPLAIN reports.
 - **New settings need no list**: completion and Server Properties read
   `pg_settings`.
+
+## Find Object
+
+Tools > Find Object... (`Ctrl+P`), pgMS's own: gossms has none (2026-12-26).
+
+- **Enter is one rule**: hits that do not answer the form yet are searched for,
+  hits that do are acted on. Names and columns also search 250 ms after the last
+  key; definitions on Enter alone, since the server renders each view.
+- **On a definition hit Enter opens the definition**, the first match in its body
+  selected and set as the editor's search (F3); in the other modes it shows the
+  object in Object Explorer. Every action is on every hit's context menu.
+- **All hits are read, ranked here, and the first 1000 shown**, the full count
+  said. A limit on the server would cut before the ranking and lose an exact
+  match. Substring matching only, no fuzzy.
+- **A name may be qualified**: `schema.name`, or for a column `table.column`
+  and `schema.table.column`. What is before a dot is matched exactly, as SQL
+  reads it, and the last part as a substring; `app.` lists the schema. A name
+  holding a dot is typed in double quotes. `object search` reads it the same
+  way (`internal/objsearch`).
+- **One kind or all**, a dropdown rather than ticks; a definition has only the
+  kinds that have one.
+- **A column's Script As and Properties are its relation's.**
+- **One database at a time**: PostgreSQL binds a connection to one, so "all"
+  would open a pool per database.
+- **A filter is never lifted to show a hit**: the status line names it and its
+  folder is selected, for Remove Filter.

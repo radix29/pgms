@@ -3292,7 +3292,7 @@
     {
       "path": "object search",
       "summary": "Find objects by name, by text in their definition, or by column name",
-      "description": "Looks in the connection's database for <text>, outside the system schemas unless --include-system. --in name (default) finds the objects object list lists, schemas aside, whose name contains the text, folded as an identifier (unquoted lower-cased, \"Quoted\" kept). --in definition finds the views, materialized views, functions and procedures whose definition contains the text as written, case and all — a view's query as the server renders it, a routine's body (a C or internal function has none). --in column finds the columns of tables, views, materialized views and foreign tables whose name contains the text, folded as an identifier, adding the column and its data type to each row. % and _ are literal.",
+      "description": "Looks in the connection's database for <text>, outside the system schemas unless --include-system. --in name (default) finds the objects object list lists, schemas aside, whose name contains the text, folded as an identifier (unquoted lower-cased, \"Quoted\" kept). --in definition finds the views, materialized views, functions and procedures whose definition contains the text as written, case and all — a view's query as the server renders it, a routine's body (a C or internal function has none). --in column finds the columns of tables, views, materialized views and foreign tables whose name contains the text, folded as an identifier, adding the column and its data type to each row. % and _ are literal. A name may be qualified, what is before a dot matched exactly: schema.name, or for a column table.column or schema.table.column; \"app.\" finds all of schema app.",
       "operationClass": "read",
       "arguments": [
         {
@@ -3448,6 +3448,7 @@
       ],
       "examples": [
         "pgms object search -p dev customer",
+        "pgms object search -p dev app.customer",
         "pgms object search -p dev customer_id --in column",
         "pgms object search -p dev \"now()\" --in definition -o json"
       ]

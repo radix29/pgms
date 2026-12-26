@@ -25,6 +25,9 @@ type drillHint struct {
 	// next, when set, takes the child found in place of selecting it: an
 	// embedded grid's drill, which first finds its folder (drillIntoRow).
 	next func(*explorerNode)
+	// miss, when set, is told that parent's children hold no such child
+	// (explorer_reveal.go); without it the drill just ends.
+	miss func()
 	// source is the pane the drill came from, sourceRow and sourceRevision
 	// its cursor and rows then, and panelsFocused where the keys went: a drill
 	// that lands after any of them changed was superseded (landDrill).
@@ -96,7 +99,7 @@ func (a *App) drillIntoRow(db *DetailBrowser, row int) bool {
 		func(real *explorerNode) {
 			a.explorer.DrillInto(real, match)
 			sourced()
-		})
+		}, nil)
 	return true
 }
 
@@ -149,12 +152,12 @@ func (db *DetailBrowser) drillMatch(row int) func(*explorerNode) bool {
 // or a node above it, cancels that. No child matching leaves the selection on
 // parent.
 func (oe *ObjectExplorer) DrillInto(parent *explorerNode, match func(*explorerNode) bool) {
-	oe.drillInto(parent, match, nil)
+	oe.drillInto(parent, match, nil, nil)
 }
 
 // drillInto is DrillInto, handing the child found to next, when set, in
-// place of selecting it.
-func (oe *ObjectExplorer) drillInto(parent *explorerNode, match func(*explorerNode) bool, next func(*explorerNode)) {
+// place of selecting it, and calling miss, when set, if there is none.
+func (oe *ObjectExplorer) drillInto(parent *explorerNode, match func(*explorerNode) bool, next func(*explorerNode), miss func()) {
 	oe.drill = nil
 	if parent.detailsStale {
 		// The pane lists what the tree has not read yet.
@@ -163,10 +166,10 @@ func (oe *ObjectExplorer) drillInto(parent *explorerNode, match func(*explorerNo
 		oe.tree.Reload(parent)
 	}
 	if parent.Loaded {
-		oe.selectDrillChild(parent, match, next)
+		oe.selectDrillChild(parent, match, next, miss)
 		return
 	}
-	oe.drill = &drillHint{parent: parent, match: match, next: next, panelsFocused: oe.app.panels.Focused()}
+	oe.drill = &drillHint{parent: parent, match: match, next: next, miss: miss, panelsFocused: oe.app.panels.Focused()}
 	if !parent.Expanded {
 		oe.tree.Expand(parent)
 	}
@@ -192,12 +195,15 @@ func (oe *ObjectExplorer) landDrill(n *explorerNode) {
 	if h.source != nil && (h.source.grid.SelectedRow() != h.sourceRow || h.source.rowRevision != h.sourceRevision) {
 		return
 	}
-	oe.selectDrillChild(n, h.match, h.next)
+	oe.selectDrillChild(n, h.match, h.next, h.miss)
 }
 
-func (oe *ObjectExplorer) selectDrillChild(parent *explorerNode, match func(*explorerNode) bool, next func(*explorerNode)) {
+func (oe *ObjectExplorer) selectDrillChild(parent *explorerNode, match func(*explorerNode) bool, next func(*explorerNode), miss func()) {
 	c := drillChild(parent, match)
 	if c == nil {
+		if miss != nil {
+			miss()
+		}
 		return
 	}
 	parent.Expanded = true

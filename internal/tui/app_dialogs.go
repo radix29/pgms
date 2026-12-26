@@ -99,6 +99,7 @@ func (a *App) propsDialog() *dialogs.PropertiesDialog {
 func (a *App) connectDialog() *ConnectDialog       { return dialogOf(a, NewConnectDialog) }
 func (a *App) deviceCodeDialog() *DeviceCodeDialog { return dialogOf(a, NewDeviceCodeDialog) }
 func (a *App) findDialog() *FindReplaceDialog      { return dialogOf(a, NewFindReplaceDialog) }
+func (a *App) findObjectDialog() *FindObjectDialog { return dialogOf(a, NewFindObjectDialog) }
 func (a *App) filterDialog() *FilterDialog         { return dialogOf(a, NewFilterDialog) }
 func (a *App) propDialog() *PropDialog             { return dialogOf(a, NewPropDialog) }
 func (a *App) noticesDialog() *NoticesDialog       { return dialogOf(a, NewNoticesDialog) }
