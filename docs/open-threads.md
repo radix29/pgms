@@ -55,12 +55,12 @@ Offline tests pass; Browser is live-tested on Azure PostgreSQL and MSIT Fabric.
 
 ## Environment: what the lab can and cannot do
 
-`testing.md` is the source of truth for hosts and access. All four clusters:
+`testing.md` is the source of truth for hosts and access. All clusters:
 
 - `shared_preload_libraries = 'pg_stat_statements,pg_cron'`, `wal_level = logical`,
   `cron.database_name = 'radu'`, `cron.use_background_workers = on`; both
   extensions created in `radu` (`pg_stat_statements` 1.10 on 15/16, 1.11 on 17,
-  1.12 on 18; `pg_cron` 1.6).
+  1.12 on 18, 1.13 on 19; `pg_cron` 1.6).
 - pg_cron jobs fail with "connection failed" (the worker has no SCRAM
   password): tests that schedule jobs must unschedule them and delete their
   `cron.job_run_details` rows.
@@ -74,6 +74,10 @@ Offline tests pass; Browser is live-tested on Azure PostgreSQL and MSIT Fabric.
 
 ## Not driven live
 
+- **Health Report** checks the lab has no condition for, tested against fakes
+  only: `trust` and unreadable `pg_hba.conf` lines, prepared transactions
+  (`max_prepared_transactions = 0`), lost or far-behind slots, multixact age, a
+  standby.
 - **pg_cron jobs as a non-superuser with EXECUTE on `cron.alter_job`**: change
   and disable.
 - **As a role without `pg_read_all_stats`**: the replication dashboard's note.

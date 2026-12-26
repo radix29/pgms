@@ -1,6 +1,6 @@
 // Package maintenance is the Maintenance menu without a screen: VACUUM,
-// ANALYZE, REINDEX, CLUSTER and REFRESH MATERIALIZED VIEW on a database, a
-// relation or an index, run through pgmo's write methods on a session of
+// ANALYZE, REINDEX, CLUSTER, REPACK (19) and REFRESH MATERIALIZED VIEW on a
+// database, a relation or an index, run through pgmo's write methods on a session of
 // its own, with the command's progress read from pg_stat_progress_* as it
 // runs (P10.4).
 //
@@ -38,6 +38,8 @@ const (
 	Reindex
 	Cluster
 	Refresh
+	// Repack is PostgreSQL 19's; pgmo refuses it on an older server.
+	Repack
 )
 
 // Scope is what a command acts on.
@@ -49,8 +51,8 @@ const (
 	ScopeDatabase Scope = iota
 	// ScopeRelation is one table or materialized view.
 	ScopeRelation
-	// ScopeIndex is one index: REINDEX INDEX, or CLUSTER its relation
-	// USING it.
+	// ScopeIndex is one index: REINDEX INDEX, or CLUSTER or REPACK its
+	// relation USING it.
 	ScopeIndex
 )
 
@@ -75,10 +77,14 @@ type Op struct {
 	Command Command
 	Target  Target
 
-	// Full, Freeze and Analyze are VACUUM's FULL, FREEZE and ANALYZE.
+	// Full, Freeze and Analyze are VACUUM's FULL, FREEZE and ANALYZE; Analyze
+	// is REPACK's too.
 	Full, Freeze, Analyze bool
-	// Concurrently is REINDEX's and REFRESH's CONCURRENTLY.
+	// Concurrently is REINDEX's, REFRESH's and REPACK's CONCURRENTLY.
 	Concurrently bool
+	// UsingIndex is REPACK's USING INDEX with no index named: each relation in
+	// the order of the index it was last clustered on. ScopeIndex names one.
+	UsingIndex bool
 }
 
 // Statement is the op as a person reads it: "VACUUM (FULL)", "REINDEX
@@ -113,6 +119,20 @@ func (o Op) Statement() string {
 			return "REFRESH MATERIALIZED VIEW CONCURRENTLY"
 		}
 		return "REFRESH MATERIALIZED VIEW"
+	case Repack:
+		s := "REPACK"
+		switch {
+		case o.Analyze && o.Concurrently:
+			s += " (ANALYZE, CONCURRENTLY)"
+		case o.Analyze:
+			s += " (ANALYZE)"
+		case o.Concurrently:
+			s += " (CONCURRENTLY)"
+		}
+		if o.UsingIndex {
+			s += " USING INDEX"
+		}
+		return s
 	}
 	return "?"
 }
@@ -142,6 +162,7 @@ func (o Op) write(ctx context.Context, srv *pgmo.Server) error {
 	d := srv.DatabaseRef(t.DBName)
 	vac := pgmo.VacuumOptions{Full: o.Full, Freeze: o.Freeze, Analyze: o.Analyze}
 	reidx := pgmo.ReindexOptions{Concurrently: o.Concurrently}
+	repack := pgmo.RepackOptions{Analyze: o.Analyze, Concurrently: o.Concurrently, UsingIndex: o.UsingIndex}
 	switch t.Scope {
 	case ScopeDatabase:
 		switch o.Command {
@@ -151,6 +172,8 @@ func (o Op) write(ctx context.Context, srv *pgmo.Server) error {
 			return d.Analyze(ctx, pgmo.AnalyzeOptions{})
 		case Reindex:
 			return d.Reindex(ctx, reidx)
+		case Repack:
+			return d.Repack(ctx, repack)
 		}
 	case ScopeRelation:
 		if t.MaterializedView {
@@ -164,6 +187,8 @@ func (o Op) write(ctx context.Context, srv *pgmo.Server) error {
 				return m.Analyze(ctx, pgmo.AnalyzeOptions{})
 			case Reindex:
 				return m.Reindex(ctx, reidx)
+			case Repack:
+				return m.Repack(ctx, repack)
 			}
 			break
 		}
@@ -175,11 +200,14 @@ func (o Op) write(ctx context.Context, srv *pgmo.Server) error {
 			return tb.Analyze(ctx, pgmo.AnalyzeOptions{})
 		case Reindex:
 			return tb.Reindex(ctx, reidx)
+		case Repack:
+			return tb.Repack(ctx, repack)
 		}
 	case ScopeIndex:
 		var rel interface {
 			ReindexIndex(context.Context, string, pgmo.ReindexOptions) error
 			Cluster(context.Context, pgmo.ClusterOptions) error
+			Repack(context.Context, pgmo.RepackOptions) error
 		} = d.TableRef(t.Schema, t.Relation)
 		if t.MaterializedView {
 			rel = d.MaterializedViewRef(t.Schema, t.Relation)
@@ -189,6 +217,9 @@ func (o Op) write(ctx context.Context, srv *pgmo.Server) error {
 			return rel.ReindexIndex(ctx, t.Index, reidx)
 		case Cluster:
 			return rel.Cluster(ctx, pgmo.ClusterOptions{Index: t.Index})
+		case Repack:
+			repack.Index = t.Index
+			return rel.Repack(ctx, repack)
 		}
 	}
 	return fmt.Errorf("%s on %s: %w", o.Statement(), t.Object(), errNotOffered)

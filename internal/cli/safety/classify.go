@@ -20,7 +20,7 @@
 //     pg_reload_conf, …) admin.
 //   - DO and EXECUTE of a statement not prepared in the script are SQL the
 //     classifier cannot see; CALL runs a procedure body it does not read.
-//   - VACUUM, ANALYZE, CLUSTER, REINDEX and TRUNCATE are ddl, as gossms's
+//   - VACUUM, ANALYZE, CLUSTER, REPACK, REINDEX and TRUNCATE are ddl, as gossms's
 //     UPDATE STATISTICS and TRUNCATE TABLE are; REINDEX SYSTEM/DATABASE,
 //     CHECKPOINT, LOAD, GRANT, REVOKE and databases, roles, tablespaces,
 //     replication, foreign servers and extensions are admin.
@@ -321,6 +321,9 @@ func leaderRule(st *Statement, toks []token, prepared map[string]Statement) int 
 			st.Flags = FlagNotInTransaction // every table at once
 		}
 		return -1
+	case "REPACK":
+		repack(st, toks)
+		return -1
 	case "REINDEX":
 		reindex(st, toks)
 		return -1
@@ -422,6 +425,9 @@ func leaderRule(st *Statement, toks []token, prepared map[string]Statement) int 
 		return -1
 	case "RESET":
 		resetStatement(st, toks)
+		return -1
+	case "WAIT": // WAIT FOR LSN (19) waits for WAL and changes nothing
+		st.Class, st.Leader = spec.ClassRead, "WAIT FOR"
 		return -1
 	case "SHOW", "FETCH", "MOVE", "CLOSE", "LISTEN", "UNLISTEN", "DEALLOCATE":
 		st.Class = spec.ClassRead
@@ -551,20 +557,60 @@ func maintTarget(toks []token, i int) string {
 	return objectName(toks, i)
 }
 
+// repack classifies REPACK (19): ddl, as the CLUSTER and VACUUM FULL it stands
+// for, and never in a transaction block with ANALYZE, CONCURRENTLY or for every
+// table at once (REPACK, REPACK USING INDEX).
+func repack(st *Statement, toks []token) {
+	st.Class = spec.ClassDDL
+	concurrent, analyze, i := boolOptions(toks, 1)
+	if concurrent || analyze {
+		st.Flags |= FlagNotInTransaction
+	}
+	if i < len(toks) && !toks[i].is("USING") {
+		st.Object = objectName(toks, i)
+	}
+	if st.Object == "" {
+		st.Flags |= FlagNotInTransaction
+	}
+}
+
+// boolOptions reads the parenthesized options a REPACK or REINDEX may have at
+// toks[i], reporting whether CONCURRENTLY and ANALYZE (or ANALYSE) are on, the
+// last of a repeated option winning, and the index past them.
+func boolOptions(toks []token, i int) (concurrent, analyze bool, next int) {
+	if i >= len(toks) || !toks[i].punct("(") {
+		return false, false, i
+	}
+	for i < len(toks) && !(toks[i].punct(")") && toks[i].depth == 0) {
+		switch {
+		case toks[i].is("CONCURRENTLY"):
+			concurrent = optionOn(toks, i+1)
+		case toks[i].is("ANALYZE") || toks[i].is("ANALYSE"):
+			analyze = optionOn(toks, i+1)
+		}
+		i++
+	}
+	return concurrent, analyze, i + 1
+}
+
+// optionOn reads a boolean option's value at toks[i]: on when there is none,
+// off for false, off or 0, quoted or not.
+func optionOn(toks []token, i int) bool {
+	if i >= len(toks) {
+		return true
+	}
+	v := strings.Trim(toks[i].raw, "'")
+	return !strings.EqualFold(v, "false") && !strings.EqualFold(v, "off") && v != "0"
+}
+
 // reindex classifies REINDEX: ddl, admin for SYSTEM and DATABASE (every
 // index of the catalog or the database), and never in a transaction block
 // for those or CONCURRENTLY.
 func reindex(st *Statement, toks []token) {
 	st.Class = spec.ClassDDL
-	i := 1
-	if i < len(toks) && toks[i].punct("(") {
-		for i < len(toks) && !(toks[i].punct(")") && toks[i].depth == 0) {
-			if toks[i].is("CONCURRENTLY") {
-				st.Flags |= FlagNotInTransaction
-			}
-			i++
-		}
-		i++
+	concurrent, _, i := boolOptions(toks, 1)
+	if concurrent {
+		st.Flags |= FlagNotInTransaction
 	}
 	if i >= len(toks) {
 		return

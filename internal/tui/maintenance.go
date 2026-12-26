@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/radix29/pgmo"
 	"github.com/radix29/pgmo/pgsql"
 	"github.com/radix29/pgms/internal/db"
 	"github.com/radix29/pgms/internal/maintenance"
@@ -13,7 +14,7 @@ import (
 )
 
 // maintenance.go is Object Explorer's Maintenance cascade (P10.4): VACUUM,
-// ANALYZE, REINDEX, CLUSTER and REFRESH MATERIALIZED VIEW on a database, a
+// ANALYZE, REINDEX, CLUSTER, REPACK and REFRESH MATERIALIZED VIEW on a database, a
 // table, a materialized view or an index — PostgreSQL's counterpart of
 // gossms's index Rebuild/Reorganize and Update Statistics
 // (explorer_index_actions.go), and run as gossms runs those: confirmed,
@@ -29,7 +30,7 @@ type maintenanceVerb struct {
 }
 
 // The verbs, by what they act on. A relation's VACUUM and ANALYZE are also
-// the database owner's (VacuumRights); REINDEX, CLUSTER and REFRESH its
+// the database owner's (VacuumRights); REINDEX, CLUSTER, REPACK and REFRESH its
 // owner's alone (MaintainRights); a database's its owner's
 // (DatabaseMaintainRights). All but a database's need USAGE on the schema too.
 var (
@@ -49,6 +50,21 @@ var (
 		{label: "Refresh Data Concurrently...", op: maintenance.Op{Command: maintenance.Refresh, Concurrently: true}},
 	}
 	clusterVerb = maintenanceVerb{label: "Cluster on This Index...", op: maintenance.Op{Command: maintenance.Cluster}}
+	// The REPACK verbs are 19's (maintenanceVerbsFor). A whole database is
+	// offered it: the server has no ANALYZE or CONCURRENTLY for that.
+	repackVerbs = []maintenanceVerb{
+		{label: "Repack...", op: maintenance.Op{Command: maintenance.Repack}},
+		{label: "Repack Analyze...", op: maintenance.Op{Command: maintenance.Repack, Analyze: true}},
+		{label: "Repack Concurrently...", op: maintenance.Op{Command: maintenance.Repack, Concurrently: true}},
+	}
+	repackIndexVerbs = []maintenanceVerb{
+		{label: "Repack on This Index...", op: maintenance.Op{Command: maintenance.Repack}},
+		{label: "Repack on This Index Concurrently...", op: maintenance.Op{Command: maintenance.Repack, Concurrently: true}},
+	}
+	repackDatabaseVerbs = []maintenanceVerb{
+		{label: "Repack...", op: maintenance.Op{Command: maintenance.Repack}},
+		{label: "Repack Clustered Tables...", op: maintenance.Op{Command: maintenance.Repack, UsingIndex: true}},
+	}
 	// databaseVerbs leave out FULL and FREEZE: a whole database rewritten
 	// under exclusive locks, or every row frozen, is a script's job.
 	databaseVerbs = []maintenanceVerb{
@@ -79,19 +95,26 @@ func maintenanceTarget(n nodeData) (maintenance.Target, bool) {
 	return maintenance.Target{}, false
 }
 
-// maintenanceVerbsFor is n's cascade, groups separated by nil.
-func maintenanceVerbsFor(n nodeData) [][]maintenanceVerb {
+// maintenanceVerbsFor is n's cascade on a server of version v, in groups.
+func maintenanceVerbsFor(n nodeData, v pgmo.ServerVersion) [][]maintenanceVerb {
+	var groups [][]maintenanceVerb
+	repack := repackVerbs
 	switch n.Type {
 	case NodeDatabase:
-		return [][]maintenanceVerb{databaseVerbs}
+		groups, repack = [][]maintenanceVerb{databaseVerbs}, repackDatabaseVerbs
 	case NodeTable:
-		return [][]maintenanceVerb{vacuumVerbs, reindexVerbs}
+		groups = [][]maintenanceVerb{vacuumVerbs, reindexVerbs}
 	case NodeMaterializedView:
-		return [][]maintenanceVerb{refreshVerbs, vacuumVerbs, reindexVerbs}
+		groups = [][]maintenanceVerb{refreshVerbs, vacuumVerbs, reindexVerbs}
 	case NodeIndex:
-		return [][]maintenanceVerb{reindexVerbs, {clusterVerb}}
+		groups, repack = [][]maintenanceVerb{reindexVerbs, {clusterVerb}}, repackIndexVerbs
+	default:
+		return nil
 	}
-	return nil
+	if v >= pgmo.PostgreSQL19 {
+		groups = append(groups, repack)
+	}
+	return groups
 }
 
 // maintenanceRights is the right groups op needs on t's kind of target, each
@@ -126,13 +149,22 @@ func maintenanceGateTarget(node *explorerNode) gate.Target {
 
 // maintenanceWithheld is why op on n is withheld whatever the role holds, ""
 // when it is not: a database no one may connect to cannot run a statement,
-// and CLUSTER and CONCURRENTLY refuse some objects.
+// and CLUSTER, REPACK and CONCURRENTLY refuse some objects.
 func maintenanceWithheld(n nodeData, op maintenance.Op) string {
 	switch {
 	case n.Type == NodeDatabase && n.Disabled:
 		return "it allows no connections"
 	case op.Command == maintenance.Cluster:
 		return n.NoCluster
+	case op.Command == maintenance.Repack:
+		switch {
+		case n.Type == NodeIndex && n.NoCluster != "":
+			return n.NoCluster
+		case op.Concurrently:
+			return n.NoRepackConcurrent
+		case op.Analyze && n.Partitioned:
+			return "one partition at a time"
+		}
 	case op.Concurrently && (op.Command == maintenance.Refresh || n.Type == NodeIndex):
 		return n.NoConcurrent
 	}
@@ -151,7 +183,7 @@ func (a *App) maintenanceMenuItems(node *explorerNode) []controls.MenuItem {
 	sc := resolveConn(node)
 	gt := maintenanceGateTarget(node)
 	var sub []controls.MenuItem
-	for i, group := range maintenanceVerbsFor(d) {
+	for i, group := range maintenanceVerbsFor(d, gate.FactsOf(sc).Version) {
 		if i > 0 {
 			sub = append(sub, controls.MenuItem{Divider: true})
 		}
@@ -237,6 +269,8 @@ func maintenancePrompt(op maintenance.Op) (title, prompt string) {
 		prompt = fmt.Sprintf("Rewrite %s in the order of index %s? It runs under an ACCESS EXCLUSIVE lock: every "+
 			"read and write of %s waits until it finishes. It needs free disk for the new copy, and the index is "+
 			"marked as the one a later CLUSTER of %s uses.", rel, obj, rel, rel)
+	case maintenance.Repack:
+		return "Repack", repackPrompt(op)
 	case maintenance.Refresh:
 		title = "Refresh Materialized View"
 		if op.Concurrently {
@@ -249,6 +283,39 @@ func maintenancePrompt(op maintenance.Op) (title, prompt string) {
 			"ACCESS EXCLUSIVE lock: every read of %s waits until it finishes.", obj, obj)
 	}
 	return
+}
+
+// repackPrompt is REPACK's confirmation text: which of the statements it
+// replaces it does the work of, and its lock.
+func repackPrompt(op maintenance.Op) string {
+	t := op.Target
+	if t.Scope == maintenance.ScopeDatabase {
+		if op.UsingIndex {
+			return fmt.Sprintf("Repack every table in database %s that was clustered before, each in its index's order, as "+
+				"CLUSTER does? Each is rewritten under an ACCESS EXCLUSIVE lock: every read and write of it waits meanwhile. "+
+				"It needs free disk for each new copy. A table the role may not repack is skipped, without a warning.", t.Object())
+		}
+		return fmt.Sprintf("Repack every table and materialized view in database %s, the system catalogs included, as VACUUM FULL "+
+			"does? Each is rewritten without its dead space under an ACCESS EXCLUSIVE lock: every read and write of it waits "+
+			"meanwhile. It needs free disk for each new copy. A table the role may not repack is skipped, with a warning.", t.Object())
+	}
+	rel := pgsql.QualifiedName(t.Schema, t.Relation)
+	what := fmt.Sprintf("Repack %s? It is rewritten without its dead space, which goes back to the operating system, as "+
+		"VACUUM FULL does", rel)
+	if t.Scope == maintenance.ScopeIndex {
+		what = fmt.Sprintf("Repack %s in the order of index %s, as CLUSTER does? It is rewritten, and the index is marked as "+
+			"the one a later REPACK or CLUSTER of it uses", rel, t.Object())
+	}
+	if op.Analyze {
+		what += ", and its statistics are updated"
+	}
+	if op.Concurrently {
+		return what + ". Reads and writes go on meanwhile, but for an ACCESS EXCLUSIVE lock at the end, to swap the new copy in. " +
+			"It needs free disk for the copy and a replication slot. A transaction still using a snapshot older than " +
+			"the REPACK then sees the table empty."
+	}
+	return what + fmt.Sprintf(". It runs under an ACCESS EXCLUSIVE lock: every read and write of %s waits until it finishes. "+
+		"It needs free disk for the new copy.", rel)
 }
 
 // maintenanceAllowed re-checks, before anything runs, what the menu item
@@ -305,7 +372,7 @@ func maintenanceDone(op maintenance.Op) string {
 	case maintenance.ScopeDatabase:
 		what = "database " + what
 	case maintenance.ScopeIndex:
-		if op.Command == maintenance.Cluster {
+		if op.Command == maintenance.Cluster || op.Command == maintenance.Repack {
 			what = pgsql.QualifiedName(op.Target.Schema, op.Target.Relation) + " using " + pgsql.QuoteIdent(op.Target.Index)
 		} else {
 			what = "index " + what
@@ -358,8 +425,8 @@ func (a *App) runMaintenance(sc *db.ServerConn, node *explorerNode, title string
 // afterMaintenance re-reads what op may have changed, after a cancel too
 // (it may have arrived once the command was done): the Details pane's
 // statistics (last vacuum, row and size estimates); an index folder after a
-// REINDEX or CLUSTER (an index CONCURRENTLY failed to swap is left behind,
-// invalid, and CLUSTER marks one); a materialized view's listing after
+// REINDEX, CLUSTER or REPACK on it (an index CONCURRENTLY failed to swap is left
+// behind, invalid, and the other two mark one); a materialized view's listing after
 // REFRESH (populated).
 func (a *App) afterMaintenance(sc *db.ServerConn, node *explorerNode, op maintenance.Op) {
 	a.detailBrowser.Invalidate(a, node)

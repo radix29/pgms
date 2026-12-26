@@ -12,6 +12,7 @@ import (
 	"github.com/radix29/pgmo/pgsql"
 	"github.com/radix29/pgms/internal/cli/output"
 	"github.com/radix29/pgms/internal/cli/spec"
+	"github.com/radix29/pgms/internal/objsearch"
 )
 
 // The object commands' options (--schema and --name are db table-sizes' and
@@ -110,7 +111,9 @@ func ObjectCommands(d Deps) []*spec.Command {
 				"contains the text as written, case and all — a view's query as the server renders it, a " +
 				"routine's body (a C or internal function has none). --in column finds the columns of tables, " +
 				"views, materialized views and foreign tables whose name contains the text, folded as an " +
-				"identifier, adding the column and its data type to each row. % and _ are literal.",
+				"identifier, adding the column and its data type to each row. % and _ are literal. A name may be " +
+				"qualified, what is before a dot matched exactly: schema.name, or for a column table.column or " +
+				"schema.table.column; \"app.\" finds all of schema app.",
 			Args: []spec.Arg{{Name: "text", Help: "The text to find", Required: true}},
 			Options: append(ConnectOptions(),
 				spec.Option{Name: optIn, Type: spec.TypeEnum, Enum: []string{searchName, searchDefinition, searchColumn},
@@ -121,6 +124,7 @@ func ObjectCommands(d Deps) []*spec.Command {
 			Run:   d.objectSearch,
 			Examples: []string{
 				`pgms object search -p dev customer`,
+				`pgms object search -p dev app.customer`,
 				`pgms object search -p dev customer_id --in column`,
 				`pgms object search -p dev "now()" --in definition -o json`,
 			},
@@ -258,9 +262,21 @@ func (d Deps) objectList(ctx context.Context, inv *spec.Invocation) (*output.Res
 
 func (d Deps) objectSearch(ctx context.Context, inv *spec.Invocation) (*output.Result, error) {
 	text := inv.Args[0]
-	if strings.TrimSpace(text) == "" {
+	in := inv.Values[optIn].(string)
+	if strings.TrimSpace(text) == "" || in != searchDefinition && objsearch.Blank(text) {
 		return nil, usageError("the search text is empty", "Give the text to find: pgms object search <text>.")
 	}
+	var f pgmo.ObjectFilter
+	var contains []pgmo.TextCriterion
+	if in != searchDefinition {
+		name, qualified, err := objsearch.Parse(text, in == searchColumn)
+		if err != nil {
+			return nil, usageError(fmt.Sprintf("the name %s has too many parts", text), strings.ToUpper(err.Error()[:1])+err.Error()[1:]+".")
+		}
+		f = qualified
+		contains = []pgmo.TextCriterion{{Op: pgmo.TextContains, Value: name}}
+	}
+	f.System = systemFilter(inv)
 	res := &output.Result{}
 	dbase, done, err := d.connectDatabase(ctx, inv, res)
 	if err != nil {
@@ -268,12 +284,10 @@ func (d Deps) objectSearch(ctx context.Context, inv *spec.Invocation) (*output.R
 	}
 	defer done()
 
-	f := pgmo.ObjectFilter{System: systemFilter(inv)}
-	contains := []pgmo.TextCriterion{{Op: pgmo.TextContains, Value: text}}
 	set := output.Set{Columns: []output.Column{
 		{Name: "schema", Type: "text"}, {Name: "name", Type: "text"}, {Name: "type", Type: "text"},
 	}}
-	switch inv.Values[optIn].(string) {
+	switch in {
 	case searchColumn:
 		found, err := dbase.SearchColumns(ctx, contains, f)
 		if err != nil {
@@ -287,7 +301,7 @@ func (d Deps) objectSearch(ctx context.Context, inv *spec.Invocation) (*output.R
 		}
 	default:
 		var found []pgmo.SearchResult
-		if inv.Values[optIn].(string) == searchDefinition {
+		if in == searchDefinition {
 			found, err = dbase.SearchDefinitions(ctx, text, f)
 		} else {
 			f.Name = contains

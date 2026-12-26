@@ -11,7 +11,7 @@ var builtinTypes = pgtype.NewMap()
 
 // moreBuiltinTypes are pg_type's names of the built-in types pgx's map leaves
 // out. A built-in type's OID is fixed for good; the list is the same on pg15 to
-// pg18 (checked against each).
+// pg18, and 19 adds to it (checked against each).
 var moreBuiltinTypes = map[uint32]string{
 	22:   "int2vector",
 	24:   "regproc",
@@ -34,6 +34,7 @@ var moreBuiltinTypes = map[uint32]string{
 	1266: "timetz",
 	1270: "_timetz",
 	1790: "refcursor",
+	2173: "pg_parameter_acl",
 	2201: "_refcursor",
 	2202: "regprocedure",
 	2203: "regoper",
@@ -96,6 +97,8 @@ var moreBuiltinTypes = map[uint32]string{
 	6153: "_tstzmultirange",
 	6155: "_datemultirange",
 	6157: "_int8multirange",
+	6490: "regdatabase",
+	6491: "_regdatabase",
 }
 
 // BuiltinTypeName is the name of the built-in type oid as pg_type spells it

@@ -78,8 +78,8 @@ func (g *grantFake) server(t *testing.T) *pgmotest.Fake {
 			[]string{}, false, false, int64(-1), false}
 		types := []uint32{pgtype.OIDOID, text, text, text, boolean, text, text, text, boolean, text, text,
 			pgtype.TextArrayOID, pgtype.TextArrayOID, text, pgtype.TextArrayOID, boolean, boolean, pgtype.Int8OID, boolean}
-		return pgmotest.Result{Types: append(append(types, grantACLTypes...), text, text, text, text, text, text),
-			Rows: [][]any{append(append(row, g.acl("")...), "", "d", "", "", "heap", "")}}
+		return pgmotest.Result{Types: append(append(types, grantACLTypes...), text, text, boolean, text, text, text, text),
+			Rows: [][]any{append(append(row, g.acl("")...), "", "d", false, "", "", "heap", "")}}
 	})
 	d.On("a.attislocal", func(pgmotest.Query) pgmotest.Result {
 		text, boolean, i4, i8 := uint32(pgtype.TextOID), uint32(pgtype.BoolOID), uint32(pgtype.Int4OID), uint32(pgtype.Int8OID)

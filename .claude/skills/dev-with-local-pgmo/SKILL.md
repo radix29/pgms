@@ -17,7 +17,7 @@ Nothing to uncomment; just edit both repos.
 
 Build and test *inside* `~/go/pgmo` (`go build ./...`, `go test ./...`, and
 the live tests the change touches against `service=pg15` and
-`service=pg18`) before relying on a change from pgms — a pgms build only
+`service=pg19`) before relying on a change from pgms — a pgms build only
 compiles the packages it imports.
 
 Once the change is tagged and pushed, comment the `replace` out and bump the

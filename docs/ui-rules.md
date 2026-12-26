@@ -219,6 +219,11 @@ Added as code lands.
   Delete once its rows changed (`confirmDeleteObjectsWhen`); a filter on a
   retired folder is refused. Tests: `detail_browser_lifecycle_test.go`,
   `explorer_ownership_test.go`.
+- **Going to an object from outside the tree is `ObjectExplorer.Reveal`**, given
+  the steps `locateObject` read: never a walk of its own. Each step is a
+  `drillInto`, whose `miss` says the child is not listed; a folder loaded before
+  the object existed is read once more first, a filtered one is not. Tests:
+  `find_object_test.go`, `TestLiveRevealFoundObjects`.
 - **A Details result cut short is shown, never cached** (gossms `c59fbb7`,
   `b3b4501`): a loader that turns a failed read into N/A sets `uncacheable`
   through `summaryRetryable`, passing each error by itself. A lasting
@@ -289,6 +294,15 @@ Added as code lands.
   keys around it. Setters are silent: a programmatic row change resets
   `Details.Scroll` itself. `ReserveField` keeps the filter while buttons fold
   into More. Tests: `log_viewer_panel_test.go`.
+- **The Health Report uses the same shell** (`health_panel.go`). Its rows are
+  rebuilt only by `showRows`, which keeps the cursor on its finding; a landed Go
+  to Object acts only while the panel is active, focused and on that row. What
+  was not checked is always a row. Tests: `health_panel_test.go`.
+- **What-If Index opens its comparison behind the user's back only as a tab**
+  (`setWhatIf`): the panel is added always, but activated only when the query
+  window is still in front (`QueryPanel.inFront`), as is the prompt for a
+  missing extension. Work that ends in the background and opens something asks
+  `inFront` first. Tests: `what_if_test.go`.
 - **A multi-choice menu is a `containers.ChecklistSelector`** (gossms
   `4152edc`; Select Files...): `ChecklistStaged` ticks a draft seeded on each
   showing, and only its last entry commits. It opens at `ToolRow.MenuAnchor`

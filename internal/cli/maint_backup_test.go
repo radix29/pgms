@@ -38,7 +38,7 @@ func runDumpTool(t *testing.T, ran *[]string, argv ...string) (int, map[string]a
 		return &db.ServerConn{Server: f.Server()}, nil
 	}
 	d.Tools.Find = func(_ context.Context, tool dump.Tool, _ string) (*dump.Client, error) {
-		return &dump.Client{Tool: tool, Path: "/bin/" + string(tool), Major: 18}, nil
+		return &dump.Client{Tool: tool, Path: "/bin/" + string(tool), Major: 19}, nil
 	}
 	d.Tools.Dump = func(_ *dump.Client, _ context.Context, _ pgmo.ConnectionOptions, _ pgmo.ServerVersion,
 		name string, o dump.DumpOptions) (*dump.DumpResult, error) {
@@ -267,5 +267,26 @@ func TestMaintRestorePlainScript(t *testing.T) {
 	errs := fmt.Sprint(env["errors"])
 	if !strings.Contains(errs, "a plain script is run with psql -f") || strings.Contains(errs, "query run") {
 		t.Errorf("the hint does not name psql -f: %s", errs)
+	}
+}
+
+// The configured client tools directory holds without --profile.
+func TestMaintClientToolsDirWithoutProfile(t *testing.T) {
+	h := newQueryHarness(t)
+	h.cfg.ClientToolsDir = "/opt/pg19/bin"
+	d := h.deps(t)
+	f := pgmotest.New(t)
+	d.Connect = func(context.Context, config.Connection, db.Role) (*db.ServerConn, error) {
+		return &db.ServerConn{Server: f.Server()}, nil
+	}
+	var dir string
+	d.Tools.Find = func(_ context.Context, _ dump.Tool, in string) (*dump.Client, error) {
+		dir = in
+		return nil, errors.New("stop here")
+	}
+	runTree(t, context.Background(), newCommandTree(d),
+		"maint", "backup-globals", "--allow", "admin", "--server", "db1", "-o", "json")
+	if dir != h.cfg.ClientToolsDir {
+		t.Errorf("Find was given %q, want %q", dir, h.cfg.ClientToolsDir)
 	}
 }

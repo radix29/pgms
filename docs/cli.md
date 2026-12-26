@@ -21,7 +21,7 @@ classify/run/parse`,
 top/sample/profile/count/export`, `monitor
 sessions/blocking/waits/top-queries/kill` and `security roles
 list/role-members/permissions/grant/revoke/role add-member/role remove-member`, `maint
-backup/backup-globals/backup-history/restore/checkdb/vacuum/update-stats/index-rebuild/index-fragmentation` and `job
+backup/backup-globals/backup-history/restore/checkdb/vacuum/repack/update-stats/index-rebuild/index-fragmentation/health` and `job
 list/show/history/create/set/stop/delete`; the formats `text`, `json`,
 `jsonl`, `csv`, `tsv` and `markdown`. `profile test`, the `server`, `db`,
 `object`, `script`, `data`, `monitor`, `security`, `maint` and `job` commands, `query run`, `query parse`, the `plan` commands,
@@ -252,11 +252,12 @@ Named sets:
   `server info` (the file paths) and `server config list/get` (the
   superuser-only parameters); `pg_read_all_stats (role)`, for `db list`
   and `db info` (the size of a database the role holds no CONNECT on) and
-  the four `monitor` commands (other roles' sessions and statements);
+  the four `monitor` commands (other roles' sessions and statements) and
+  `maint health` (`old-transactions`);
   `pg_monitor (role)`, for `server log` (listing the log directory; the
   EXECUTE grants reading a file also needs are not probed);
-  `pg_stat_scan_tables (role)`, for `object indexes` (`--fragmentation`)
-  and `maint index-fragmentation`;
+  `pg_stat_scan_tables (role)`, for `object indexes` (`--fragmentation`),
+  `maint index-fragmentation` and `maint health` (`--check bloat`);
   `pg_signal_backend (role)`, for `monitor kill` and `job stop`; `ADMIN OPTION on a role, or
   CREATEROLE`, for `security role add-member/remove-member` — listed when the
   role administers no other role, since the need is per role; `CREATEDB (role
@@ -684,17 +685,18 @@ second Ctrl+C kills the process.
 | `maint backup-globals` | admin | § Maintenance |
 | `maint backup-history [<database>]` | read | § Maintenance |
 | `maint restore <database> --from <path>` | admin | § Maintenance |
-| `maint vacuum [<object>]` / `maint update-stats [<object>]` | ddl | § Maintenance |
+| `maint vacuum [<object>]` / `maint repack [<object>]` / `maint update-stats [<object>]` | ddl | § Maintenance |
 | `maint index-rebuild <object>` | ddl | § Maintenance |
 | `maint checkdb` | admin | Record: the options, `tablesChecked`, `indexesChecked`, `corruptRelations`, `corruptionErrors`; set `errors` (§ Maintenance) |
 | `maint index-fragmentation` | read | Record, then the set `indexes` (§ Maintenance) |
+| `maint health` | read | Record, then the sets `findings` and `checks` (§ Maintenance) |
 | `job list` / `job show <job>` / `job history <job>` | read | § Jobs |
 | `job create <name>` / `job set <job>` / `job stop <job>` | admin | § Jobs |
 | `job delete <job> --confirm <job>` | admin | § Jobs |
 | `query classify` | read | Classifies a script without connecting (§ Safety) |
 | `query run` | read | Runs a script, gated by `--allow` on what it does (§ Running SQL); `--param` binds `$n` (§ Parameters) |
 | `query parse` | read | Record: `valid`, `statementCount` (statements the server checked), `detectedClass`; each error a `SQL_ERROR` with its script line (§ Checking SQL) |
-| `plan estimated` | read | Record: `planType` (`estimated`), `detectedClass`, `statementCount`, `planJson`/`planText` with those formats, `planFile` when written; named sets per format (§ Execution plans) |
+| `plan estimated` | read | Record: `planType` (`estimated`), `detectedClass`, `statementCount`, `planJson`/`planText` with those formats, `planFile` when written; named sets per format, after `cost_comparison` and `whatif_indexes` with `--hypothetical-index`, `--hide-index` or `--suggest-indexes` (§ Execution plans) |
 | `plan actual` | read | Runs the script as `query run` does, each statement EXPLAIN takes under `EXPLAIN ANALYZE` and rolled back. Record as `plan estimated`'s (`planType` `actual`), then a wrapped run's `transaction`; the format's sets, then `result_sets` (§ Execution plans) |
 
 ### SQL input
@@ -968,6 +970,10 @@ of a privilege; a read the server refuses is `PERMISSION_DENIED` (exit
   `column_number`, `data_type`. `%` and `_` are literal. Rows: `schema`,
   `name`, `type`, then `identity` and `table`, or the column's. System
   schemas only with `--include-system`. Empty text is `USAGE_ERROR`.
+  A name may be qualified, as in Find Object: `schema.name`, for a column
+  `table.column` or `schema.table.column`; what is before a dot is matched
+  exactly (folded), `app.` finds all of a schema, and more parts are
+  `USAGE_ERROR`. A name holding a dot goes in double quotes.
 - **`object describe <object> [--type <kind>]`**, a record: `schema`,
   `name`, `type`, `identity`, `oid`, `owner` (not a trigger's),
   `isSystem`, `extension`, `comment`, then per kind — table
@@ -1250,6 +1256,30 @@ it would need.
   a SQL Server reason.
 - The role needs the privileges the statements would: `42501` is
   `PERMISSION_DENIED`, exit 9.
+- **`--hypothetical-index <ddl>`** and **`--hide-index <name>`** (`plan estimated`
+  only, both repeatable) are the TUI's What-If Index: the script is planned
+  twice, as things are and then as if those indexes existed, or did not, through
+  the `hypopg` extension on the command's own session. Nothing is built or
+  dropped, so the class stays `read`. The format's sets, `planJson` and
+  `--plan-file` are the second plan's; two sets come before them:
+  `cost_comparison` — `stmt`, `cost_before`, `cost_after`, `change_pct` (NULL from
+  a cost of 0); `whatif_indexes` — `n`, `kind` (`hypothetical` or `hidden`),
+  `index` (as given), `used` (a hypothetical index by any second plan, a hidden
+  one by any first), `size_bytes` (HypoPG's estimate; NULL for a hidden index and
+  on a partitioned table), `plan_name` (what the plan calls it), `extends` (of a
+  suggested index, the existing ones it could replace; else NULL).
+  Anything but `CREATE INDEX` is `USAGE_ERROR` before connecting; HypoPG takes
+  B-tree, hash, BRIN and bloom. Without the extension, or below 1.4.0 with
+  `--hide-index`, `UNSUPPORTED`, exit 11; an unknown index to hide is
+  `NOT_FOUND`. The role needs `SELECT` on each table indexed.
+- **`--suggest-indexes`** (`plan estimated` only) is the TUI's Suggest Indexes:
+  pgMS looks for the indexes itself, for a script of one statement, and answers
+  as if they had been given, their `kind` being `suggested`. Each is a B-tree
+  index the plan uses that takes at least 20% off the estimated cost;
+  `whatif_indexes` is empty, and the plan the one as things are, when there is
+  none. The messages say what was tried and what an estimate leaves out. Not
+  with the other two (`USAGE_ERROR`); more than one statement is
+  `GENERAL_ERROR`; without the extension `UNSUPPORTED`, exit 11.
 - **`--plan-format summary`** (default), three named sets:
   `statements` — `n`, `leader` (the statement's first keyword), `cost` (the
   root's total cost), `est_rows` (the root's), `actual_rows` (over every
@@ -1270,7 +1300,8 @@ it would need.
   per loop more than 10× the estimate, either way; NULL on a node that did
   not run);
   `warnings` — `stmt`, `node`, `operation`, `warning`. gossms's
-  `missing_indexes` has no PostgreSQL counterpart. The actual columns are
+  `missing_indexes` has no PostgreSQL counterpart; `--suggest-indexes` is
+  pgMS's own. The actual columns are
   NULL on an estimated plan, and so are `planning_ms` and `execution_ms`
   (`EXPLAIN` without `ANALYZE` reports neither).
 - **`tree`**: one set, `tree`, every node in preorder statement by
@@ -1295,7 +1326,7 @@ run` checks applies unchanged: the class against `--allow` and the ceiling,
 PostgreSQL's:
 
 - **Each statement `EXPLAIN` takes runs under `EXPLAIN (ANALYZE, BUFFERS,
-  TIMING, SUMMARY)` and is rolled back.** It really executes — the plan has
+  TIMING, SUMMARY)`, with `IO` from PostgreSQL 19, and is rolled back.** It really executes — the plan has
   its actual rows, loops and times — and what it changed is undone, as the
   query editor's actual plan is. `EXPLAIN ANALYZE` returns the plan instead
   of the rows, so the rows are not returned (`query run` is for them), and
@@ -1725,9 +1756,9 @@ whose escapes cannot be read counts as the higher class.
 
 | Class | Statements |
 |---|---|
-| read | `SELECT`, `VALUES`, `TABLE`, `WITH`, `SHOW`, `EXPLAIN` without `ANALYZE` (nothing runs), `DECLARE`, `FETCH`, `MOVE`, `CLOSE`, `LISTEN`, `UNLISTEN`, `PREPARE` (nothing runs until `EXECUTE`), `DEALLOCATE`, `DISCARD`, `RESET`, `SET` (a session or transaction setting, `SET ROLE` included, as gossms's `EXECUTE AS`; the exceptions are below), `SAVEPOINT`, `RELEASE`, `ROLLBACK TO SAVEPOINT`, `COPY … TO STDOUT` |
+| read | `SELECT`, `VALUES`, `TABLE`, `WITH`, `SHOW`, `EXPLAIN` without `ANALYZE` (nothing runs), `DECLARE`, `FETCH`, `MOVE`, `CLOSE`, `LISTEN`, `UNLISTEN`, `PREPARE` (nothing runs until `EXECUTE`), `DEALLOCATE`, `DISCARD`, `RESET`, `SET` (a session or transaction setting, `SET ROLE` included, as gossms's `EXECUTE AS`; the exceptions are below), `SAVEPOINT`, `RELEASE`, `ROLLBACK TO SAVEPOINT`, `COPY … TO STDOUT`, `WAIT FOR LSN` |
 | write | `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `COPY … FROM STDIN`, `LOCK`, `NOTIFY`, `CALL` (its body is unseen), `DO` (code the classifier cannot see), `EXECUTE` of a statement not prepared in the script, `BEGIN`/`START TRANSACTION`/`COMMIT`/`END`/`ROLLBACK`/`ABORT` (as gossms's `BEGIN TRAN`) |
-| ddl | `CREATE`, `ALTER`, `DROP` of anything not admin, `SELECT … INTO`, `TRUNCATE`, `VACUUM`, `ANALYZE`, `CLUSTER`, `REINDEX`, `REFRESH MATERIALIZED VIEW`, `COMMENT ON`, `IMPORT FOREIGN SCHEMA` |
+| ddl | `CREATE`, `ALTER`, `DROP` of anything not admin, `SELECT … INTO`, `TRUNCATE`, `VACUUM`, `ANALYZE`, `CLUSTER`, `REPACK`, `REINDEX`, `REFRESH MATERIALIZED VIEW`, `COMMENT ON`, `IMPORT FOREIGN SCHEMA` |
 | admin | `CREATE`/`ALTER`/`DROP` of a database, role, user, group, tablespace, subscription, publication, server, foreign-data wrapper, user mapping, extension (its script runs as its installer), event trigger, language or access method; `ALTER SYSTEM`; `ALTER DEFAULT PRIVILEGES`; `DROP OWNED`; `REASSIGN OWNED`; `GRANT`, `CREATE SCHEMA`'s own included; `REVOKE`; `SECURITY LABEL`; `CHECKPOINT`; `LOAD`; `REINDEX SYSTEM`/`DATABASE`; `PREPARE TRANSACTION`; `COMMIT`/`ROLLBACK PREPARED`; `COPY` to or from a server file or `PROGRAM`; `SET session_replication_role`, quoted or not, or by `set_config` (it switches off triggers and foreign-key checks) |
 
 `EXPLAIN ANALYZE` runs its statement and takes its class. `EXECUTE` of a
@@ -1752,7 +1783,7 @@ return to read-only and stay `read`.
 **Function calls.** A PostgreSQL function can write, so a `SELECT` is `read`
 only when every function it calls is a built-in that cannot:
 
-- A `pg_catalog` function with no volatile overload on pg15 to pg18 only
+- A `pg_catalog` function with no volatile overload on pg15 to pg19 only
   reads: PostgreSQL refuses `INSERT`/`UPDATE`/`DELETE` in a `STABLE` or
   `IMMUTABLE` SQL or PL/pgSQL function, and the built-ins keep the promise.
   `scripts/gen-safety-funcs.sh` writes their names from the lab clusters into
@@ -1890,15 +1921,16 @@ command line. No Microsoft Entra sign-in. Gated as § Writing commands.
   `--create` (exit 2), and a missing database is `NOT_FOUND`.
   `--disable-triggers` is for `--contents data` (exit 2) and needs a superuser.
 
-### Vacuum, analyze and reindex
+### Vacuum, repack, analyze and reindex
 
 These run what the TUI's Maintenance menu runs (`internal/maintenance`), on a
-session of its own in the connection's database. All three are class `ddl`,
+session of its own in the connection's database. All four are class `ddl`,
 gated as § Writing commands, without `--confirm`.
 
 | Command | Runs |
 |---|---|
 | `maint vacuum <object>\|--all [--full] [--freeze] [--analyze]` | `VACUUM` of a table or materialized view, or the database |
+| `maint repack <object>\|--all [--analyze] [--concurrently] [--index <name>] [--using-index]` | `REPACK` of a table or materialized view, or the database (PostgreSQL 19; before it exit 11) |
 | `maint update-stats <object>\|--all` | `ANALYZE` of a table, materialized view or foreign table, or the database |
 | `maint index-rebuild <object> [--index <name>] [--concurrently]` | `REINDEX TABLE`, or `REINDEX INDEX` of the exact name |
 
@@ -1914,6 +1946,12 @@ gated as § Writing commands, without `--confirm`.
   `last_analyze`, `data_bytes`, `index_bytes`. None for a foreign table or
   `--all`. `VACUUM FULL` reports nothing to the statistics, so after it only
   the sizes change.
+- `repack`: as `vacuum`, its record with `index` too (null: none named).
+  `--index` not on the relation is `NOT_FOUND`, listing them; it and
+  `--using-index` (the index last clustered on) exclude each other, and `--all`
+  takes neither `--index`, `--analyze` nor `--concurrently` (exit 2). With
+  `--all` a relation the role may not maintain is skipped with a warning, under
+  `--using-index` silently: PostgreSQL says nothing.
 - `index-rebuild`: record adds `index` (null: all); set `indexes`: `name`,
   `valid`, `size_bytes_before`, `size_bytes_after` (real run). No index is
   exit 2; `--index` not on the relation is `NOT_FOUND`, listing them. A failed
@@ -1957,6 +1995,40 @@ relation after another; one dropped meanwhile is passed over.
   50 % density or above 30 % fragmentation, as Index Properties; else
   `none`). An index that could not be measured is a warning. Needs
   `pgstattuple` (exit 11) and a superuser or `pg_stat_scan_tables` (exit 9).
+
+### Health report
+
+- **`maint health [--check <id>,...] [--min-severity info|warning|critical]`** —
+  the TUI's Health Report (`internal/health`): read-only checks of the
+  connection's database (`-d`), then of its server, each with a time limit of
+  30 seconds. Record: `database`, `standby`, `statsReset` (a time, `never` or
+  `unknown`), `checksPassed`, `checksFound`, `checksNotChecked`, `critical`,
+  `warning`, `info`. Set `findings`, the most severe first: `severity`,
+  `check`, `kind`, `schema`, `name`, `table` (an index's), `evidence`,
+  `counted`, `counted_since`, `explanation`, `fix`. Set `checks`, one row per
+  check run: `check`, `title`, `scope` (`database`, `server`), `status`
+  (`passed`, `found`, `not_checked`), `findings`, `reason`, `duration_ms`.
+- **Findings are an answer, not a failure** (exit 0): test `critical` and
+  `warning`, which count every finding, those `--min-severity` left out
+  included (a warning says how many).
+- **`not_checked` is not `passed`**: the server is too old or a standby, the
+  role lacks a privilege, or the check ran out of time; `reason` says which. A
+  warning names those checks; when `--check` named one, the command ends
+  `PARTIAL` (exit 10). A check that `found` something may have a `reason` too:
+  it saw only part.
+- **`counted` true** rests on the cumulative statistics: on what this server,
+  not its standbys, has counted since `counted_since` (NULL: never reset).
+- **`fix` is text**, never run: DDL and maintenance to read first; it may be
+  comments only, where there is a choice to make. NULL when there is none.
+- **Checks**: `invalid-indexes`, `duplicate-indexes`, `unused-indexes`,
+  `unindexed-foreign-keys`, `no-primary-key`, `vacuum-overdue`,
+  `autovacuum-score` (PostgreSQL 19), `table-age`, `sequence-limit`,
+  `public-create`, `cache-hit`, `temp-files`, `bloat`, `database-age`,
+  `old-transactions` (`pg_read_all_stats` for other roles' sessions),
+  `replication-slots`, `checkpoints`, `hba-rules` and `md5-passwords` (a
+  superuser), `superuser-logins`. `bloat` reads the tables
+  (`pgstattuple_approx`, up to 10 minutes), so runs only when named; it needs
+  the extension and a superuser or `pg_stat_scan_tables`.
 
 ## Jobs
 

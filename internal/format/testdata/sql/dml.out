@@ -147,3 +147,19 @@ CROSS JOIN LATERAL (
     SELECT n * 2
 ) d
 NATURAL JOIN z;
+
+INSERT INTO t (a, b)
+VALUES (1, 2)
+ON CONFLICT (a) DO SELECT FOR NO KEY UPDATE
+WHERE t.b > 5
+    AND excluded.b = 2
+RETURNING
+    a
+  , b;
+SELECT
+    lag(v) IGNORE NULLS OVER (PARTITION BY a ORDER BY id)
+  , first_value(b) RESPECT NULLS OVER w
+  , ignore
+  , lsn
+FROM s.a
+WINDOW w AS (ORDER BY id);

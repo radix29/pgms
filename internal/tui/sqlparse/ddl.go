@@ -400,6 +400,15 @@ func DDLAt(tokens []Token) (d DDL, ok bool) {
 	case "cluster":
 		r.skip("verbose")
 		return r.list(DDL{Kinds: ddlTables | DDLMaterializedView}, "USING")
+	case "repack":
+		// One table, its options in parentheses only; no foreign table.
+		if !r.done() && toks[1].Kind == TokenParenOpen {
+			r.i++
+			if r.i += groupLen(r.rest()); firstOpen(toks) == 1 {
+				return d, true
+			}
+		}
+		return r.list(DDL{Kinds: ddlTables | DDLMaterializedView, Keywords: []string{"USING INDEX"}}, "USING INDEX")
 	case "reindex":
 		switch {
 		case r.skip("table"):

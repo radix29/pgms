@@ -31,6 +31,8 @@ func everyDialog(a *App) []Dialog {
 		a.connectDialog(),
 		a.deviceCodeDialog(),
 		a.findDialog(),
+		a.findObjectDialog(),
+		a.whatIfDialog(),
 		a.filterDialog(),
 		a.profileDialog(),
 		a.confirmDialog(),

@@ -36,7 +36,7 @@ func waitColors() []tcell.Color {
 		red,     // Lock
 		yellow,  // IO
 		blue,    // IPC
-		cyan,    // BufferPin
+		cyan,    // Buffer
 		neutral, // Client
 		neutral, // Timeout
 		other,   // Extension
@@ -66,7 +66,7 @@ func abs32(v int32) int32 {
 
 // waitShorts are the categories' labels under a Sample column, which has
 // about five columns for one.
-var waitShorts = [len(activity.WaitCategoryNames)]string{"CPU", "LWLck", "Lock", "IO", "IPC", "Pin", "Clnt", "Tmout", "Ext", "Other"}
+var waitShorts = [len(activity.WaitCategoryNames)]string{"CPU", "LWLck", "Lock", "IO", "IPC", "Buf", "Clnt", "Tmout", "Ext", "Other"}
 
 // sessionStateSeries are the client sessions by state, in stack order: the
 // working first, so the column's lower part is the load. FastPath counts as

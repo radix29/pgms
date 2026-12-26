@@ -30,15 +30,22 @@ const (
 	amTabBlocking
 	amTabLocks
 	amTabProgress
+	amTabLockStats
+	amTabRecovery
 	amTabCount
 )
 
 // amTabLabels are the tab-bar labels, indexed by amTab.
-var amTabLabels = [amTabCount]string{"History", "Sample", "Processes", "Blocking", "Locks", "Progress"}
+var amTabLabels = [amTabCount]string{"History", "Sample", "Processes", "Blocking", "Locks", "Progress", "Lock Stats", "Recovery"}
 
 // amAllTabs is every tab in bar order. Per-tab arrays stay indexed by amTab and
 // sized amTabCount; only the bar is a slice.
-var amAllTabs = []amTab{amTabHistory, amTabSample, amTabProcesses, amTabBlocking, amTabLocks, amTabProgress}
+var amAllTabs = []amTab{amTabHistory, amTabSample, amTabProcesses, amTabBlocking, amTabLocks, amTabProgress,
+	amTabLockStats, amTabRecovery}
+
+// amTabs18 is amAllTabs before PostgreSQL 19, which has neither pg_stat_lock nor
+// pg_stat_recovery.
+var amTabs18 = amAllTabs[:amTabLockStats]
 
 // canvasTab reports whether t draws a scrolling canvas rather than a grid;
 // gates scrolling input and the toolbar's rate/Pause arm.
@@ -110,6 +117,9 @@ type ActivityMonitor struct {
 	blk   *amProcTab
 	locks *amProcTab
 	prog  *amProcTab
+	// lockStats and recovery are 19's, over pg_stat_lock and pg_stat_recovery.
+	lockStats *amProcTab
+	recovery  *amProcTab
 
 	// feedConn is the collector's connection (also in owned), kept so a
 	// stopped collector can restart without reopening the panel.
@@ -260,6 +270,8 @@ func NewActivityMonitor(app *App, sc *db.ServerConn) *ActivityMonitor {
 	am.blk = am.newProcTab(procBlocking)
 	am.locks = am.newProcTab(procLocks)
 	am.prog = am.newProcTab(procProgress)
+	am.lockStats = am.newProcTab(procLockStats)
+	am.recovery = am.newProcTab(procRecovery)
 	// The gate is the cells' own Disabled and Reason, which buildTools latches.
 	am.tools.Status = app.setStatus
 	am.refreshTools = controls.ToolRow{
@@ -566,7 +578,12 @@ func (am *ActivityMonitor) viewport() *core.Viewport { return am.canvas().Viewpo
 
 // visibleTabs is this connection's tab bar, in order. Per-tab arrays stay
 // indexed by amTab.
-func (am *ActivityMonitor) visibleTabs() []amTab { return amAllTabs }
+func (am *ActivityMonitor) visibleTabs() []amTab {
+	if am.conn == nil || am.conn.Server == nil || am.conn.Server.Version() < pgmo.PostgreSQL19 {
+		return amTabs18
+	}
+	return amAllTabs
+}
 
 // setTab switches tabs and rebuilds the toolbar. An unoffered tab is refused.
 func (am *ActivityMonitor) setTab(t amTab) {

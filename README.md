@@ -32,7 +32,7 @@ installer, client libraries or separate drivers.
   Reindex Concurrently / Analyze at once), functions, procedures,
   sequences, types, extensions, tablespaces, foreign data wrappers, event triggers and server settings,
   and read-only ones for publications (their tables, column lists, row
-  filters and what they publish) and subscriptions (their tables' sync
+  filters and what they publish) and subscriptions (their tables' and sequences' sync
   state);
   New, Rename, Move to Schema and Delete on every family that has them
   (CASCADE only when ticked), each gated on what the connected role may do.
@@ -44,18 +44,30 @@ installer, client libraries or separate drivers.
   to move it there), Find and Replace, Go to Line, Word Wrap, Format Document, results to
   grid, text or file, notices and errors with SQLSTATE, optionally each result
   column's type, and Show Value for JSON, arrays and pictures in `bytea` cells.
+- **Find Object** (Ctrl+P): a database's objects by name as you type, by a
+  column's name, or by the text of a view's or routine's definition; Enter shows
+  one in Object Explorer or opens the definition at the match.
+- **Health Report** of a database and its server: invalid, duplicate and unused
+  indexes, foreign keys without one, overdue vacuums, transaction ID age,
+  sequences about to run out, old transactions, replication slots, security and
+  more, by severity, each with its figures and, where there is one, a script to
+  fix it that opens in a query window; exported, or as `pgms maint health`.
 - **Script As** and Generate Scripts for every object family.
 - **Maintenance**: VACUUM (plain, ANALYZE, FREEZE, FULL), ANALYZE, REINDEX
-  (and CONCURRENTLY), CLUSTER and REFRESH MATERIALIZED VIEW from Object
+  (and CONCURRENTLY), CLUSTER, REPACK (PostgreSQL 19: plain, ANALYZE, by an
+  index, CONCURRENTLY) and REFRESH MATERIALIZED VIEW from Object
   Explorer, with live progress from `pg_stat_progress_*` and the lock a
   command waits for.
 - **Activity Monitor** over `pg_stat_activity`, locks, blocking, I/O,
-  waits and command progress (`pg_stat_progress_*`), with cancel and
-  terminate; top queries from `pg_stat_statements`;
+  waits and command progress (`pg_stat_progress_*`), and on PostgreSQL 19 lock
+  statistics and recovery status, with cancel and terminate; top queries from `pg_stat_statements`;
   the server log.
 - **EXPLAIN viewer**: estimated and actual plans as a graph, a tree, JSON,
   text and a sortable node summary; saved and opened as `.json`, and two plans
-  compared node by node.
+  compared node by node. What-If Index plans a query as if other indexes
+  existed, or without some that do, and compares the plans, building nothing;
+  Suggest Indexes looks for B-tree indexes that would lower a statement's
+  estimated cost (both need the `hypopg` extension).
 - **Backup and restore** through `pg_dump`, `pg_restore` and `pg_dumpall`: Back Up
   Database... dumps a database to this machine in any of pg_dump's formats
   (custom, directory with parallel jobs, tar, plain SQL), schema or data

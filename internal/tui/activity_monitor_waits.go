@@ -72,11 +72,13 @@ var lockWaits = map[string]lockWait{
 }
 
 // waitTypes explain each wait_event_type but Lock (lockWaits explains
-// those event by event): the types PostgreSQL 15-18 report, InjectionPoint
-// from 17. A type missing here gets no explanation.
+// those event by event): the types PostgreSQL 15-19 report, InjectionPoint
+// from 17, Buffer from 19 for BufferPin. A type missing here gets no explanation.
 var waitTypes = map[string]string{
 	"Activity": "An idle background process waiting in its main loop for work (the checkpointer, " +
 		"WAL writer, autovacuum launcher, …). Normal.",
+	"Buffer": "Waiting for a data buffer another process has locked (many waiting mean a hot " +
+		"page) or pinned: BufferCleanup is usually VACUUM waiting for a query or open cursor.",
 	"BufferPin": "Waiting for exclusive access to a data buffer another process has pinned: usually " +
 		"VACUUM waiting for a query or open cursor still reading the page.",
 	"Client": "Waiting for the client: to send a command (every idle session waits here) or to read " +

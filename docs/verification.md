@@ -42,7 +42,7 @@ run it:
   installed in `radu` on pg15 and pg18; it was reinstalled, its statistics
   lost). Probe extensions in a throwaway database, not in `radu`.
 - **Version spread** — a change to catalog SQL runs on **pg15** (the oldest,
-  the floor) and **pg18** (the newest) at least; all four before a tag.
+  the floor) and **pg19** (the newest) at least; all five before a tag.
 - **Subtle fix** — A/B against a kept pre-fix binary: old reproduces, new
   doesn't.
 
@@ -106,7 +106,8 @@ orphans the test binary, which dies of SIGPIPE mid-test and skips its
 `t.Cleanup`, leaving its throwaway database behind (P15.1.4).
 
 Run what the change touches: `go test -tags livedb . -run '^(TestLiveA|TestLiveB)$' -livedb 'service=pg15'`,
-then the same on `service=pg18`. `-short` skips tests over 15 s. The full run
+then the same on `service=pg19`, with `~/.local/pg19/bin` first on `PATH`
+(the system `pg_dump` is 18 and refuses a 19 server). `-short` skips tests over 15 s. The full run
 is for a tag. Separate clusters can run concurrently.
 
 After any change to a query, or a new read, also run the version sweep on

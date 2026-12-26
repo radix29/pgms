@@ -163,7 +163,12 @@ func CurrentClause(tokens []Token) Clause {
 			if t.Text == "DELETE" {
 				clause = ClauseUnknown
 			}
-		case "SELECT", "WHERE", "ON", "HAVING", "SET", "AND", "OR", "BY", "RETURNING",
+		case "SELECT":
+			clause = ClauseColumn
+			if afterDo(tokens, i) {
+				clause = ClauseUnknown
+			}
+		case "WHERE", "ON", "HAVING", "SET", "AND", "OR", "BY", "RETURNING",
 			"WHEN", "THEN", "ELSE", "CASE", "NOT", "BETWEEN", "LIKE", "ILIKE", "IN", "IS":
 			clause = ClauseColumn
 		case "FROM":
@@ -225,6 +230,12 @@ func lockingOrAction(tokens []Token, i int) bool {
 	p := tokens[i-1]
 	return p.Kind == TokenKeyword && (p.Text == "FOR" || p.Text == "ON" || p.Text == "DO" || p.Text == "THEN") ||
 		identFold(p, "key") || identFold(p, "no")
+}
+
+// afterDo reports whether tokens[i] follows DO: the SELECT of an ON CONFLICT DO
+// SELECT (PostgreSQL 19) is an action, not a query.
+func afterDo(tokens []Token, i int) bool {
+	return i > 0 && tokens[i-1].Kind == TokenKeyword && tokens[i-1].Text == "DO"
 }
 
 // IsDistinctFrom reports whether tokens[i] is the FROM in an IS [NOT]

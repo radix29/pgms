@@ -252,7 +252,10 @@ type Session interface {
 	Execute(ctx context.Context, script string, opts ...query.Option) *query.Result
 	ExecuteToSink(ctx context.Context, script string, sink query.RowSink, opts ...query.Option) *query.Result
 	ExplainEstimated(ctx context.Context, script string, opts ...query.Option) *query.Result
+	ExplainWhatIf(ctx context.Context, script string, w query.WhatIf, opts ...query.Option) *query.WhatIfResult
+	SuggestIndexes(ctx context.Context, script string, opts ...query.Option) *query.WhatIfResult
 	Parse(ctx context.Context, script string, opts ...query.Option) *query.Result
+	Database() string
 	EndTransaction(ctx context.Context, commit bool) error
 	ParamTypes(ctx context.Context, names []string) ([]query.ParamType, error)
 	Close()

@@ -19,8 +19,8 @@ import (
 	"github.com/radix29/pgms/internal/maintenance"
 )
 
-// maint vacuum, update-stats and index-rebuild: gossms's maint_index.go over
-// VACUUM, ANALYZE and REINDEX, run by internal/maintenance, which the TUI's
+// maint vacuum, repack, update-stats and index-rebuild: gossms's maint_index.go
+// over VACUUM, REPACK, ANALYZE and REINDEX, run by internal/maintenance, which the TUI's
 // Maintenance menu runs too. All are class ddl, as query run classes them.
 // Each works in the connection's database (-d).
 
@@ -30,6 +30,7 @@ const (
 	optAnalyze      = "analyze"
 	optIndex        = "index"
 	optConcurrently = "concurrently"
+	optUsingIndex   = "using-index"
 )
 
 // MaintCommands is the maint group: its node and its commands.
@@ -47,10 +48,10 @@ func MaintCommands(d Deps) []*spec.Command {
 	const counters = " Set statistics: the relation's counters before and, on a real run, after (phase, " +
 		"live_tuples, dead_tuples, modified_since_analyze, last_vacuum, last_analyze, data_bytes, index_bytes); " +
 		"a foreign table has none."
-	return slices.Concat(backupCommands(d), checkCommands(d), []*spec.Command{
+	return slices.Concat(backupCommands(d), checkCommands(d), healthCommands(d), []*spec.Command{
 		{
 			Path:    []string{"maint"},
-			Summary: "Back up, restore, backup history, check for corruption, vacuum, analyze, reindex, index fragmentation",
+			Summary: "Back up, restore, backup history, health report, check for corruption, vacuum, repack, analyze, reindex, index fragmentation",
 			Class:   spec.ClassRead,
 		},
 		{
@@ -72,6 +73,35 @@ func MaintCommands(d Deps) []*spec.Command {
 				"pgms maint vacuum sales.orders --analyze -p dev --allow ddl",
 				"pgms maint vacuum sales.orders --full -p dev --allow ddl --dry-run",
 				"pgms maint vacuum --all -p dev --allow ddl",
+			},
+		},
+		{
+			Path:    []string{"maint", "repack"},
+			Summary: "Repack a table or materialized view, or the whole database (PostgreSQL 19)",
+			Description: "REPACK of <object>, or with --all of every table and materialized view the role may " +
+				"maintain, the system catalogs included: rewritten without its dead space, which goes back to the " +
+				"operating system, under an ACCESS EXCLUSIVE lock. PostgreSQL 19 or later (exit 11), where it does the " +
+				"work of VACUUM FULL and CLUSTER. --concurrently lets reads and writes go on, but for a lock at the " +
+				"end; it needs a primary key or a replica identity index, a logged heap table that is not partitioned, " +
+				"and a replication slot, and a transaction using an older snapshot then sees the table empty. --index " +
+				"rewrites in that index's order, --using-index in that of the index last clustered on (with --all, only " +
+				"the tables that have one). --all takes neither --analyze, --concurrently nor --index." + shared +
+				"With --all PostgreSQL skips, with a warning and no error (--using-index: silently), a relation the role " +
+				"may not maintain." + counters,
+			Args: optional("The table or materialized view"),
+			Options: slices.Concat(ConnectOptions(), writeOptions(), []spec.Option{
+				all,
+				{Name: optAnalyze, Type: spec.TypeBool, Help: "ANALYZE too"},
+				{Name: optConcurrently, Type: spec.TypeBool, Help: "CONCURRENTLY: without blocking reads and writes"},
+				{Name: optIndex, Type: spec.TypeString, Help: "USING INDEX: rewrite in this index's order, its name exact"},
+				{Name: optUsingIndex, Type: spec.TypeBool, Help: "USING INDEX: in the order of the index last clustered on"},
+			}),
+			Class: spec.ClassDDL,
+			Run:   d.maintRepack,
+			Examples: []string{
+				"pgms maint repack sales.orders --concurrently -p dev --allow ddl",
+				"pgms maint repack sales.orders --index orders_pkey --analyze -p dev --allow ddl --dry-run",
+				"pgms maint repack --all --using-index -p dev --allow ddl",
 			},
 		},
 		{
@@ -228,6 +258,23 @@ func (d Deps) maintVacuum(ctx context.Context, inv *spec.Invocation) (*output.Re
 	return d.maintainObject(ctx, inv, op, []string{kindTable, kindMaterializedView}, "table or materialized view")
 }
 
+func (d Deps) maintRepack(ctx context.Context, inv *spec.Invocation) (*output.Result, error) {
+	index, _ := inv.Values[optIndex].(string)
+	op := maintenance.Op{Command: maintenance.Repack, Analyze: inv.Values[optAnalyze].(bool),
+		Concurrently: inv.Values[optConcurrently].(bool), UsingIndex: inv.Values[optUsingIndex].(bool)}
+	switch {
+	case inv.Given[optIndex] && index == "":
+		return nil, usageError("--"+optIndex+": empty name", "Pass --"+optUsingIndex+" for the index last clustered on.")
+	case index != "" && op.UsingIndex:
+		return nil, usageError("give --"+optIndex+" or --"+optUsingIndex+", not both", "")
+	case inv.Values[optAll].(bool) && (op.Analyze || op.Concurrently || index != ""):
+		return nil, usageError("--"+optAll+" takes neither --"+optAnalyze+", --"+optConcurrently+" nor --"+optIndex,
+			"PostgreSQL takes them for one relation only.")
+	}
+	op.Target.Index = index
+	return d.maintainObject(ctx, inv, op, []string{kindTable, kindMaterializedView}, "table or materialized view")
+}
+
 func (d Deps) maintUpdateStats(ctx context.Context, inv *spec.Invocation) (*output.Result, error) {
 	return d.maintainObject(ctx, inv, maintenance.Op{Command: maintenance.Analyze},
 		[]string{kindTable, kindMaterializedView, kindForeignTable}, "table, materialized view or foreign table")
@@ -264,8 +311,8 @@ func maintTarget(ctx context.Context, dbase *pgmo.Database, arg string, kinds []
 		Relation: o.Name, MaterializedView: kindOf(o.Type) == kindMaterializedView}, o, nil
 }
 
-// maintainObject is vacuum and update-stats: op on one relation or, with
-// --all, the database.
+// maintainObject is vacuum, repack and update-stats: op on one relation — on
+// its index op.Target.Index, when set — or, with --all, the database.
 func (d Deps) maintainObject(ctx context.Context, inv *spec.Invocation, op maintenance.Op, kinds []string, what string) (*output.Result, error) {
 	name, err := objectOrAll(inv)
 	if err != nil {
@@ -289,8 +336,22 @@ func (d Deps) maintainObject(ctx context.Context, inv *spec.Invocation, op maint
 	if err != nil {
 		return res, err
 	}
+	if index := op.Target.Index; index != "" {
+		indexes, err := indexSizes(ctx, dbase, target)
+		if err != nil {
+			return res, readError(err)
+		}
+		if _, err := findIndex(indexes, index, o); err != nil {
+			return res, err
+		}
+		target.Scope, target.Index = maintenance.ScopeIndex, index
+	}
 	op.Target = target
-	res.Fields = append(objectFields(o), output.Field{Key: "operation", Value: op.Statement()})
+	res.Fields = objectFields(o)
+	if op.Command == maintenance.Repack {
+		res.Fields = append(res.Fields, output.Field{Key: "index", Value: target.Index, Null: target.Index == ""})
+	}
+	res.Fields = append(res.Fields, output.Field{Key: "operation", Value: op.Statement()})
 	counted := kindOf(o.Type) != kindForeignTable
 	set := output.Set{Name: "statistics", Columns: []output.Column{
 		{Name: "phase", Type: "text"}, {Name: "live_tuples", Type: "int8"}, {Name: "dead_tuples", Type: "int8"},
@@ -407,11 +468,9 @@ func (d Deps) maintIndexRebuild(ctx context.Context, inv *spec.Invocation) (*out
 		return res, usageError(o.Identity+" has no index to rebuild", "")
 	}
 	if index != "" {
-		i := slices.IndexFunc(indexes, func(x indexSize) bool { return x.name == index })
-		if i < 0 {
-			names := slicex.Map(indexes, func(x indexSize) string { return x.name })
-			return res, output.NewError(output.CodeNotFound, fmt.Sprintf("no index %s on %s", pgsql.QuoteIdent(index), o.Identity),
-				"Its indexes: "+strings.Join(names, ", ")+".")
+		i, err := findIndex(indexes, index, o)
+		if err != nil {
+			return res, err
 		}
 		indexes = indexes[i : i+1]
 		target.Scope, target.Index = maintenance.ScopeIndex, index
@@ -470,6 +529,20 @@ type indexSize struct {
 	name  string
 	valid bool
 	size  int64
+}
+
+// findIndex is the position of the index name in indexes, o's; NOT_FOUND names
+// those it has.
+func findIndex(indexes []indexSize, name string, o *pgmo.SearchResult) (int, error) {
+	i := slices.IndexFunc(indexes, func(x indexSize) bool { return x.name == name })
+	if i >= 0 {
+		return i, nil
+	}
+	hint := "It has none."
+	if len(indexes) > 0 {
+		hint = "Its indexes: " + strings.Join(slicex.Map(indexes, func(x indexSize) string { return x.name }), ", ") + "."
+	}
+	return 0, output.NewError(output.CodeNotFound, fmt.Sprintf("no index %s on %s", pgsql.QuoteIdent(name), o.Identity), hint)
 }
 
 // indexSizes is the indexes of t's relation with their sizes.

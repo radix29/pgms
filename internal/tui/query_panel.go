@@ -159,6 +159,10 @@ type QueryPanel struct {
 	// estimated plan's, its notes in planMessages (resultTabs).
 	planView     *planview.PlanView
 	planMessages []query.Message
+
+	// whatIf is What-If Index's last draft here, offered again: an index is
+	// rarely right the first time.
+	whatIf whatIfDraft
 	// tabs hosts the results area (gossms a7538d2): one page per resultTabs
 	// label, its ActiveIndex the only selection authority. Result pages
 	// borrow the shared grid or resultsText; Messages and the plan are

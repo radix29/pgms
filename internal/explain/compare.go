@@ -228,6 +228,18 @@ func moved(a, b float64) bool {
 	return math.Abs(a-b)/scale > changeTolerance
 }
 
+// CostChange is how far an estimated cost moved from before to after, in
+// percent: "-97.3%", "none", or a dash from a cost of zero.
+func CostChange(before, after float64) string {
+	switch {
+	case before == after:
+		return "none"
+	case before <= 0:
+		return "-"
+	}
+	return fmt.Sprintf("%+.1f%%", (after-before)/before*100)
+}
+
 // CompareProperties compares the statement-level figures shown above the
 // trees. Every property is listed, matching or not, so the table has a fixed
 // shape.

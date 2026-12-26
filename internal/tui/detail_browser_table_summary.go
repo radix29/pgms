@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/radix29/pgmo"
 	"github.com/radix29/pgmo/pgsql"
 	dbconn "github.com/radix29/pgms/internal/db"
 	"github.com/radix29/tuikit/core"
@@ -15,8 +16,8 @@ import (
 // 1613e24866d7, 7a4eea0): the table's metrics as Property/Value rows. SQL
 // Server's reserved/unused pages and Fabric's health metrics have no
 // PostgreSQL counterpart; a table's are its column count, the statistics
-// system's live and dead row estimates and last maintenance, and its sizes
-// on disk.
+// system's live and dead row estimates and last maintenance, its sizes on
+// disk, and from 19 its place in autovacuum's queue.
 
 // tableSummaryRows is node's metrics. A read that does not answer shows N/A
 // in its rows, and a table that cannot be read at all says why in a Status
@@ -68,7 +69,47 @@ func tableSummaryRows(ctx context.Context, sc *dbconn.ServerConn, node *explorer
 		}
 		rows = append(rows, []string{label, value})
 	}
-	return append(rows, []string{"Last Vacuum", vacuumed}, []string{"Last Analyze", analyzed}), transient
+	rows = append(rows, []string{"Last Vacuum", vacuumed}, []string{"Last Analyze", analyzed})
+	if sc.Server.Version() >= pgmo.PostgreSQL19 {
+		priority := unavailableValue
+		if s, err := t.AutovacuumScore(ctx); !failed(err) {
+			priority = autovacuumPriority(s)
+		}
+		rows = append(rows, []string{"Autovacuum Priority", priority})
+	}
+	return rows, transient
+}
+
+// autovacuumPriority is s in words: its score, which orders a worker's tables
+// and is above 1 past a threshold (at the default weights), the component it
+// comes from, and what autovacuum is due to do.
+func autovacuumPriority(s *pgmo.AutovacuumScore) string {
+	text := strconv.FormatFloat(s.Score, 'f', 2, 64)
+	for _, c := range []struct {
+		score float64
+		of    string
+	}{
+		{s.XID, "transaction ID age"}, {s.MultiXactID, "multixact age"},
+		{s.Vacuum, "dead rows"}, {s.VacuumInsert, "inserted rows"}, {s.Analyze, "modified rows"},
+	} {
+		if text != "0.00" && c.score == s.Score {
+			text += " (" + c.of + ")"
+			break
+		}
+	}
+	due := "nothing due"
+	switch {
+	case s.NeedsVacuum && s.NeedsAnalyze:
+		due = "vacuum and analyze due"
+	case s.NeedsVacuum:
+		due = "vacuum due"
+	case s.NeedsAnalyze:
+		due = "analyze due"
+	}
+	if s.ForWraparound {
+		due += ", to prevent wraparound"
+	}
+	return text + ": " + due
 }
 
 // unavailableValue is a metric whose read did not answer.

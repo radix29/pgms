@@ -179,6 +179,9 @@ func publishedOperations(p *pgmo.Publication) string {
 
 func publicationDetail(p *pgmo.Publication) *nodeDetail {
 	var extra [][]string
+	if p.AllSequences {
+		extra = append(extra, []string{"All Sequences", boolStr(true)})
+	}
 	if p.GeneratedColumns != "" {
 		extra = append(extra, []string{"Generated Columns", p.GeneratedColumns})
 	}
@@ -189,12 +192,44 @@ func publicationDetail(p *pgmo.Publication) *nodeDetail {
 }
 
 // subscriptionConnInfo renders the publisher's connection string, which
-// only a superuser may read (pgmo masks its password).
+// only a superuser may read (pgmo masks its password), or names the foreign
+// server the subscription connects through instead (19).
 func subscriptionConnInfo(s *pgmo.Subscription) string {
-	if s.ConnInfoHidden {
+	switch {
+	case s.ForeignServer != "":
+		return "Foreign server " + s.ForeignServer
+	case s.ForeignServerOID != 0: // another database's
+		return "Foreign server with OID " + strconv.FormatUint(uint64(s.ForeignServerOID), 10)
+	case s.ConnInfoHidden:
 		return "N/A (superuser only)"
 	}
 	return s.ConnInfo
+}
+
+// subscriptionRetention is retain_dead_tuples and what bounds it, as one value:
+// "False", "True, for at most 1h0m0s", and "(stopped)" once
+// the maximum was exceeded.
+func subscriptionRetention(s *pgmo.Subscription) string {
+	v := boolStr(s.RetainDeadTuples)
+	if !s.RetainDeadTuples {
+		return v
+	}
+	if s.MaxRetention > 0 {
+		v += ", for at most " + s.MaxRetention.String()
+	}
+	if !s.RetentionActive {
+		v += " (stopped)"
+	}
+	return v
+}
+
+// subscriptionReceiverTimeout is the subscription's wal_receiver_timeout, -1
+// being the server's.
+func subscriptionReceiverTimeout(s *pgmo.Subscription) string {
+	if s.WALReceiverTimeout == "-1" {
+		return "Server default"
+	}
+	return s.WALReceiverTimeout
 }
 
 func subscriptionDetail(s *pgmo.Subscription) *nodeDetail {
@@ -216,6 +251,12 @@ func subscriptionDetail(s *pgmo.Subscription) *nodeDetail {
 	}
 	if s.Failover {
 		extra = append(extra, []string{"Failover", boolStr(true)})
+	}
+	// 19's options; WALReceiverTimeout is "" before.
+	if s.WALReceiverTimeout != "" {
+		extra = append(extra,
+			[]string{"Retain Dead Tuples", subscriptionRetention(s)},
+			[]string{"WAL Receiver Timeout", subscriptionReceiverTimeout(s)})
 	}
 	slot := s.SlotName
 	if slot == "" {

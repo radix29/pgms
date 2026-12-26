@@ -1,6 +1,10 @@
 package query
 
-import "github.com/radix29/pgms/internal/sqltext"
+import (
+	"strings"
+
+	"github.com/radix29/pgms/internal/sqltext"
+)
 
 // autocommit.go is the query window's Autocommit off (P9.8): psql's
 // \set AUTOCOMMIT off. PostgreSQL itself always autocommits a statement
@@ -24,7 +28,9 @@ func WithAutocommit(on bool) Option {
 // CLUSTER without arguments, CREATE/DROP DATABASE and TABLESPACE, CREATE
 // [UNIQUE] INDEX CONCURRENTLY, DROP INDEX/TABLE CONCURRENTLY, REINDEX
 // SCHEMA/DATABASE/SYSTEM and REINDEX INDEX/TABLE CONCURRENTLY, ALTER SYSTEM,
-// DISCARD ALL. REINDEX also handles parenthesized options, unlike psql.
+// DISCARD ALL. REINDEX also handles parenthesized options, unlike psql, and
+// so does 19's REPACK: refused in a block without a table, or with ANALYZE
+// or CONCURRENTLY.
 func noBegin(text string) bool {
 	w := leadingWords(text, 4)
 	word := func(i int) string {
@@ -55,6 +61,8 @@ func noBegin(text string) bool {
 		return word(1) == "system"
 	case "reindex":
 		return reindexNoBegin(text)
+	case "repack":
+		return repackNoBegin(text)
 	case "drop":
 		switch word(1) {
 		case "database", "system", "tablespace":
@@ -71,64 +79,96 @@ func noBegin(text string) bool {
 // reindexNoBegin reads REINDEX options separately from the object kind.
 // Unlike psql, it recognizes SCHEMA and parenthesized options.
 func reindexNoBegin(text string) bool {
-	buf := []rune(text)
-	var state sqltext.State
-	pos := 0
-	next := func() sqltext.Token {
-		for {
-			t, st := sqltext.Next(buf, pos, len(buf), state)
-			pos, state = t.End, st
-			if t.Kind != sqltext.KindComment && t.Kind != sqltext.KindNewline {
-				return t
-			}
-		}
+	r := &optionReader{buf: []rune(text)}
+	concurrent, _, t, ok := r.options()
+	if !ok {
+		return false
 	}
-	word := func(t sqltext.Token) string {
-		if t.Kind != sqltext.KindWord {
-			return ""
-		}
-		return sqltext.LowerASCII(string(buf[t.Start:t.End]))
-	}
-	punct := func(t sqltext.Token, c string) bool {
-		return t.Kind == sqltext.KindPunct && string(buf[t.Start:t.End]) == c
-	}
-	next() // REINDEX
-	t := next()
-	concurrent := false
-	if punct(t, "(") {
-		for {
-			option := word(next())
-			if option == "" {
-				return false
-			}
-			t = next()
-			enabled := true
-			if !punct(t, ",") && !punct(t, ")") {
-				value := sqltext.LowerASCII(string(buf[t.Start:t.End]))
-				if value == "false" || value == "off" || value == "0" {
-					enabled = false
-				}
-				t = next()
-			}
-			if option == "concurrently" && enabled {
-				concurrent = true
-			}
-			if punct(t, ")") {
-				break
-			}
-			if !punct(t, ",") {
-				return false
-			}
-		}
-		t = next()
-	}
-	switch word(t) {
+	switch r.word(t) {
 	case "schema", "database", "system":
 		return true
 	case "index", "table":
-		return concurrent || word(next()) == "concurrently"
+		return concurrent || r.word(r.next()) == "concurrently"
 	}
 	return false
+}
+
+// repackNoBegin reads REPACK [(options)] [table [USING INDEX …]]: ANALYZE,
+// CONCURRENTLY, and every table at once (no name, or USING INDEX in its
+// place), run in no block. Checked on pg19.
+func repackNoBegin(text string) bool {
+	r := &optionReader{buf: []rune(text)}
+	concurrent, analyze, t, ok := r.options()
+	return ok && (concurrent || analyze || t.Kind == sqltext.KindEnd || r.punct(t, ";") || r.word(t) == "using")
+}
+
+// optionReader reads the tokens of a REINDEX or REPACK.
+type optionReader struct {
+	buf   []rune
+	state sqltext.State
+	pos   int
+}
+
+// next is the next token but comments and line ends.
+func (r *optionReader) next() sqltext.Token {
+	for {
+		t, st := sqltext.Next(r.buf, r.pos, len(r.buf), r.state)
+		r.pos, r.state = t.End, st
+		if t.Kind != sqltext.KindComment && t.Kind != sqltext.KindNewline {
+			return t
+		}
+	}
+}
+
+// word is t folded to lower case, "" for a token that is no word.
+func (r *optionReader) word(t sqltext.Token) string {
+	if t.Kind != sqltext.KindWord {
+		return ""
+	}
+	return sqltext.LowerASCII(string(r.buf[t.Start:t.End]))
+}
+
+func (r *optionReader) punct(t sqltext.Token, c string) bool {
+	return t.Kind == sqltext.KindPunct && string(r.buf[t.Start:t.End]) == c
+}
+
+// options reads the statement's verb and parenthesized options, reporting
+// whether CONCURRENTLY and ANALYZE (or ANALYSE) are on, the last of a repeated
+// option winning, and the token after them. ok is false for options that do
+// not parse.
+func (r *optionReader) options() (concurrent, analyze bool, t sqltext.Token, ok bool) {
+	r.next() // the verb
+	t = r.next()
+	if !r.punct(t, "(") {
+		return false, false, t, true
+	}
+	for {
+		option := r.word(r.next())
+		if option == "" {
+			return false, false, t, false
+		}
+		t = r.next()
+		enabled := true
+		if !r.punct(t, ",") && !r.punct(t, ")") {
+			value := strings.Trim(sqltext.LowerASCII(string(r.buf[t.Start:t.End])), "'")
+			if value == "false" || value == "off" || value == "0" {
+				enabled = false
+			}
+			t = r.next()
+		}
+		switch option {
+		case "concurrently":
+			concurrent = enabled
+		case "analyze", "analyse":
+			analyze = enabled
+		}
+		if r.punct(t, ")") {
+			return concurrent, analyze, r.next(), true
+		}
+		if !r.punct(t, ",") {
+			return false, false, t, false
+		}
+	}
 }
 
 // leadingWords is text's first n words up to anything else (punctuation, a

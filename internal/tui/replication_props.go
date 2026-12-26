@@ -72,6 +72,7 @@ func pagePublicationGeneral(find func(context.Context) (*pgmo.Publication, error
 			rows = append(rows,
 				propsheet.Section("Publishes"),
 				propsheet.Static("All tables", boolStr(p.AllTables)),
+				propsheet.Static("All sequences", boolStr(p.AllSequences)),
 				propsheet.Static("Operations", orNone(publishedOperations(p))),
 				propsheet.Static("Via partition root", boolStr(p.ViaRoot)),
 			)
@@ -111,8 +112,11 @@ func publicationTableRows(ts []*pgmo.PublicationTable) [][]string {
 
 // publicationMembersNote is what the Tables page says of a publication whose
 // tables are not (only) its FOR TABLE list; "" for one whose list is all.
-func publicationMembersNote(p *pgmo.Publication, schemas []string) string {
+func publicationMembersNote(p *pgmo.Publication, except, schemas []string) string {
 	switch {
+	case p.AllTables && len(except) > 0:
+		return "FOR ALL TABLES EXCEPT: every table of the database, now and later, is published but those left out above; " +
+			"Published Tables lists them."
 	case p.AllTables:
 		return "FOR ALL TABLES: every table of the database, now and later, is published; Published Tables lists them."
 	case len(schemas) > 0:
@@ -137,6 +141,11 @@ func pagePublicationTables(find func(context.Context) (*pgmo.Publication, error)
 			if err != nil {
 				return nil, nil, err
 			}
+			left, err := p.ExceptTables(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			except := slicex.Map(left, publicationTableName)
 			grid := controls.NewDataGrid()
 			grid.SetData(publicationTableColumns, publicationTableRows(tables))
 
@@ -156,7 +165,12 @@ func pagePublicationTables(find func(context.Context) (*pgmo.Publication, error)
 				propsheet.Section("Schemas (FOR TABLES IN SCHEMA)"),
 				propsheet.Static("Schemas", orNone(strings.Join(schemas, ", "))),
 			}
-			if note := publicationMembersNote(p, schemas); note != "" {
+			if len(except) > 0 {
+				rows = append(rows,
+					propsheet.Section("Left out (FOR ALL TABLES EXCEPT): "+strconv.Itoa(len(except))),
+					propsheet.Static("Tables", strings.Join(except, ", ")))
+			}
+			if note := publicationMembersNote(p, except, schemas); note != "" {
 				rows = append(rows, propsheet.Note(note))
 			}
 			return propsheet.NewForm(rows...), nil, nil
@@ -299,6 +313,12 @@ func pageSubscriptionGeneral(find func(context.Context) (*pgmo.Subscription, err
 			if s.Failover {
 				rows = append(rows, propsheet.Static("Failover", boolStr(true)))
 			}
+			// 19's options; WALReceiverTimeout is "" before.
+			if s.WALReceiverTimeout != "" {
+				rows = append(rows,
+					propsheet.Static("Retain dead tuples", subscriptionRetention(s)),
+					propsheet.Static("WAL receiver timeout", subscriptionReceiverTimeout(s)))
+			}
 			rows = append(rows, propsheet.Note(replicationReadOnlyNote))
 			return propsheet.NewForm(rows...), nil, nil
 		},
@@ -308,7 +328,10 @@ func pageSubscriptionGeneral(find func(context.Context) (*pgmo.Subscription, err
 // subscriptionTableColumns are the subscription's Tables grid's columns.
 var subscriptionTableColumns = []string{"Table", "State", "LSN"}
 
-// subscriptionTableRows is a grid row per table: its name, state and the
+// subscriptionSequenceColumns are the Sequences grid's columns.
+var subscriptionSequenceColumns = []string{"Sequence", "State", "LSN"}
+
+// subscriptionTableRows is a grid row per relation: its name, state and the
 // position of its last state change.
 func subscriptionTableRows(ts []*pgmo.SubscriptionTable) [][]string {
 	return slicex.Map(ts, func(t *pgmo.SubscriptionTable) []string {
@@ -316,7 +339,20 @@ func subscriptionTableRows(ts []*pgmo.SubscriptionTable) [][]string {
 	})
 }
 
-// subscriptionStateSummary counts the tables by state, in the states' order
+// splitSubscriptionRelations separates a subscription's tables from its
+// sequences (19), which pg_subscription_rel lists together.
+func splitSubscriptionRelations(rs []*pgmo.SubscriptionTable) (tables, sequences []*pgmo.SubscriptionTable) {
+	for _, r := range rs {
+		if r.Kind == pgmo.RelationSequence {
+			sequences = append(sequences, r)
+		} else {
+			tables = append(tables, r)
+		}
+	}
+	return tables, sequences
+}
+
+// subscriptionStateSummary counts the relations by state, in the states' order
 // of progress: "2 ready, 1 data copy"; "" for none.
 func subscriptionStateSummary(ts []*pgmo.SubscriptionTable) string {
 	counts := map[pgmo.SubscriptionTableState]int{}
@@ -350,25 +386,46 @@ func pageSubscriptionTables(find func(context.Context) (*pgmo.Subscription, erro
 			if err != nil {
 				return nil, nil, err
 			}
-			tables, err := s.Tables(ctx)
+			rels, err := s.Tables(ctx)
 			if err != nil {
 				return nil, nil, err
 			}
-			grid := controls.NewDataGrid()
-			grid.SetData(subscriptionTableColumns, subscriptionTableRows(tables))
-			f := propsheet.NewForm(
-				propsheet.Section("Tables: "+strconv.Itoa(len(tables))),
-				propsheet.NewGridRow(grid, 14),
-			)
-			if len(tables) == 0 {
-				f.Add(propsheet.Note("No table yet: created with connect = false, or its publications publish none; ALTER SUBSCRIPTION … REFRESH PUBLICATION reads them."))
-			} else {
-				f.Add(propsheet.Static("States", subscriptionStateSummary(tables)))
-				f.Add(propsheet.Note("A table is ready once its initial copy is done and the apply worker has taken it over; the Replication Dashboard shows the workers."))
-			}
-			return f, nil, nil
+			return subscriptionTablesForm(rels), nil, nil
 		},
 	}
+}
+
+// subscriptionTablesForm is the Tables page: the tables, and a section for
+// the sequences where there are any.
+func subscriptionTablesForm(rels []*pgmo.SubscriptionTable) *propsheet.Form {
+	tables, sequences := splitSubscriptionRelations(rels)
+	height := 14
+	if len(sequences) > 0 {
+		height = 8
+	}
+	grid := controls.NewDataGrid()
+	grid.SetData(subscriptionTableColumns, subscriptionTableRows(tables))
+	f := propsheet.NewForm(
+		propsheet.Section("Tables: "+strconv.Itoa(len(tables))),
+		propsheet.NewGridRow(grid, height),
+	)
+	if len(rels) == 0 {
+		f.Add(propsheet.Note("No table yet: created with connect = false, or its publications publish none; ALTER SUBSCRIPTION … REFRESH PUBLICATION reads them."))
+		return f
+	}
+	if len(tables) > 0 {
+		f.Add(propsheet.Static("States", subscriptionStateSummary(tables)))
+		f.Add(propsheet.Note("A table is ready once its initial copy is done and the apply worker has taken it over; the Replication Dashboard shows the workers."))
+	}
+	if len(sequences) > 0 {
+		grid := controls.NewDataGrid()
+		grid.SetData(subscriptionSequenceColumns, subscriptionTableRows(sequences))
+		f.Add(propsheet.Section("Sequences: " + strconv.Itoa(len(sequences))))
+		f.Add(propsheet.NewGridRow(grid, 6))
+		f.Add(propsheet.Static("Sequence states", subscriptionStateSummary(sequences)))
+		f.Add(propsheet.Note("A sequence is ready once its value has been copied. Later changes on the publisher are not replicated; ALTER SUBSCRIPTION … REFRESH SEQUENCES copies the values again."))
+	}
+	return f
 }
 
 // showSubscriptionPropertiesFor opens the read-only Subscription Properties.

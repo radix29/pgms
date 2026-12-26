@@ -41,7 +41,8 @@ without a new PostgreSQL feature to point at:
 - Synonyms, XML schema collections, CLR assemblies (replaced by languages and
   extensions), plan guides, Service Broker (v1).
 - Extended Events and the XEvent viewer; deadlock graphs (v1); Live Query
-  Statistics (replaced by `pg_stat_progress_*`); missing-index suggestions.
+  Statistics (replaced by `pg_stat_progress_*`); the server's own missing-index
+  suggestions (§ Index suggestions has pgMS's).
 - SQL Server Agent alerts, operators, categories.
 - Azure SQL Managed Instance and Fabric DW layouts.
 - The `GO` batch separator: PostgreSQL scripts are split on `;`.
@@ -286,7 +287,8 @@ caller's text out of the SQL. A routine is always named by its argument
 types (never by bare name, which resolves only while unoverloaded), and
 every family handle gives its own `Securable()`, so pgMS never builds one by
 hand. `GRANTED BY` is not offered: PostgreSQL 15–18 accept only the current
-user there (0A000). Everything else the server refuses — an unknown role,
+user there (0A000); 19 also accepts a role the current user is a member of
+(any, for a superuser), which pgMS leaves to a query window. Everything else the server refuses — an unknown role,
 a grant option to PUBLIC, a used grant option revoked without CASCADE, a
 policy on a view — is left to its SQLSTATE, as for roles and objects.
 Grants are not mirrored onto the handle: the server merges them into its
@@ -1460,7 +1462,8 @@ is PostgreSQL's:
 - **EXPLAIN runs on the window's own session** (`query.Session`), never
   pgmo's `Database.Explain` and its pool: the statement may read the
   session's temporary tables, follow its search_path, or sit in its open
-  transaction. The head is pgmo's (`ExplainOptions.Prefix`), so the options stay explicit as `Explain` sends them.
+  transaction. The head is pgmo's (`ExplainOptions.Prefix`), so the options stay explicit as
+  `Explain` sends them, but for an `ANALYZE` that is off (§ What-If Index).
 - **Every EXPLAIN is rolled back** (§ EXPLAIN): on an idle session in a
   `BEGIN … ROLLBACK` of its own, inside an open block to a savepoint
   (`pgms_explain`), released after — so a failing EXPLAIN does not fail
@@ -1476,7 +1479,7 @@ is PostgreSQL's:
   Execute sends each statement EXPLAIN takes (`query.Explainable`: SELECT,
   INSERT, UPDATE, DELETE, MERGE, VALUES, WITH, TABLE, EXECUTE, DECLARE,
   CREATE TABLE or MATERIALIZED VIEW … AS) under `EXPLAIN (ANALYZE, BUFFERS,
-  TIMING, SUMMARY)` and rolls it back; every other statement (CREATE TABLE,
+  TIMING, SUMMARY)` (and `IO` from 19) and rolls it back; every other statement (CREATE TABLE,
   CREATE VIEW, SET, DO) runs as Execute runs it and is kept. REFRESH
   MATERIALIZED VIEW is one of those: EXPLAIN takes it but has no plan for it
   ("Utility Statement"). Results To File ignores the toggle, as
@@ -1877,7 +1880,8 @@ SQL, § Execution plans).
 - **`--plan-format` is summary, tree, json, text**: json is gossms's xml
   (the document the plan viewer saves; `--plan-file` writes it), text is
   `EXPLAIN`'s text format, which agents read well. No `missing_indexes`
-  set: PostgreSQL's planner suggests none. Operator columns are
+  set: PostgreSQL's planner suggests none (`--suggest-indexes` is pgMS's own,
+  § Index suggestions). Operator columns are
   PostgreSQL's (`loops`, `own_ms`, `total_ms`, `label`); the ranking and
   warnings are the plan viewer's (`internal/explain`).
 - **`plan estimated` takes `--param`**: gossms dropped it because SQL
@@ -2387,3 +2391,167 @@ gossms's rule, over tuikit's `Editor.SetTabExpansion` (the author).
   database. No `--init`: there is no database name to confirm.
 - **`--target-database` answers for ownership and CONNECT only**; whether a
   dump may read every table is not probed.
+
+## PostgreSQL 19, object search, health report, HypoPG: after v0.1.0
+
+None of it is in v0.1.0 (the author, 2026-12-26). Find Object is `Ctrl+P`. "Missing-index
+suggestions" (§ Dropped goSSMS features) is reopened: PostgreSQL still records
+none, but HypoPG can test a proposed index. Its go/no-go
+trial passed, and it is built (§ Index suggestions).
+
+## PostgreSQL 19: compatibility
+
+Each checked on `pg19` (19.0), 2026-12-26.
+
+- **Wait types `BufferPin` (15–18) and `Buffer` (19) are one class**, "Buffer",
+  in the TUI and the CLI's `category`: 19 renamed the type and added the
+  buffer-lock events to it.
+- **Rewrite progress reads `pg_stat_progress_repack` on 19.** The old
+  `pg_stat_progress_cluster` is still there but labels a REPACK as CLUSTER or
+  VACUUM FULL.
+- **`REPACK` is `ddl`, `WAIT FOR LSN` is `read`** to the CLI classifier: the
+  latter returns a row and changes nothing.
+- **Autocommit off sends no BEGIN before** a `REPACK` without a table or with
+  `ANALYZE` or `CONCURRENTLY`: the server refuses those in a transaction block.
+- **`oid8` is a number**, as `oid` is, in the grid and in exports.
+- **Backing up a 19 server needs `pg_dump` 19**; nothing is bundled.
+
+## PostgreSQL 19: new features
+
+Each checked on `pg19` (19.0), 2026-12-26, and hidden before 19.
+
+- **Repack sits beside Vacuum Full and Cluster**, which stay. "Repack
+  Concurrently" is greyed, saying why, on what the server refuses: no identity
+  index (primary key or replica identity), REPLICA IDENTITY FULL or NOTHING,
+  unlogged, partitioned, a materialized view, a table access method other than
+  heap. A table with an invalid index is left to the server's error.
+- **A database-wide Repack has no Analyze or Concurrently**: the server refuses
+  both without a table.
+- **Lock Stats and Recovery are Activity Monitor tabs of their own**, read on
+  show and on R, not dashboard panels: both are cumulative or slow-moving, and
+  neither names a process. Recovery stays on a primary, saying it is one. A role
+  without `pg_read_all_stats` gets no `pg_stat_recovery` row, so its fields are
+  NULL, never "f" or 0.
+- **The table pane's Autovacuum Priority is the server's own score** and what it
+  says is due. A score above 1 with nothing due is a table autovacuum is off for.
+- **Actual plans always ask for `IO`** on 19: it costs nothing the
+  `BUFFERS` count does not, and Node Properties shows every key EXPLAIN reports.
+- **New settings need no list**: completion and Server Properties read
+  `pg_settings`.
+
+## Find Object
+
+Tools > Find Object... (`Ctrl+P`), pgMS's own: gossms has none (2026-12-26).
+
+- **Enter is one rule**: hits that do not answer the form yet are searched for,
+  hits that do are acted on. Names and columns also search 250 ms after the last
+  key; definitions on Enter alone, since the server renders each view.
+- **On a definition hit Enter opens the definition**, the first match in its body
+  selected and set as the editor's search (F3); in the other modes it shows the
+  object in Object Explorer. Every action is on every hit's context menu.
+- **All hits are read, ranked here, and the first 1000 shown**, the full count
+  said. A limit on the server would cut before the ranking and lose an exact
+  match. Substring matching only, no fuzzy.
+- **A name may be qualified**: `schema.name`, or for a column `table.column`
+  and `schema.table.column`. What is before a dot is matched exactly, as SQL
+  reads it, and the last part as a substring; `app.` lists the schema. A name
+  holding a dot is typed in double quotes. `object search` reads it the same
+  way (`internal/objsearch`).
+- **One kind or all**, a dropdown rather than ticks; a definition has only the
+  kinds that have one.
+- **A column's Script As and Properties are its relation's.**
+- **One database at a time**: PostgreSQL binds a connection to one, so "all"
+  would open a pool per database.
+- **A filter is never lifted to show a hit**: the status line names it and its
+  folder is selected, for Remove Filter.
+
+## Health Report
+
+pgMS's own: gossms has none (2026-12-26). `internal/health`, for the panel and
+`maint health` alike.
+
+- **Not checked is a result of its own**, listed after the findings and counted
+  in the summary: a refused privilege, an older server, a standby, a time limit.
+  A check that saw only part and found nothing is not checked either.
+- **The server decides what a role may run**: a check is tried and the refusal
+  worded, not gated by a probe.
+- **No finding rests on an estimate of bloat.** Bloat is measured with
+  `pgstattuple_approx`, on request, since it reads the table.
+- **Autovacuum is overdue at twice its threshold**, the table's own: a table is
+  past it once before every vacuum. With autovacuum off for the table, at once.
+  Age is overdue at 1.5 times `autovacuum_freeze_max_age` for the same reason,
+  and critical at `vacuum_failsafe_age`'s default.
+- **Duplicate means the same index**: columns, included ones, operator classes,
+  collations, order, expressions, predicate. An index that is a prefix of
+  another is not reported: dropping it can slow the queries that fit it. A
+  unique index goes only where the one kept is as strict.
+- **Unused indexes under 1 MB are left out**, and a warning only from 100 MB
+  with a week or more of statistics: small ones cost little, and the counts of
+  standbys and the age of an index are not known.
+- **A partitioned table's index or key is reported once, on the parent**, its
+  partitions' figures added up; what is attached cannot be dropped by itself.
+- **The panel runs nothing.** A fix opens as text in a query window under what
+  it is for; a choice the user has to make (columns of a key, which way to end a
+  prepared transaction) stays in comments. No script for a password: pgMS never
+  writes a `PASSWORD` clause.
+- **A run stopped or failed never replaces a whole report.**
+- **Thresholds are not options** (`health.DefaultLimits`) until someone needs
+  one changed.
+
+## What-If Index
+
+pgMS's own: gossms has none (2026-12-26). `query.Session.ExplainWhatIf`, for the
+Query menu, the plan menu and `plan estimated` alike. Each fact was checked on
+pg15 and pg19 with HypoPG 1.4.6.
+
+- **Any `ANALYZE` option turns HypoPG off, `ANALYZE false` included**: it looks
+  for the word, not its value. pgmo sent it always; it now sends `ANALYZE` only
+  when on.
+- **Estimated plans only.** `EXPLAIN ANALYZE` ignores a hypothetical index, so
+  the dialog says so and there is no actual form.
+- **The plan before is the session as it is**, the user's own hypothetical and
+  hidden indexes included; only what pgMS adds differs between the two.
+- **A partitioned index is hidden through its partitions'**: hiding the parent
+  alone changes no plan. A hypothetical index on a partitioned table reaches
+  every partition, but its size gets no figure: HypoPG's is far too small there.
+- **An EXECUTE is planned with `force_custom_plan`**, for both plans: HypoPG does
+  not reach a generic plan the session has cached.
+- **HypoPG's functions, not its views**: the views are not granted to PUBLIC. A
+  role needs USAGE on the extension's schema and SELECT on the whole table.
+- **A definition that is not `CREATE INDEX` is refused here**: HypoPG only warns
+  and goes on. Access methods and columns are left to HypoPG's own errors.
+- **The draft from a plan node is a starting point**, not advice: the scanned
+  table and the columns of its conditions, those compared with `=` first; with no
+  condition, the join columns. The schema is the one the statement writes, since
+  `EXPLAIN` names none. It plans the node's statement, not the editor's text.
+- **The index used is matched by the name the plan gives**, so a hidden index
+  that shares its name with one in another schema can read as used.
+- **CLI: the plan answered is the one with the indexes**, after the sets
+  `cost_comparison` and `whatif_indexes`; `--plan-file` writes that one.
+
+## Index suggestions
+
+pgMS's own (2026-12-26). `internal/indexadvice` proposes from the plan and the
+catalog, `query.Session.SuggestIndexes` tests with HypoPG; for Query > Suggest
+Indexes, the plan menu and `plan estimated --suggest-indexes`. The rules passed
+a trial on 17 queries (12 got a suggestion, nine as a DBA would make them).
+
+- **One statement at a time.** An advisor over `pg_stat_statements` is out of
+  scope.
+- **Reported only if used and 20% cheaper** (`Margin`), each further index
+  against what the ones before it left; at most three rounds. One that a later
+  one makes unused is dropped.
+- **Never a column unique by itself**: `(id, placed_at)` beside the primary key
+  won on cost alone.
+- **Within 10% of the lowest cost the narrowest wins** (`NearTie`), then one that
+  extends an existing index.
+- **The sides of an `OR` are one candidate**: neither index is used alone. A side
+  served already adds none; one that cannot be served drops the candidate.
+- **A filter alone must keep under 10% of the table** (`Selective`); joins and
+  sorts are tried whatever they keep. Tables under 1,000 rows get nothing.
+- **Columns compared with `=` start with an existing index's**, so the new one can
+  replace it, and are otherwise in the plan's order.
+- **The analysed plan is `VERBOSE`**: it names schemas and qualifies every column.
+  A partition's index goes on the partitioned table.
+- **The limits are said each time** (`query.SuggestionLimits`): estimates only,
+  this statement's values, no expression, partial or trigram index.

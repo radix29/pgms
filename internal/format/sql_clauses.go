@@ -285,6 +285,10 @@ func (l *sqlLayout) clause(i int, o *sqlFrame) bool {
 	}
 	switch up {
 	case "SELECT":
+		if s.clause == "CONFLICT" && l.prevUp(i) == "DO" {
+			inline("CONFLICT") // ON CONFLICT … DO SELECT (19)
+			return true
+		}
 		line("SELECT")
 		if s.kind == "WITH" || s.kind == "INSERT" {
 			s.kind = "SELECT"
@@ -342,8 +346,12 @@ func (l *sqlLayout) clause(i int, o *sqlFrame) bool {
 		// FOR UPDATE / NO KEY UPDATE / SHARE / KEY SHARE: a locking clause.
 		switch l.nextUp(i) {
 		case "UPDATE", "NO", "SHARE", "KEY":
-			if s.kind == "SELECT" {
+			switch {
+			case s.kind == "SELECT":
 				line("LOCK")
+				return true
+			case s.clause == "CONFLICT": // DO SELECT FOR UPDATE
+				inline("LOCK")
 				return true
 			}
 		}
@@ -474,7 +482,7 @@ func (l *sqlLayout) openParen(i, nl, ind int) {
 		l.push(c)
 	default:
 		// OVER (…) after a call's ")", or WINDOW w AS (…).
-		window := (opener == "OVER" && l.tok(l.prevC[p]).isPunct(")")) ||
+		window := (opener == "OVER" && l.afterCall(p)) ||
 			(opener == "AS" && f == o && o.st.clause == "WINDOW")
 		l.push(&sqlFrame{kind: frParen, opener: opener, window: window, ctx: f.ctx})
 	}

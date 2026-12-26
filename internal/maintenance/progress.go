@@ -41,18 +41,26 @@ func doingVerb(o Op) string {
 		return "Clustering"
 	case Refresh:
 		return "Refreshing"
+	case Repack:
+		if o.Concurrently {
+			return "Repacking (concurrently)"
+		}
+		return "Repacking"
 	}
 	return "Running"
 }
 
-// targetWords is the op's target as a sentence names it: CLUSTER rewrites
-// the relation, so it is named, on its index.
+// targetWords is the op's target as a sentence names it: CLUSTER and REPACK
+// rewrite the relation, so it is named, on its index.
 func targetWords(o Op) string {
 	t := o.Target
 	switch {
 	case t.Scope == ScopeDatabase:
+		if o.UsingIndex {
+			return "clustered tables of database " + t.Object()
+		}
 		return "database " + t.Object()
-	case t.Scope == ScopeIndex && o.Command == Cluster:
+	case t.Scope == ScopeIndex && (o.Command == Cluster || o.Command == Repack):
 		return pgsql.QualifiedName(t.Schema, t.Relation) + " on index " + pgsql.QuoteIdent(t.Index)
 	case t.Scope == ScopeIndex:
 		return "index " + t.Object()
@@ -88,7 +96,7 @@ func Describe(o Op, p *pgmo.Progress, s *pgmo.Session, pid int) string {
 }
 
 // rowDetail is the phase and counts of pid's row in p, "" for none. A
-// CLUSTER or VACUUM FULL reports in the cluster view, rebuilding its
+// CLUSTER, VACUUM FULL or REPACK reports in the cluster view, rebuilding its
 // indexes in the create-index one; a VACUUM (ANALYZE) in the vacuum view,
 // then the analyze one. At most one row is the run's at a time.
 func rowDetail(o Op, p *pgmo.Progress, pid int) string {
@@ -208,7 +216,7 @@ func CreateIndexStep(r *pgmo.CreateIndexProgress, withIndex bool) Step {
 	return st
 }
 
-// ClusterStep words a pg_stat_progress_cluster row (CLUSTER, VACUUM FULL):
+// ClusterStep words a pgmo.ClusterProgress row (CLUSTER, VACUUM FULL, 19's REPACK):
 // a sequential scan counts blocks, writing counts rows, the index rebuild
 // counts indexes.
 func ClusterStep(r *pgmo.ClusterProgress) Step {

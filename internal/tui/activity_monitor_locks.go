@@ -184,7 +184,7 @@ type progressRow struct {
 }
 
 // progressRows is the Progress tab: every command reporting progress, in
-// PID order — a CLUSTER or VACUUM FULL rebuilding its indexes shows in two
+// PID order — a CLUSTER, VACUUM FULL or REPACK rebuilding its indexes shows in two
 // views, so twice. The phase and counts are worded as the maintenance
 // progress dialog words them; a command whose details the server withheld
 // from this role shows its PID, command and database alone.

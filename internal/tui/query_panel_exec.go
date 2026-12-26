@@ -39,14 +39,21 @@ func (p *QueryPanel) executeGenerated(text string) {
 	if p.resultsMode == ResultsModeFile {
 		// The run would open a file prompt, which must not take over a dialog,
 		// tab or Object Explorer the user moved to meanwhile (gossms 31516bc).
-		a := p.app
-		a.modals.Sync()
-		if !a.panels.Focused() || a.panels.ActivePanel() != p || a.overlaySnapshot() != (overlayStack{}) {
+		if !p.inFront() {
 			return
 		}
 	}
 	p.editor.CloseCompletion()
 	p.runQuery(text, query.Origin{})
+}
+
+// inFront reports whether the panel is what the user is at: active, focused
+// and under no dialog or menu. Work that ends in the background asks before it
+// opens anything over the workspace.
+func (p *QueryPanel) inFront() bool {
+	a := p.app
+	a.modals.Sync()
+	return a.panels.Focused() && a.panels.ActivePanel() == p && a.overlaySnapshot() == (overlayStack{})
 }
 
 // selectionOrigin is where sel, the editor's selected text, sits in the

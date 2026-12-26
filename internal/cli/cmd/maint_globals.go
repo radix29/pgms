@@ -103,7 +103,7 @@ func (d Deps) maintBackupGlobals(ctx context.Context, inv *spec.Invocation) (*ou
 	if err != nil {
 		return res, err
 	}
-	client, err := d.findTool(ctx, dump.PgDumpAll, cfg)
+	client, err := d.findTool(ctx, dump.PgDumpAll)
 	if err != nil {
 		return res, err
 	}

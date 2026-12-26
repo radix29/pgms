@@ -22,8 +22,8 @@ import (
 // int4 here; an enum, composite or other user type reports its own OID and
 // is text.
 
-// Built-in type OIDs (pg_type.oid, fixed across versions; checked on pg15
-// and pg18).
+// Built-in type OIDs (pg_type.oid, fixed across versions; checked on pg15,
+// pg18 and pg19).
 const (
 	oidBool    = 16
 	oidBytea   = 17
@@ -41,6 +41,7 @@ const (
 	oidNumeric = 1700
 	oidJSONB   = 3802
 	oidXID8    = 5069
+	oidOID8    = 6437 // 19
 )
 
 // ColumnKind is what a column's cells are, by type OID.
@@ -48,7 +49,7 @@ type ColumnKind int
 
 const (
 	KindText    ColumnKind = iota // every type not below, user types included
-	KindNumber                    // integers, floats, oid, xid, cid
+	KindNumber                    // integers, floats, oid, oid8, xid, cid
 	KindDecimal                   // numeric and money: exact, never a float
 	KindBool                      // t / f
 	KindJSON                      // json, jsonb
@@ -59,7 +60,7 @@ const (
 // KindOf is the kind of a column of type oid.
 func KindOf(oid uint32) ColumnKind {
 	switch oid {
-	case oidInt2, oidInt4, oidInt8, oidFloat4, oidFloat8, oidOID, oidXID, oidXID8, oidCID:
+	case oidInt2, oidInt4, oidInt8, oidFloat4, oidFloat8, oidOID, oidXID, oidXID8, oidCID, oidOID8:
 		return KindNumber
 	case oidNumeric, oidMoney:
 		return KindDecimal
@@ -190,7 +191,7 @@ func KindOfName(t string) ColumnKind {
 	base, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(t)), "(")
 	switch strings.TrimSpace(base) {
 	case "int2", "int4", "int8", "smallint", "integer", "int", "bigint",
-		"float4", "float8", "real", "double precision", "oid", "xid", "xid8", "cid":
+		"float4", "float8", "real", "double precision", "oid", "oid8", "xid", "xid8", "cid":
 		return KindNumber
 	case "numeric", "decimal", "money":
 		return KindDecimal

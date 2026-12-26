@@ -18,7 +18,7 @@ import (
 var statementKeywords = []string{
 	"SELECT", "INSERT INTO", "UPDATE", "DELETE FROM", "WITH", "MERGE INTO", "VALUES", "TABLE",
 	"CREATE", "ALTER", "DROP", "TRUNCATE", "COMMENT ON", "GRANT", "REVOKE",
-	"EXPLAIN", "ANALYZE", "VACUUM", "REINDEX", "CLUSTER", "REFRESH MATERIALIZED VIEW",
+	"EXPLAIN", "ANALYZE", "VACUUM", "REINDEX", "CLUSTER", "REPACK", "REFRESH MATERIALIZED VIEW",
 	"BEGIN", "COMMIT", "ROLLBACK", "SAVEPOINT", "SET", "SHOW", "RESET", "CALL", "DO", "COPY",
 	"LOCK TABLE", "LISTEN", "NOTIFY",
 }
@@ -48,7 +48,7 @@ var valueKeywords = []string{
 // clauseKeywords are offered where the clause is unknown and a word is being
 // typed.
 var clauseKeywords = append(append([]string{}, followRefKeywords...),
-	"SELECT", "FROM", "INTO", "VALUES", "DEFAULT VALUES", "ON CONFLICT", "DO NOTHING", "DO UPDATE SET",
+	"SELECT", "FROM", "INTO", "VALUES", "DEFAULT VALUES", "ON CONFLICT", "DO NOTHING", "DO UPDATE SET", "DO SELECT",
 	"FETCH FIRST", "ROWS ONLY", "WITH ORDINALITY", "LATERAL", "ONLY", "IF EXISTS", "IF NOT EXISTS",
 	"CASCADE", "RESTRICT", "TABLE", "VIEW", "MATERIALIZED VIEW", "INDEX", "SEQUENCE", "SCHEMA",
 	"FUNCTION", "PROCEDURE", "TRIGGER", "TYPE", "DOMAIN", "EXTENSION", "ROLE", "DATABASE",

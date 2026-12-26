@@ -41,7 +41,7 @@ type Query struct {
 	// Where its names mean something else than From (position.go).
 	insertColumns  []span      // an INSERT's "(a, b)" column list, or each of a MERGE's
 	arms           []mergeArm  // a MERGE's WHEN clauses
-	conflictUpdate span        // from an ON CONFLICT's SET to RETURNING
+	conflictUpdate span        // from an ON CONFLICT's SET or DO SELECT to RETURNING
 	args           []argSpan   // argument lists of the functions in From
 	joinUsing      []usingSpan // its joins' USING lists
 	joinOn         []onClause  // its joins' ONs
@@ -425,6 +425,10 @@ func (p *queryParser) parseBranch(source bool) *Query {
 		switch t.Text {
 		case "SELECT":
 			p.i++
+			if q.insert && afterDo(p.toks, p.i-1) {
+				q.conflictUpdate = span{t.Start, openEnd}
+				continue
+			}
 			q.Select = p.parseSelectList(q, false)
 		case "RETURNING":
 			p.i++
@@ -512,7 +516,7 @@ func (p *queryParser) parseBranch(source bool) *Query {
 			}
 		case "SET":
 			p.i++
-			// INSERT ... ON CONFLICT ... DO UPDATE SET reads the row proposed
+			// INSERT ... ON CONFLICT ... DO UPDATE SET (as DO SELECT) reads the row proposed
 			// for insertion as "excluded".
 			if q.insert {
 				q.conflictUpdate = span{t.Start, openEnd}

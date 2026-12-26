@@ -162,11 +162,14 @@ func (a *App) contextMenuItemsForNode(node *explorerNode) []controls.MenuItem {
 		// are clients of the server's, so they are not gated: what the role
 		// cannot read or create, the tool reports.
 		items = insertBeforeRefresh(items, []controls.MenuItem{
+			{Label: "Find Object...", Action: func() { a.showFindObject(sc, dbName) }}})
+		items = insertBeforeRefresh(items, []controls.MenuItem{
 			{Label: "Back Up Database...", Action: func() { a.showBackupDialog(sc, dbName) }},
 			{Label: "Restore Database...", Action: func() { a.showRestoreDialog(sc, dbName) }},
 			// gossms's View Backup History, over the local history (P13.6).
 			{Label: "View Backup History", Action: func() { a.showBackupHistoryFor(sc, dbName) }},
-			{Label: "Top Queries", Action: func() { a.showTopQueriesFor(sc, dbName) }}})
+			{Label: "Top Queries", Action: func() { a.showTopQueriesFor(sc, dbName) }},
+			{Label: "Health Report", Action: func() { a.showHealthReportFor(sc, dbName) }}})
 	}
 	if node.data.Type == NodeDatabases {
 		// gossms's databasesMenuItems: Back Up opens on the list's first

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerate internal/cli/safety/funcs_gen.go: the names of the pg_catalog
-# functions no lab cluster (pg15-pg18, bin/pgx) has a volatile overload of.
+# functions no lab cluster (pg15-pg19, bin/pgx) has a volatile overload of.
 # Such a function cannot write: PostgreSQL refuses INSERT/UPDATE/DELETE inside
 # a STABLE or IMMUTABLE SQL or PL/pgSQL function, and the built-in C ones
 # keep the same promise. And keywords_gen.go: the server's keywords by
@@ -11,7 +11,7 @@ export LC_ALL=C
 here=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 q="SELECT proname FROM pg_catalog.pg_proc WHERE pronamespace = 'pg_catalog'::pg_catalog.regnamespace GROUP BY proname HAVING"
-for v in pg15 pg16 pg17 pg18; do
+for v in pg15 pg16 pg17 pg18 pg19; do
   "$here/bin/pgx" "$v" -Atc "$q NOT bool_or(provolatile = 'v')" >> "$tmp/nonvol"
   "$here/bin/pgx" "$v" -Atc "$q bool_or(provolatile = 'v')" >> "$tmp/vol"
   "$here/bin/pgx" "$v" -Atc "SELECT pg_catalog.upper(word), catcode::text FROM pg_catalog.pg_get_keywords()" >> "$tmp/keywords"
@@ -25,7 +25,7 @@ out="$here/internal/cli/safety/funcs_gen.go"
   echo 'package safety'
   echo
   echo '// stableFuncs is every pg_catalog function name with no volatile overload'
-  echo '// on pg15 to pg18 (scripts/gen-safety-funcs.sh): a call to one only reads.'
+  echo '// on pg15 to pg19 (scripts/gen-safety-funcs.sh): a call to one only reads.'
   echo 'var stableFuncs = wordSet(`'
   fmt -w 100 < "$tmp/names"
   echo '`)'
@@ -43,7 +43,7 @@ out="$here/internal/cli/safety/keywords_gen.go"
   echo
   echo 'package safety'
   echo
-  echo "// The server's keywords on pg15 to pg18, by pg_get_keywords()'s category."
+  echo "// The server's keywords on pg15 to pg19, by pg_get_keywords()'s category."
   echo 'var ('
   echo '// reservedWords name nothing without quotes: no function, table or column.'
   echo 'reservedWords = wordSet(`'; words R; echo '`)'

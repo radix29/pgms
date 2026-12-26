@@ -74,7 +74,7 @@ func (d Deps) maintRestore(ctx context.Context, inv *spec.Invocation) (*output.R
 		return res, err
 	}
 	// The archive is read before connecting: a wrong path never dials.
-	client, err := d.findTool(ctx, dump.PgRestore, cfg)
+	client, err := d.findTool(ctx, dump.PgRestore)
 	if err != nil {
 		return res, err
 	}

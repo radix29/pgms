@@ -130,6 +130,7 @@ func tablesLoader(system bool) childLoader {
 		}
 		n := l.schemaNode(NodeTable, dbName, t.Schema, t.Name, t.Extension)
 		n.data.Partitioned, n.data.Grants = t.IsPartitioned(), t.Privileges
+		n.data.NoRepackConcurrent = tableRepackRefusal(t)
 		owned(n, t.Owner, t.IsSystem).detail = tableDetail(t)
 		return n
 	})
@@ -148,9 +149,39 @@ var loadMaterializedViewsChildren = familyLoader((*pgmo.Database).MaterializedVi
 	func(l loaderCtx, dbName string, v *pgmo.MaterializedView) *explorerNode {
 		n := l.schemaNode(NodeMaterializedView, dbName, v.Schema, v.Name, v.Extension)
 		n.data.Grants, n.data.NoConcurrent = v.Privileges, concurrentRefreshRefusal(v)
+		n.data.NoRepackConcurrent = matviewRepackRefusal
 		owned(n, v.Owner, v.IsSystem).detail = materializedViewDetail(v)
 		return n
 	})
+
+// matviewRepackRefusal is why the server refuses to repack any materialized view
+// CONCURRENTLY.
+const matviewRepackRefusal = "not for a materialized view"
+
+// repackConcurrentRefusal is why the server refuses to repack CONCURRENTLY a
+// table of these properties, "" when it does not: it follows the rows changed
+// meanwhile by logical decoding, so needs an index to know each by.
+func repackConcurrentRefusal(kind pgmo.RelationKind, p pgmo.Persistence, accessMethod string, id pgmo.ReplicaIdentity, identityIndex bool) string {
+	switch {
+	case kind == pgmo.RelationPartitionedTable:
+		return "one partition at a time"
+	case p == pgmo.PersistenceUnlogged:
+		return "an unlogged table"
+	case p == pgmo.PersistenceTemporary:
+		return "a temporary table"
+	case accessMethod != "" && accessMethod != "heap":
+		return "not a heap table"
+	case id == pgmo.ReplicaIdentityFull, id == pgmo.ReplicaIdentityNothing:
+		return "REPLICA IDENTITY " + id.String()
+	case !identityIndex:
+		return "needs a primary key or replica identity index"
+	}
+	return ""
+}
+
+func tableRepackRefusal(t *pgmo.Table) string {
+	return repackConcurrentRefusal(t.Kind, t.Persistence, t.AccessMethod, t.ReplicaIdentity, t.IdentityIndex)
+}
 
 // concurrentRefreshRefusal is why the server refuses to refresh v
 // CONCURRENTLY, "" when it does not.
