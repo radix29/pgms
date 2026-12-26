@@ -200,8 +200,14 @@ func fileNamePart(name string) string {
 	return name
 }
 
-// findTool is the client tool, from the configured directory or PATH.
-func (d Deps) findTool(ctx context.Context, tool dump.Tool, cfg *config.Config) (*dump.Client, error) {
+// findTool is the client tool, from the configured directory or PATH. It
+// reads the configuration itself: the gate's is empty without --profile, and
+// client_tools_dir holds for every connection.
+func (d Deps) findTool(ctx context.Context, tool dump.Tool) (*dump.Client, error) {
+	cfg, err := d.load()
+	if err != nil {
+		return nil, err
+	}
 	c, err := d.Tools.Find(ctx, tool, cfg.ClientToolsDir)
 	if err != nil {
 		return nil, output.NewError(output.CodeUnsupported, err.Error(),
@@ -280,7 +286,7 @@ func (d Deps) maintBackup(ctx context.Context, inv *spec.Invocation) (*output.Re
 	if err != nil {
 		return res, err
 	}
-	client, err := d.findTool(ctx, dump.PgDump, cfg)
+	client, err := d.findTool(ctx, dump.PgDump)
 	if err != nil {
 		return res, err
 	}

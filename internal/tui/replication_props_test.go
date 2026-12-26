@@ -83,6 +83,14 @@ func TestSubscriptionTables(t *testing.T) {
 	if got := subscriptionStateSummary(nil); got != "" {
 		t.Errorf("empty summary %q", got)
 	}
+	tables, sequences := splitSubscriptionRelations([]*pgmo.SubscriptionTable{
+		{Name: "t", Kind: pgmo.RelationTable},
+		{Name: "s", Kind: pgmo.RelationSequence},
+		{Name: "p", Kind: pgmo.RelationPartitionedTable},
+	})
+	if len(tables) != 2 || tables[0].Name != "t" || tables[1].Name != "p" || len(sequences) != 1 || sequences[0].Name != "s" {
+		t.Errorf("split %v, %v", tables, sequences)
+	}
 	if got := subscriptionSlot(&pgmo.Subscription{}); got != "NONE" {
 		t.Errorf("no slot reads %q", got)
 	}

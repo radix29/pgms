@@ -524,6 +524,9 @@ func TestRDRefreshKeepsTheRow(t *testing.T) {
 	sync := func(oid pgmo.OID, pid int, rel pgmo.OID) pgmo.SubscriptionWorker {
 		return pgmo.SubscriptionWorker{SubscriptionOID: oid, WorkerType: "table synchronization", PID: pid, RelationOID: rel}
 	}
+	sequences := func(oid pgmo.OID, pid int) pgmo.SubscriptionWorker {
+		return pgmo.SubscriptionWorker{SubscriptionOID: oid, WorkerType: "sequence synchronization", PID: pid}
+	}
 	for _, tc := range []struct {
 		name      string
 		sec       int
@@ -545,6 +548,8 @@ func TestRDRefreshKeepsTheRow(t *testing.T) {
 			subs(none(7), none(8)), subs(sync(7, 31, 500), apply(7, 32), none(8)), 0, 1},
 		{"subscription: a table's sync worker restarted", rdSubscriptions,
 			subs(apply(7, 30), sync(7, 31, 500), sync(7, 32, 501)), subs(apply(7, 30), sync(7, 32, 501), sync(7, 33, 500)), 1, 2},
+		{"subscription: the apply worker below the sequence worker", rdSubscriptions,
+			subs(apply(7, 30), sequences(7, 31)), subs(sequences(7, 31), apply(7, 40)), 0, 1},
 		{"subscription: a parallel worker", rdSubscriptions,
 			subs(apply(7, 30), parallel(7, 31), parallel(7, 32)), subs(apply(7, 30), parallel(7, 32), parallel(7, 33)), 2, 1},
 		{"subscription: sync finished", rdSubscriptions,

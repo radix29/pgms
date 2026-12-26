@@ -269,3 +269,24 @@ func TestMaintRestorePlainScript(t *testing.T) {
 		t.Errorf("the hint does not name psql -f: %s", errs)
 	}
 }
+
+// The configured client tools directory holds without --profile.
+func TestMaintClientToolsDirWithoutProfile(t *testing.T) {
+	h := newQueryHarness(t)
+	h.cfg.ClientToolsDir = "/opt/pg19/bin"
+	d := h.deps(t)
+	f := pgmotest.New(t)
+	d.Connect = func(context.Context, config.Connection, db.Role) (*db.ServerConn, error) {
+		return &db.ServerConn{Server: f.Server()}, nil
+	}
+	var dir string
+	d.Tools.Find = func(_ context.Context, _ dump.Tool, in string) (*dump.Client, error) {
+		dir = in
+		return nil, errors.New("stop here")
+	}
+	runTree(t, context.Background(), newCommandTree(d),
+		"maint", "backup-globals", "--allow", "admin", "--server", "db1", "-o", "json")
+	if dir != h.cfg.ClientToolsDir {
+		t.Errorf("Find was given %q, want %q", dir, h.cfg.ClientToolsDir)
+	}
+}

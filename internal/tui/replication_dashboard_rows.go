@@ -272,6 +272,8 @@ func rdSubscriptionKeys(subs []rdSubscription) []rdKey {
 		w := s.worker
 		keys[i].id = fmt.Sprint(w.SubscriptionOID)
 		switch {
+		case w.WorkerType == "sequence synchronization":
+			keys[i].worker = "sequences"
 		case w.RelationOID != 0:
 			keys[i].worker = fmt.Sprintf("table %d", w.RelationOID)
 		case w.LeaderPID != 0 || w.WorkerType == "parallel apply":

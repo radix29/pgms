@@ -32,7 +32,7 @@ installer, client libraries or separate drivers.
   Reindex Concurrently / Analyze at once), functions, procedures,
   sequences, types, extensions, tablespaces, foreign data wrappers, event triggers and server settings,
   and read-only ones for publications (their tables, column lists, row
-  filters and what they publish) and subscriptions (their tables' sync
+  filters and what they publish) and subscriptions (their tables' and sequences' sync
   state);
   New, Rename, Move to Schema and Delete on every family that has them
   (CASCADE only when ticked), each gated on what the connected role may do.

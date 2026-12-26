@@ -2394,11 +2394,10 @@ gossms's rule, over tuikit's `Editor.SetTabExpansion` (the author).
 
 ## PostgreSQL 19, object search, health report, HypoPG: after v0.1.0
 
-The plan is `plan-pg19-search-health-hypopg.md`; none of it is in v0.1.0
-(the author, 2026-12-26). Find Object is `Ctrl+P`. "Missing-index
+None of it is in v0.1.0 (the author, 2026-12-26). Find Object is `Ctrl+P`. "Missing-index
 suggestions" (§ Dropped goSSMS features) is reopened: PostgreSQL still records
-none, but HypoPG can test a proposed index. The plan's
-go/no-go trial passed, and it is built (§ Index suggestions).
+none, but HypoPG can test a proposed index. Its go/no-go
+trial passed, and it is built (§ Index suggestions).
 
 ## PostgreSQL 19: compatibility
 
@@ -2413,7 +2412,7 @@ Each checked on `pg19` (19.0), 2026-12-26.
 - **`REPACK` is `ddl`, `WAIT FOR LSN` is `read`** to the CLI classifier: the
   latter returns a row and changes nothing.
 - **Autocommit off sends no BEGIN before** a `REPACK` without a table or with
-  `CONCURRENTLY`: the server refuses those in a transaction block.
+  `ANALYZE` or `CONCURRENTLY`: the server refuses those in a transaction block.
 - **`oid8` is a number**, as `oid` is, in the grid and in exports.
 - **Backing up a 19 server needs `pg_dump` 19**; nothing is bundled.
 

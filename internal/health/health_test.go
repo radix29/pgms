@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/radix29/pgmo"
 	"github.com/radix29/pgmo/pgmotest"
 )
@@ -244,5 +245,34 @@ func TestDuplicateIndexes(t *testing.T) {
 		if err != nil || got != c.want {
 			t.Errorf("%s: reports %q, want %q (%v)", c.name, got, c.want, err)
 		}
+	}
+}
+
+// The scores' view lists materialized views among the tables; the finding
+// says which it is, so the panel looks for it where it is.
+func TestAutovacuumScoreKinds(t *testing.T) {
+	f := pgmotest.New(t)
+	f.Version = pgmo.PostgreSQL19
+	f.On("pg_catalog.pg_settings", pgmotest.Rows([]any{"track_counts", "on", "", "", "", "",
+		"superuser", "bool", "default", "", "", []string(nil), "on", "on", "", 0, false, false}))
+	score := func(oid uint32, name string) []any {
+		return []any{oid, "public", name, 9.0, 0.0, 0.0, 9.0, 0.0, 0.0, true, false, false, at}
+	}
+	scores := pgmotest.Rows(score(1, "t"), score(2, "m"), score(3, "new"))(pgmotest.Query{})
+	scores.Types = []uint32{pgtype.OIDOID, pgtype.TextOID, pgtype.TextOID, pgtype.Float8OID, pgtype.Float8OID, pgtype.Float8OID,
+		pgtype.Float8OID, pgtype.Float8OID, pgtype.Float8OID, pgtype.BoolOID, pgtype.BoolOID, pgtype.BoolOID, pgtype.TimestamptzOID}
+	f.On("pg_stat_autovacuum_scores", func(pgmotest.Query) pgmotest.Result { return scores })
+	res := checkWith(t, f, "autovacuum-score", time.Second, func(r *reader) {
+		r.tables.done, r.tables.v = true, []*pgmo.TableUpkeep{
+			{OID: 1, Schema: "public", Name: "t", Kind: pgmo.RelationTable},
+			{OID: 2, Schema: "public", Name: "m", Kind: pgmo.RelationMaterializedView},
+		}
+	})
+	var got []ObjectKind
+	for _, finding := range res.Findings {
+		got = append(got, finding.Object.Kind)
+	}
+	if want := []ObjectKind{KindTable, KindMaterializedView, KindTable}; !slices.Equal(got, want) {
+		t.Errorf("kinds = %v, want %v (%+v)", got, want, res)
 	}
 }

@@ -135,6 +135,15 @@ func autovacuumScore(ctx context.Context, r *reader) ([]Finding, string, error) 
 	if err != nil {
 		return nil, "", err
 	}
+	// The view lists materialized views too and does not say which is which.
+	upkeep, err := r.tableUpkeep(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	relations := make(map[pgmo.OID]*pgmo.TableUpkeep, len(upkeep))
+	for _, u := range upkeep {
+		relations[u.OID] = u
+	}
 	var out []Finding
 	for _, s := range all {
 		if !s.NeedsVacuum && !s.NeedsAnalyze || s.Score < r.lim.Score && !s.ForWraparound {
@@ -147,7 +156,11 @@ func autovacuumScore(ctx context.Context, r *reader) ([]Finding, string, error) 
 		if s.NeedsAnalyze {
 			next = append(next, "analyze")
 		}
-		f := Finding{Severity: Info, Object: Object{Kind: KindTable, Schema: s.Schema, Name: s.Name}, Counted: true,
+		object := Object{Kind: KindTable, Schema: s.Schema, Name: s.Name}
+		if u := relations[s.OID]; u != nil { // nil: created between the reads
+			object = tableObject(u)
+		}
+		f := Finding{Severity: Info, Object: object, Counted: true,
 			Evidence: fmt.Sprintf("score %.1f, %s due", s.Score, strings.Join(next, " and ")),
 			Explanation: "The server's own order of what autovacuum does next. A score of 1 is a table just due; one that stays well above it " +
 				"is waiting for a free worker, or its vacuums are too slow (autovacuum_max_workers, autovacuum_vacuum_cost_limit)."}
