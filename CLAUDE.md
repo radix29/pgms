@@ -56,7 +56,7 @@ Read the named document only when the task touches it.
 Never write `tcell`/`pgx`/`pgmo`/`tuikit` calls from memory of similar APIs —
 check `go doc`, the module cache (`go env GOMODCACHE`), `~/go/pgmo` or
 `~/go/tuikit` first. Never write PostgreSQL catalog SQL from memory either:
-run it against the oldest lab cluster (pg15) and the newest (pg18) first
+run it against the oldest lab cluster (pg15) and the newest (pg19) first
 (`bin/pgx pg15 -c '…'`).
 
 - tcell v3 has no `Screen.PollEvent`/`PostEvent` — use the `EventQ()` channel.

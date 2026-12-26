@@ -136,14 +136,14 @@ func TestSessionWaitHintOtherTypes(t *testing.T) {
 	}
 }
 
-// Every wait type PostgreSQL 15-18 reports but Lock has an explanation
+// Every wait type PostgreSQL 15-19 reports but Lock has an explanation
 // (pg_wait_events' types on 18; InjectionPoint is 17's, listed in the
 // documentation though no lab server reports one), and each fits the
 // preview with the longest description (124 characters on 18) and a long
 // blocker — pg_blocking_pids names blockers of a heavyweight-lock wait
 // only, so one here is a read that caught the process between waits.
 func TestWaitTypesCoverEveryType(t *testing.T) {
-	types := []string{"Activity", "BufferPin", "Client", "Extension", "InjectionPoint", "IO", "IPC", "LWLock", "Timeout"}
+	types := []string{"Activity", "Buffer", "BufferPin", "Client", "Extension", "InjectionPoint", "IO", "IPC", "LWLock", "Timeout"}
 	desc := strings.Repeat("d", 124)
 	for _, typ := range types {
 		e, ok := waitTypes[typ]

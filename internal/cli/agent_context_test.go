@@ -202,7 +202,7 @@ func TestAgentContext(t *testing.T) {
 	_, env := runContext(t, newContextFake(), "agent", "context", "-p", "dev", "-o", "json")
 	data := env["data"].(map[string]any)
 	for k, want := range map[string]any{
-		"profile": "dev", "serverVersion": "PostgreSQL 18", "majorVersion": "18", "inRecovery": "false",
+		"profile": "dev", "serverVersion": "PostgreSQL 19", "majorVersion": "19", "inRecovery": "false",
 		"managedService": "", "role": "app_reader", "isSuperuser": "false", "roleAttributes": "CREATEDB",
 		"predefinedRoles": "pg_read_all_stats", "database": "postgres", "databasePrivileges": "CONNECT, TEMPORARY",
 		"defaultAllow": "read", "maxAllow": "write", "maxAllowSource": "profile",

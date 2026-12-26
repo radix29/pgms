@@ -206,7 +206,7 @@ func rdSubscriptionRows(subs []rdSubscription) [][]string {
 		}
 		applyErr, syncErr := rdUnknown, rdUnknown
 		if s.stats != nil {
-			applyErr, syncErr = core.FormatThousands(s.stats.ApplyErrorCount), core.FormatThousands(s.stats.SyncErrorCount)
+			applyErr, syncErr = core.FormatThousands(s.stats.ApplyErrorCount), core.FormatThousands(s.stats.SyncErrorCount+s.stats.SyncSequenceErrorCount)
 		}
 		rows[i] = []string{
 			w.Database, w.Subscription, enabled, worker, pid,
@@ -229,12 +229,12 @@ func rdSubscriptionIssues(s rdSubscription) string {
 		issues = append(issues, "No worker running")
 	}
 	if st := s.stats; st != nil {
-		if n := st.ApplyErrorCount + st.SyncErrorCount; n > 0 {
+		if n := st.ApplyErrorCount + st.SyncErrorCount + st.SyncSequenceErrorCount; n > 0 {
 			issues = append(issues, fmt.Sprintf("%s error(s)", core.FormatThousands(n)))
 		}
 		conflicts := st.ConflictInsertExists + st.ConflictUpdateOriginDiffers + st.ConflictUpdateExists +
 			st.ConflictUpdateMissing + st.ConflictDeleteOriginDiffers + st.ConflictDeleteMissing +
-			st.ConflictMultipleUniqueConflicts
+			st.ConflictMultipleUniqueConflicts + st.ConflictUpdateDeleted
 		if conflicts > 0 {
 			issues = append(issues, fmt.Sprintf("%s conflict(s)", core.FormatThousands(conflicts)))
 		}

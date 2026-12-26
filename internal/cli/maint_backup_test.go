@@ -38,7 +38,7 @@ func runDumpTool(t *testing.T, ran *[]string, argv ...string) (int, map[string]a
 		return &db.ServerConn{Server: f.Server()}, nil
 	}
 	d.Tools.Find = func(_ context.Context, tool dump.Tool, _ string) (*dump.Client, error) {
-		return &dump.Client{Tool: tool, Path: "/bin/" + string(tool), Major: 18}, nil
+		return &dump.Client{Tool: tool, Path: "/bin/" + string(tool), Major: 19}, nil
 	}
 	d.Tools.Dump = func(_ *dump.Client, _ context.Context, _ pgmo.ConnectionOptions, _ pgmo.ServerVersion,
 		name string, o dump.DumpOptions) (*dump.DumpResult, error) {

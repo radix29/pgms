@@ -60,7 +60,7 @@ Offline tests pass; Browser is live-tested on Azure PostgreSQL and MSIT Fabric.
 - `shared_preload_libraries = 'pg_stat_statements,pg_cron'`, `wal_level = logical`,
   `cron.database_name = 'radu'`, `cron.use_background_workers = on`; both
   extensions created in `radu` (`pg_stat_statements` 1.10 on 15/16, 1.11 on 17,
-  1.12 on 18; `pg_cron` 1.6).
+  1.12 on 18, 1.13 on 19; `pg_cron` 1.6).
 - pg_cron jobs fail with "connection failed" (the worker has no SCRAM
   password): tests that schedule jobs must unschedule them and delete their
   `cron.job_run_details` rows.

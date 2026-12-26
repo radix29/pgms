@@ -4,7 +4,7 @@ Written 2026-12-26. Follows from `suggestions.md`. Delete each item as it is
 done; record settled choices in `decisions.md`.
 
 Sources for PostgreSQL 19 and HypoPG are their published release notes and
-docs. **None of it has been run against PostgreSQL 19 or HypoPG yet.**
+docs. Phase 1's facts were checked on `pg19`; the rest has not been run yet.
 Verify each fact live before writing code that depends on it.
 
 ## Order
@@ -26,39 +26,9 @@ clusters (`testing.md`). PostgreSQL 19 client tools are in `~/.local/pg19/bin`,
 copied from ubusql1; the system `pg_dump` is still 18, so point pgMS's client
 tools directory there to back up a 19 server.
 
-## Phase 1: PostgreSQL 19, nothing breaks
+## Phase 1: PostgreSQL 19, nothing breaks (done 2026-12-26)
 
-pgmo has no upper version limit, so pgMS already connects to 19. Fix what
-fails or misleads there.
-
-### 1.1 Known from the release notes
-
-| Change in 19 | Where | Work |
-|---|---|---|
-| `pg_stat_subscription_stats.sync_error_count` → `sync_table_error_count` | `pgmo/logical_replication.go:773` | Gate the name. Confirmed on `pg19`: the old column is gone, so this read fails. |
-| Wait event type `BufferPin` → `Buffer`; new buffer-lock events | `internal/activity/waits.go`, `activity_monitor_waits.go` tooltips | Map both names to one class. Otherwise these waits count as "Other". |
-| `REPACK`, and `CLUSTER`/`VACUUM FULL` report in `pg_stat_progress_repack` | `pgmo/progress.go`, `internal/maintenance/progress.go` | 19 has both `_repack` and `_cluster` (checked); find which rows each holds. |
-| `GRANT … GRANTED BY` accepts other roles | `pgmo/privilege_write.go`, `decisions.md` | Correct the "15–18 only the current user" note; offering it is optional. |
-| MD5 login warns; JIT off; `lz4` default TOAST compression | UI text | Search for text that states the old defaults. |
-
-### 1.2 Find the rest
-
-1. Add `PostgreSQL19` to `pgmo/version_gate.go`.
-2. Run every pgmo and pgms live test against `pg19`. This is the main check:
-   catalog reads that select a renamed column fail here.
-3. Run the scripter fidelity test (`pg_dump` of both restores). Expected new
-   gaps: publication `ALL SEQUENCES` and `EXCEPT`, `NOT ENFORCED` check
-   constraints, foreign data wrapper `CONNECTION`, aggregate `SUPPORT`,
-   subscription `retain_dead_tuples`, `max_retention_duration` and `SERVER`.
-4. Regenerate `internal/cli/safety/keywords_gen.go` and `funcs_gen.go`
-   (`scripts/gen-safety-funcs.sh`, extended to 19). A function new in 19 that
-   writes must not be listed as read-only.
-5. Check the classifier, `Explainable`/`Writes`, highlighting, completion and
-   Format Document on `REPACK`, `WAIT`, `CHECKPOINT (…)` and
-   `INSERT … ON CONFLICT DO SELECT`. `REPACK` must not pass as a read.
-
-**Done when** all live tests pass on 15 to 19 and the built binary has been
-driven against `pg19`.
+Settled choices are in `decisions.md` § PostgreSQL 19: compatibility.
 
 ## Phase 2: PostgreSQL 19, new features
 

@@ -19,7 +19,7 @@ const (
 	WaitLock
 	WaitIO
 	WaitIPC
-	WaitBufferPin
+	WaitBuffer
 	WaitClient
 	WaitTimeout
 	WaitExtension
@@ -29,13 +29,14 @@ const (
 
 // WaitCategoryNames label the categories, indexed by WaitCategory: the
 // server's wait_event_type names, so a label matches what pg_stat_activity
-// and the documentation say.
+// and the documentation say. Buffer is 19's, BufferPin before (WaitCategoryOf).
 var WaitCategoryNames = [waitCategoryCount]string{
-	"CPU", "LWLock", "Lock", "IO", "IPC", "BufferPin", "Client", "Timeout", "Extension", "Other",
+	"CPU", "LWLock", "Lock", "IO", "IPC", "Buffer", "Client", "Timeout", "Extension", "Other",
 }
 
 // WaitCategoryOf maps a wait_event_type to its bucket; empty (not waiting)
-// is CPU. A type a later release adds (17's InjectionPoint) is Other.
+// is CPU. A type a later release adds (17's InjectionPoint) is Other. 19 renames
+// BufferPin Buffer and moves the buffer content locks into it, LWLock's before.
 func WaitCategoryOf(waitEventType string) WaitCategory {
 	switch waitEventType {
 	case "":
@@ -48,8 +49,8 @@ func WaitCategoryOf(waitEventType string) WaitCategory {
 		return WaitIO
 	case "IPC":
 		return WaitIPC
-	case "BufferPin":
-		return WaitBufferPin
+	case "Buffer", "BufferPin":
+		return WaitBuffer
 	case "Client":
 		return WaitClient
 	case "Timeout":

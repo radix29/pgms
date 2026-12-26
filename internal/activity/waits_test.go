@@ -15,7 +15,8 @@ func TestWaitCategoryOfNamesEveryType(t *testing.T) {
 		"Lock":           WaitLock,
 		"IO":             WaitIO,
 		"IPC":            WaitIPC,
-		"BufferPin":      WaitBufferPin,
+		"BufferPin":      WaitBuffer,
+		"Buffer":         WaitBuffer, // 19's
 		"Client":         WaitClient,
 		"Timeout":        WaitTimeout,
 		"Extension":      WaitExtension,

@@ -111,6 +111,16 @@ func (l *sqlLayout) nameAt(i int) bool {
 	}
 }
 
+// afterCall reports whether OVER at i follows a window function's call: its ")",
+// or the IGNORE or RESPECT NULLS after that (19).
+func (l *sqlLayout) afterCall(i int) bool {
+	p := l.prevC[i]
+	if l.tok(p).isWord("NULLS") && (l.prevUp(p) == "IGNORE" || l.prevUp(p) == "RESPECT") {
+		p = l.prevC[l.prevC[p]]
+	}
+	return l.tok(p).isPunct(")")
+}
+
 // phraseWord reports whether unreserved word i is a keyword in the query
 // phrase around it.
 func (l *sqlLayout) phraseWord(i int) bool {
@@ -123,13 +133,16 @@ func (l *sqlLayout) phraseWord(i int) bool {
 	case "PARTITION":
 		return nu == "BY"
 	case "OVER":
-		return prev.isPunct(")")
+		return l.afterCall(i)
+	case "IGNORE", "RESPECT":
+		return prev.isPunct(")") && nu == "NULLS"
 	case "FILTER":
 		return prev.isPunct(")") && next.isPunct("(")
 	case "WITHIN":
 		return prev.isPunct(")") && nu == "GROUP"
 	case "NULLS":
-		return nu == "FIRST" || nu == "LAST" || nu == "DISTINCT" || nu == "NOT"
+		return nu == "FIRST" || nu == "LAST" || nu == "DISTINCT" || nu == "NOT" ||
+			(pu == "IGNORE" || pu == "RESPECT") && l.tok(l.prevC[l.prevC[i]]).isPunct(")")
 	case "FIRST", "LAST":
 		return pu == "NULLS" || (o.st.clause == "FETCH" && l.top() == o)
 	case "NEXT", "ROW", "ROWS", "TIES":

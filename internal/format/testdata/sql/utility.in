@@ -18,3 +18,7 @@ end
 $$;
 vacuum (verbose, analyze) t;
 commit;
+
+repack (analyze, concurrently) app.wait using index i;
+wait for lsn '0/1' with (mode 'primary_flush', timeout '1s');
+create publication p for all tables except (table a, only b), all sequences;

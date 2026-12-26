@@ -130,6 +130,7 @@ func TestSteps(t *testing.T) {
 			"scanning heap, 50 of 200 blocks (25%)", "25%"},
 		{CreateIndexStep(&pgmo.CreateIndexProgress{Phase: "building index", IndexName: "Ix", TuplesDone: 1, TuplesTotal: 4}, true),
 			`"Ix", building index, 1 of 4 rows (25%)`, "25%"},
+		{ClusterStep(&pgmo.ClusterProgress{Command: "REPACK", Phase: "catch-up", HeapTuplesWritten: 3}), "catch-up", ""},
 		{ClusterStep(&pgmo.ClusterProgress{Phase: "writing new heap", HeapTuplesWritten: 3}), "writing new heap, 3 rows written", ""},
 	} {
 		if tc.got.Text != tc.text || tc.got.Percent() != tc.pct {

@@ -19,3 +19,6 @@ select name, data, position, values, key from t;
 (select 1) union (select 2);
 values (1, 2), (3, 4);
 select * from generate_series(1, 3) with ordinality as g(n, i) cross join lateral (select n * 2) d natural join z;
+
+insert into t (a, b) values (1, 2) on conflict (a) do select for no key update where t.b > 5 and excluded.b = 2 returning a, b;
+select lag(v) ignore nulls over (partition by a order by id), first_value(b) respect nulls over w, ignore, lsn from s.a window w as (order by id);

@@ -5,10 +5,10 @@ package sqledit
 // sqlSystemFunctions, its aggregate and window functions, which colour as
 // keywords unless the palette gives EditorSystemFunction a colour of its own.
 // Each group is what the server reports, not a list from memory,
-// taken from pg15 and pg18 and merged so a word either version knows is
+// taken from pg15, pg18 and pg19 and merged so a word any of them knows is
 // coloured (RECHECK is 15's only; ABSENT, JSON_TABLE, MERGE_ACTION and the
-// rest of 16-18's SQL/JSON words are newer). A word in an earlier group is
-// not repeated in a later one.
+// rest of 16-18's SQL/JSON words are newer; REPACK, WAIT, LSN, IGNORE and
+// RESPECT are 19's). A word in an earlier group is not repeated in a later one.
 var sqlKeywords = map[string]bool{
 	// Keywords of every category — reserved, unreserved, column-name and
 	// type/function-name — as unreserved ones (INSERT, UPDATE, BEGIN, NAME)
@@ -56,7 +56,7 @@ var sqlKeywords = map[string]bool{
 	"FUNCTIONS": true, "GENERATED": true, "GLOBAL": true, "GRANT": true,
 	"GRANTED": true, "GREATEST": true, "GROUP": true, "GROUPING": true,
 	"GROUPS": true, "HANDLER": true, "HAVING": true, "HEADER": true, "HOLD": true,
-	"HOUR": true, "IDENTITY": true, "IF": true, "ILIKE": true, "IMMEDIATE": true,
+	"HOUR": true, "IDENTITY": true, "IF": true, "IGNORE": true, "ILIKE": true, "IMMEDIATE": true,
 	"IMMUTABLE": true, "IMPLICIT": true, "IMPORT": true, "IN": true,
 	"INCLUDE": true, "INCLUDING": true, "INCREMENT": true, "INDENT": true,
 	"INDEX": true, "INDEXES": true, "INHERIT": true, "INHERITS": true,
@@ -72,7 +72,7 @@ var sqlKeywords = map[string]bool{
 	"LATERAL": true, "LEADING": true, "LEAKPROOF": true, "LEAST": true,
 	"LEFT": true, "LEVEL": true, "LIKE": true, "LIMIT": true, "LISTEN": true,
 	"LOAD": true, "LOCAL": true, "LOCALTIME": true, "LOCALTIMESTAMP": true,
-	"LOCATION": true, "LOCK": true, "LOCKED": true, "LOGGED": true,
+	"LOCATION": true, "LOCK": true, "LOCKED": true, "LOGGED": true, "LSN": true,
 	"MAPPING": true, "MATCH": true, "MATCHED": true, "MATERIALIZED": true,
 	"MAXVALUE": true, "MERGE": true, "MERGE_ACTION": true, "METHOD": true,
 	"MINUTE": true, "MINVALUE": true, "MODE": true, "MONTH": true, "MOVE": true,
@@ -96,8 +96,8 @@ var sqlKeywords = map[string]bool{
 	"QUOTE": true, "QUOTES": true, "RANGE": true, "READ": true, "REAL": true,
 	"REASSIGN": true, "RECHECK": true, "RECURSIVE": true, "REF": true,
 	"REFERENCES": true, "REFERENCING": true, "REFRESH": true, "REINDEX": true,
-	"RELATIVE": true, "RELEASE": true, "RENAME": true, "REPEATABLE": true,
-	"REPLACE": true, "REPLICA": true, "RESET": true, "RESTART": true,
+	"RELATIVE": true, "RELEASE": true, "RENAME": true, "REPACK": true, "REPEATABLE": true,
+	"REPLACE": true, "REPLICA": true, "RESET": true, "RESPECT": true, "RESTART": true,
 	"RESTRICT": true, "RETURN": true, "RETURNING": true, "RETURNS": true,
 	"REVOKE": true, "RIGHT": true, "ROLE": true, "ROLLBACK": true, "ROLLUP": true,
 	"ROUTINE": true, "ROUTINES": true, "ROW": true, "ROWS": true, "RULE": true,
@@ -125,7 +125,7 @@ var sqlKeywords = map[string]bool{
 	"VALIDATE": true, "VALIDATOR": true, "VALUE": true, "VALUES": true,
 	"VARCHAR": true, "VARIADIC": true, "VARYING": true, "VERBOSE": true,
 	"VERSION": true, "VIEW": true, "VIEWS": true, "VIRTUAL": true,
-	"VOLATILE": true, "WHEN": true, "WHERE": true, "WHITESPACE": true,
+	"VOLATILE": true, "WAIT": true, "WHEN": true, "WHERE": true, "WHITESPACE": true,
 	"WINDOW": true, "WITH": true, "WITHIN": true, "WITHOUT": true, "WORK": true,
 	"WRAPPER": true, "WRITE": true, "XML": true, "XMLATTRIBUTES": true,
 	"XMLCONCAT": true, "XMLELEMENT": true, "XMLEXISTS": true, "XMLFOREST": true,
@@ -156,8 +156,8 @@ var sqlKeywords = map[string]bool{
 	"INT8MULTIRANGE": true, "INT8RANGE": true, "INTERNAL": true, "JSONB": true,
 	"JSONPATH": true, "LANGUAGE_HANDLER": true, "LINE": true, "LSEG": true,
 	"MACADDR": true, "MACADDR8": true, "MONEY": true, "NUMMULTIRANGE": true,
-	"NUMRANGE": true, "OID": true, "POINT": true, "POLYGON": true, "RECORD": true,
-	"REFCURSOR": true, "REGCLASS": true, "REGCOLLATION": true, "REGCONFIG": true,
+	"NUMRANGE": true, "OID": true, "OID8": true, "POINT": true, "POLYGON": true, "RECORD": true,
+	"REFCURSOR": true, "REGCLASS": true, "REGCOLLATION": true, "REGCONFIG": true, "REGDATABASE": true,
 	"REGDICTIONARY": true, "REGNAMESPACE": true, "REGOPER": true,
 	"REGOPERATOR": true, "REGPROC": true, "REGPROCEDURE": true, "REGROLE": true,
 	"REGTYPE": true, "SERIAL": true, "SERIAL2": true, "SERIAL4": true,

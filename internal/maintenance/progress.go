@@ -208,7 +208,7 @@ func CreateIndexStep(r *pgmo.CreateIndexProgress, withIndex bool) Step {
 	return st
 }
 
-// ClusterStep words a pg_stat_progress_cluster row (CLUSTER, VACUUM FULL):
+// ClusterStep words a pgmo.ClusterProgress row (CLUSTER, VACUUM FULL, 19's REPACK):
 // a sequential scan counts blocks, writing counts rows, the index rebuild
 // counts indexes.
 func ClusterStep(r *pgmo.ClusterProgress) Step {

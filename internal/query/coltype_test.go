@@ -10,7 +10,7 @@ import (
 // arrives as its base type, a user type as text.
 func TestKindOf(t *testing.T) {
 	for oid, want := range map[uint32]ColumnKind{
-		23: KindNumber, 20: KindNumber, 21: KindNumber, 700: KindNumber, 701: KindNumber, 26: KindNumber, 5069: KindNumber,
+		23: KindNumber, 20: KindNumber, 21: KindNumber, 700: KindNumber, 701: KindNumber, 26: KindNumber, 5069: KindNumber, 6437: KindNumber,
 		1700: KindDecimal, 790: KindDecimal, 16: KindBool, 114: KindJSON, 3802: KindJSON, 142: KindXML, 17: KindBytea,
 		25: KindText, 1184: KindText, 1007: KindText, 3904: KindText, 2950: KindText, 869: KindText, 600: KindText, 455578: KindText,
 	} {

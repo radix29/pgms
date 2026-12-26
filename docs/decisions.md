@@ -286,7 +286,8 @@ caller's text out of the SQL. A routine is always named by its argument
 types (never by bare name, which resolves only while unoverloaded), and
 every family handle gives its own `Securable()`, so pgMS never builds one by
 hand. `GRANTED BY` is not offered: PostgreSQL 15–18 accept only the current
-user there (0A000). Everything else the server refuses — an unknown role,
+user there (0A000); 19 also accepts a role the current user is a member of
+(any, for a superuser), which pgMS leaves to a query window. Everything else the server refuses — an unknown role,
 a grant option to PUBLIC, a used grant option revoked without CASCADE, a
 policy on a view — is left to its SQLSTATE, as for roles and objects.
 Grants are not mirrored onto the handle: the server merges them into its
@@ -2395,3 +2396,20 @@ The plan is `plan-pg19-search-health-hypopg.md`; none of it is in v0.1.0
 suggestions" (§ Dropped goSSMS features) is reopened: PostgreSQL still records
 none, but HypoPG can test a proposed index. It is built only if the plan's
 go/no-go trial passes.
+
+## PostgreSQL 19: compatibility
+
+Each checked on `pg19` (19.0), 2026-12-26.
+
+- **Wait types `BufferPin` (15–18) and `Buffer` (19) are one class**, "Buffer",
+  in the TUI and the CLI's `category`: 19 renamed the type and added the
+  buffer-lock events to it.
+- **Rewrite progress reads `pg_stat_progress_repack` on 19.** The old
+  `pg_stat_progress_cluster` is still there but labels a REPACK as CLUSTER or
+  VACUUM FULL.
+- **`REPACK` is `ddl`, `WAIT FOR LSN` is `read`** to the CLI classifier: the
+  latter returns a row and changes nothing.
+- **Autocommit off sends no BEGIN before** a `REPACK` without a table or with
+  `CONCURRENTLY`: the server refuses those in a transaction block.
+- **`oid8` is a number**, as `oid` is, in the grid and in exports.
+- **Backing up a 19 server needs `pg_dump` 19**; nothing is bundled.

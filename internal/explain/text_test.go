@@ -58,6 +58,24 @@ func TestTextTablesample(t *testing.T) {
 	}
 }
 
+// 19's estimates of a Memoize are one line, and its bytes of full-page images
+// stand among the WAL counts.
+func TestText19(t *testing.T) {
+	doc := `[{"Plan": {"Node Type": "Memoize", "Startup Cost": 1.00, "Total Cost": 1.00, "Plan Rows": 10, "Plan Width": 4,
+	  "Cache Key": "c.region", "Cache Mode": "binary", "Estimated Capacity": 7, "Estimated Distinct Lookup Keys": 7,
+	  "Estimated Lookups": 2000, "Estimated Hit Percent": 99.65,
+	  "WAL Records": 106, "WAL FPI": 9, "WAL Bytes": 79215, "WAL FPI Bytes": 72252, "WAL Buffers Full": 0}}]`
+	plan, err := Parse([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "  Cache Mode: binary\n  Estimates: capacity=7 distinct keys=7 lookups=2000 hit percent=99.65%\n" +
+		"  WAL: records=106 fpi=9 bytes=79215 fpi bytes=72252\n"
+	if got := plan.Text(); !strings.HasSuffix(got, want) {
+		t.Errorf("text:\n%s\nwant it to end %q", got, want)
+	}
+}
+
 // A Hash whose batches grew while its buckets did not still names both
 // originals (show_hash_info's test is either count).
 func TestTextHashOriginals(t *testing.T) {

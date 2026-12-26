@@ -268,7 +268,7 @@ func TestMonitorWaits(t *testing.T) {
 		t.Errorf("waits %v", got)
 	}
 	cats := rowsOf(t, env, "categories")
-	if len(cats) != 9 || cats[0] != "[Lock 5.00 100.00]" || cats[1] != "[BufferPin 0.00 0.00]" {
+	if len(cats) != 9 || cats[0] != "[Lock 5.00 100.00]" || cats[1] != "[Buffer 0.00 0.00]" {
 		t.Errorf("categories %v", cats)
 	}
 	if w := warnings(env); len(w) != 1 || !strings.Contains(w[0], "are not counted") {

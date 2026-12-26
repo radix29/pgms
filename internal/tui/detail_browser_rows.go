@@ -485,6 +485,7 @@ func aggregateDetail(a *pgmo.Aggregate) *nodeDetail {
 		extra = append(extra, []string{"Initial Condition", a.InitialCondition})
 	}
 	add("Sort Operator", a.SortOperator)
+	add("Support Function", qualified(a.SupportFunction))
 	return &nodeDetail{
 		cells: []string{
 			a.Schema + "." + a.Name, a.IdentityArguments, a.Result, a.AggregateKind.String(), a.StateType, a.Owner,
@@ -573,6 +574,9 @@ func eventTriggerDetail(t *pgmo.EventTrigger) *nodeDetail {
 
 func foreignDataWrapperDetail(w *pgmo.ForeignDataWrapper) *nodeDetail {
 	var extra [][]string
+	if w.Connection.Name != "" {
+		extra = append(extra, []string{"Connection Function", qualified(w.Connection)})
+	}
 	if len(w.Options) > 0 {
 		extra = append(extra, []string{"Options", settingsText(w.Options)})
 	}

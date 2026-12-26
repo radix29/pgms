@@ -192,7 +192,7 @@ func TestProgressTabAutoRefresh(t *testing.T) {
 		reads.Add(1)
 		return pgmotest.Result{}
 	})
-	for _, v := range []string{"analyze", "create_index", "cluster", "copy", "basebackup"} {
+	for _, v := range []string{"analyze", "create_index", "repack", "copy", "basebackup"} {
 		f.On("pg_stat_progress_"+v, pgmotest.Rows())
 	}
 	am.feedConn = &db.ServerConn{Server: f.Server()}

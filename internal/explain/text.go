@@ -180,11 +180,12 @@ var (
 		"Local I/O Read Time", "Local I/O Write Time",
 		"Temp I/O Read Time", "Temp I/O Write Time",
 	}
-	walKeys        = []string{"WAL Records", "WAL FPI", "WAL Bytes", "WAL Buffers Full"}
+	walKeys        = []string{"WAL Records", "WAL FPI", "WAL Bytes", "WAL FPI Bytes", "WAL Buffers Full"}
 	sortKeys       = []string{"Sort Method", "Sort Space Used", "Sort Space Type"}
 	hashKeys       = []string{"Hash Buckets", "Original Hash Buckets", "Hash Batches", "Original Hash Batches", "Peak Memory Usage"}
 	hashAggKeys    = []string{"Planned Partitions", "HashAgg Batches", "Peak Memory Usage", "Disk Usage"}
 	memoizeKeys    = []string{"Cache Hits", "Cache Misses", "Cache Evictions", "Cache Overflows", "Peak Memory Usage"}
+	memoizeEstKeys = []string{"Estimated Capacity", "Estimated Distinct Lookup Keys", "Estimated Lookups", "Estimated Hit Percent"}
 	heapBlockKeys  = []string{"Exact Heap Blocks", "Lossy Heap Blocks"}
 	storageKeys    = []string{"Storage", "Maximum Storage"}
 	samplingKeys   = []string{"Sampling Method", "Sampling Parameters", "Repeatable Seed"}
@@ -247,6 +248,13 @@ func (w *textWriter) nodeProps(n *Node, props pgmo.PlanProperties, indent int) {
 				w.line(indent, "Hits: "+numText(props, "Cache Hits")+"  Misses: "+numText(props, "Cache Misses")+
 					"  Evictions: "+numText(props, "Cache Evictions")+"  Overflows: "+numText(props, "Cache Overflows")+
 					"  Memory Usage: "+numText(props, "Peak Memory Usage")+"kB")
+			})
+		case in(kv.Key, memoizeEstKeys): // 19
+			group(memoizeEstKeys, func() {
+				w.line(indent, "Estimates: capacity="+numText(props, "Estimated Capacity")+
+					" distinct keys="+numText(props, "Estimated Distinct Lookup Keys")+
+					" lookups="+numText(props, "Estimated Lookups")+
+					" hit percent="+numText(props, "Estimated Hit Percent")+"%")
 			})
 		case merge && in(kv.Key, mergeTupleKeys):
 			group(mergeTupleKeys, func() {
@@ -359,10 +367,11 @@ func (w *textWriter) ioTimings(props pgmo.PlanProperties, indent int) {
 	}
 }
 
-// wal writes "WAL: records=… fpi=… bytes=… buffers full=…", the positive
-// counts only.
+// wal writes "WAL: records=… fpi=… bytes=… fpi bytes=… buffers full=…", the
+// positive counts only.
 func (w *textWriter) wal(props pgmo.PlanProperties, indent int) {
-	s := counts(props, [][2]string{{"WAL Records", "records"}, {"WAL FPI", "fpi"}, {"WAL Bytes", "bytes"}, {"WAL Buffers Full", "buffers full"}})
+	s := counts(props, [][2]string{{"WAL Records", "records"}, {"WAL FPI", "fpi"}, {"WAL Bytes", "bytes"},
+		{"WAL FPI Bytes", "fpi bytes"}, {"WAL Buffers Full", "buffers full"}})
 	if s != "" {
 		w.line(indent, "WAL:"+s)
 	}

@@ -33,7 +33,7 @@ func benchHistory() HistoryView {
 		CacheHit:       series("Cache hit %"),
 		Tuples:         series("Returned/sec", "Fetched/sec", "Written/sec"),
 		TempFiles:      series("Temp MB/sec"),
-		Waits:          series("CPU", "LWLock", "Lock", "IO", "IPC", "BufferPin", "Client", "Timeout", "Extension", "Other"),
+		Waits:          series("CPU", "LWLock", "Lock", "IO", "IPC", "Buffer", "Client", "Timeout", "Extension", "Other"),
 		IOThroughput:   series("Read MB/sec", "Write MB/sec", "Extend MB/sec"),
 		IOLatency:      series("ms/Read", "ms/Write"),
 		BlockLookups:   series("Hits/sec", "Reads/sec"),

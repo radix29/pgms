@@ -72,6 +72,7 @@ func pagePublicationGeneral(find func(context.Context) (*pgmo.Publication, error
 			rows = append(rows,
 				propsheet.Section("Publishes"),
 				propsheet.Static("All tables", boolStr(p.AllTables)),
+				propsheet.Static("All sequences", boolStr(p.AllSequences)),
 				propsheet.Static("Operations", orNone(publishedOperations(p))),
 				propsheet.Static("Via partition root", boolStr(p.ViaRoot)),
 			)
@@ -111,8 +112,11 @@ func publicationTableRows(ts []*pgmo.PublicationTable) [][]string {
 
 // publicationMembersNote is what the Tables page says of a publication whose
 // tables are not (only) its FOR TABLE list; "" for one whose list is all.
-func publicationMembersNote(p *pgmo.Publication, schemas []string) string {
+func publicationMembersNote(p *pgmo.Publication, except, schemas []string) string {
 	switch {
+	case p.AllTables && len(except) > 0:
+		return "FOR ALL TABLES EXCEPT: every table of the database, now and later, is published but those left out above; " +
+			"Published Tables lists them."
 	case p.AllTables:
 		return "FOR ALL TABLES: every table of the database, now and later, is published; Published Tables lists them."
 	case len(schemas) > 0:
@@ -137,6 +141,11 @@ func pagePublicationTables(find func(context.Context) (*pgmo.Publication, error)
 			if err != nil {
 				return nil, nil, err
 			}
+			left, err := p.ExceptTables(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			except := slicex.Map(left, publicationTableName)
 			grid := controls.NewDataGrid()
 			grid.SetData(publicationTableColumns, publicationTableRows(tables))
 
@@ -156,7 +165,12 @@ func pagePublicationTables(find func(context.Context) (*pgmo.Publication, error)
 				propsheet.Section("Schemas (FOR TABLES IN SCHEMA)"),
 				propsheet.Static("Schemas", orNone(strings.Join(schemas, ", "))),
 			}
-			if note := publicationMembersNote(p, schemas); note != "" {
+			if len(except) > 0 {
+				rows = append(rows,
+					propsheet.Section("Left out (FOR ALL TABLES EXCEPT): "+strconv.Itoa(len(except))),
+					propsheet.Static("Tables", strings.Join(except, ", ")))
+			}
+			if note := publicationMembersNote(p, except, schemas); note != "" {
 				rows = append(rows, propsheet.Note(note))
 			}
 			return propsheet.NewForm(rows...), nil, nil
@@ -298,6 +312,12 @@ func pageSubscriptionGeneral(find func(context.Context) (*pgmo.Subscription, err
 			}
 			if s.Failover {
 				rows = append(rows, propsheet.Static("Failover", boolStr(true)))
+			}
+			// 19's options; WALReceiverTimeout is "" before.
+			if s.WALReceiverTimeout != "" {
+				rows = append(rows,
+					propsheet.Static("Retain dead tuples", subscriptionRetention(s)),
+					propsheet.Static("WAL receiver timeout", subscriptionReceiverTimeout(s)))
 			}
 			rows = append(rows, propsheet.Note(replicationReadOnlyNote))
 			return propsheet.NewForm(rows...), nil, nil
