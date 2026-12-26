@@ -2387,3 +2387,11 @@ gossms's rule, over tuikit's `Editor.SetTabExpansion` (the author).
   database. No `--init`: there is no database name to confirm.
 - **`--target-database` answers for ownership and CONNECT only**; whether a
   dump may read every table is not probed.
+
+## PostgreSQL 19, object search, health report, HypoPG: after v0.1.0
+
+The plan is `plan-pg19-search-health-hypopg.md`; none of it is in v0.1.0
+(the author, 2026-12-26). Find Object is `Ctrl+P`. "Missing-index
+suggestions" (§ Dropped goSSMS features) is reopened: PostgreSQL still records
+none, but HypoPG can test a proposed index. It is built only if the plan's
+go/no-go trial passes.

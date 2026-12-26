@@ -55,7 +55,7 @@ Offline tests pass; Browser is live-tested on Azure PostgreSQL and MSIT Fabric.
 
 ## Environment: what the lab can and cannot do
 
-`testing.md` is the source of truth for hosts and access. All four clusters:
+`testing.md` is the source of truth for hosts and access. All clusters:
 
 - `shared_preload_libraries = 'pg_stat_statements,pg_cron'`, `wal_level = logical`,
   `cron.database_name = 'radu'`, `cron.use_background_workers = on`; both

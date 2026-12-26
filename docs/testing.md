@@ -1,9 +1,10 @@
 # Test PostgreSQL clusters: connectivity
 
-Four lab clusters on two hosts. No passwords are stored in this repo.
+Five lab clusters on two hosts. No passwords are stored in this repo.
 
 | Target | Host | IP | Port | Version |
 |---|---|---|---|---|
+| `pg19` | ubusql1 | 192.168.178.97 | 5419 | PostgreSQL 19 |
 | `pg18` | ubusql1 | 192.168.178.97 | 5418 | PostgreSQL 18 |
 | `pg17` | ubusql1 | 192.168.178.97 | 5417 | PostgreSQL 17 |
 | `pg16` | ubusql2 | 192.168.178.98 | 5416 | PostgreSQL 16 |
@@ -15,7 +16,7 @@ Port = 5400 + major version. Role `radu` (superuser), database `radu`. The `post
 
 Credentials live outside the repo, both files mode 600:
 
-- `~/.pg_service.conf`: services `pg18`, `pg17`, `pg16`, `pg15` (host, port, user `radu`, dbname `radu`).
+- `~/.pg_service.conf`: services `pg19`, `pg18`, `pg17`, `pg16`, `pg15` (host, port, user `radu`, dbname `radu`).
 - `~/.pgpass`: the `radu` password for each host:port.
 
 ```bash
@@ -48,7 +49,7 @@ Default database is `radu`. Use this when TCP or the password files are unavaila
 ## Health check
 
 ```bash
-for s in pg18 pg17 pg16 pg15; do PGSERVICE=$s pg_isready; done
+for s in pg19 pg18 pg17 pg16 pg15; do PGSERVICE=$s pg_isready; done
 ```
 
 ## Installed tooling
@@ -59,5 +60,6 @@ for s in pg18 pg17 pg16 pg15; do PGSERVICE=$s pg_isready; done
 
 ## Notes
 
+- `hypopg` 1.4.6 is created in the `radu` database of all five clusters.
 - This is a lab. The password is the lab convention; do not reuse it elsewhere.
 - Use throwaway schemas or databases for experiments and drop them afterwards.
