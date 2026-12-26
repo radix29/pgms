@@ -1477,7 +1477,7 @@ is PostgreSQL's:
   Execute sends each statement EXPLAIN takes (`query.Explainable`: SELECT,
   INSERT, UPDATE, DELETE, MERGE, VALUES, WITH, TABLE, EXECUTE, DECLARE,
   CREATE TABLE or MATERIALIZED VIEW … AS) under `EXPLAIN (ANALYZE, BUFFERS,
-  TIMING, SUMMARY)` and rolls it back; every other statement (CREATE TABLE,
+  TIMING, SUMMARY)` (and `IO` from 19) and rolls it back; every other statement (CREATE TABLE,
   CREATE VIEW, SET, DO) runs as Execute runs it and is kept. REFRESH
   MATERIALIZED VIEW is one of those: EXPLAIN takes it but has no plan for it
   ("Utility Statement"). Results To File ignores the toggle, as
@@ -2413,3 +2413,26 @@ Each checked on `pg19` (19.0), 2026-12-26.
   `CONCURRENTLY`: the server refuses those in a transaction block.
 - **`oid8` is a number**, as `oid` is, in the grid and in exports.
 - **Backing up a 19 server needs `pg_dump` 19**; nothing is bundled.
+
+## PostgreSQL 19: new features
+
+Each checked on `pg19` (19.0), 2026-12-26, and hidden before 19.
+
+- **Repack sits beside Vacuum Full and Cluster**, which stay. "Repack
+  Concurrently" is greyed, saying why, on what the server refuses: no identity
+  index (primary key or replica identity), REPLICA IDENTITY FULL or NOTHING,
+  unlogged, partitioned, a materialized view, a table access method other than
+  heap. A table with an invalid index is left to the server's error.
+- **A database-wide Repack has no Analyze or Concurrently**: the server refuses
+  both without a table.
+- **Lock Stats and Recovery are Activity Monitor tabs of their own**, read on
+  show and on R, not dashboard panels: both are cumulative or slow-moving, and
+  neither names a process. Recovery stays on a primary, saying it is one. A role
+  without `pg_read_all_stats` gets no `pg_stat_recovery` row, so its fields are
+  NULL, never "f" or 0.
+- **The table pane's Autovacuum Priority is the server's own score** and what it
+  says is due. A score above 1 with nothing due is a table autovacuum is off for.
+- **Actual plans always ask for `IO`** on 19: it costs nothing the
+  `BUFFERS` count does not, and Node Properties shows every key EXPLAIN reports.
+- **New settings need no list**: completion and Server Properties read
+  `pg_settings`.

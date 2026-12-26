@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -37,6 +38,10 @@ func compositeFake(t *testing.T) *pgmotest.Fake {
 	d.On("FROM pg_catalog.pg_constraint co", rowsOf(nil))
 	d.On("FROM pg_catalog.pg_index i", rowsOf(nil))
 	d.On("FROM pg_catalog.pg_stat_all_tables s", rowsOf(nil))
+	d.On("FROM pg_catalog.pg_stat_autovacuum_scores s", rowsOf([]uint32{pgtype.OIDOID, pgtype.TextOID, pgtype.TextOID,
+		pgtype.Float8OID, pgtype.Float8OID, pgtype.Float8OID, pgtype.Float8OID, pgtype.Float8OID, pgtype.Float8OID,
+		pgtype.BoolOID, pgtype.BoolOID, pgtype.BoolOID, pgtype.TimestamptzOID},
+		[]any{uint32(1), "app", "orders", 1.5, 0.1, 0.0, 1.5, 0.0, 0.2, true, false, false, time.Now()}))
 	d.On("FROM pg_catalog.pg_class c WHERE c.oid = $1", rowsOf([]uint32{pgtype.Int8OID, pgtype.Int8OID, pgtype.Int8OID},
 		[]any{int64(8192), int64(16384), int64(24576)}))
 	d.On("FROM pg_catalog.pg_trigger tg", rowsOf(triggerTypes,
@@ -133,6 +138,7 @@ func TestTableDetailsComposite(t *testing.T) {
 	for label, want := range map[string]string{
 		"Name": "orders", "Owner": "own", "Columns": "0", "Rows (est.)": "N/A",
 		"Data Size": core.FormatBytes(8192), "Total Size": core.FormatBytes(24576), "Last Vacuum": "N/A",
+		"Autovacuum Priority": "1.50 (dead rows): vacuum due",
 	} {
 		if got := propertyValue(p, label); got != want {
 			t.Errorf("%s = %q, want %q", label, got, want)

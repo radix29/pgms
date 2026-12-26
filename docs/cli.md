@@ -21,7 +21,7 @@ classify/run/parse`,
 top/sample/profile/count/export`, `monitor
 sessions/blocking/waits/top-queries/kill` and `security roles
 list/role-members/permissions/grant/revoke/role add-member/role remove-member`, `maint
-backup/backup-globals/backup-history/restore/checkdb/vacuum/update-stats/index-rebuild/index-fragmentation` and `job
+backup/backup-globals/backup-history/restore/checkdb/vacuum/repack/update-stats/index-rebuild/index-fragmentation` and `job
 list/show/history/create/set/stop/delete`; the formats `text`, `json`,
 `jsonl`, `csv`, `tsv` and `markdown`. `profile test`, the `server`, `db`,
 `object`, `script`, `data`, `monitor`, `security`, `maint` and `job` commands, `query run`, `query parse`, the `plan` commands,
@@ -684,7 +684,7 @@ second Ctrl+C kills the process.
 | `maint backup-globals` | admin | § Maintenance |
 | `maint backup-history [<database>]` | read | § Maintenance |
 | `maint restore <database> --from <path>` | admin | § Maintenance |
-| `maint vacuum [<object>]` / `maint update-stats [<object>]` | ddl | § Maintenance |
+| `maint vacuum [<object>]` / `maint repack [<object>]` / `maint update-stats [<object>]` | ddl | § Maintenance |
 | `maint index-rebuild <object>` | ddl | § Maintenance |
 | `maint checkdb` | admin | Record: the options, `tablesChecked`, `indexesChecked`, `corruptRelations`, `corruptionErrors`; set `errors` (§ Maintenance) |
 | `maint index-fragmentation` | read | Record, then the set `indexes` (§ Maintenance) |
@@ -1295,7 +1295,7 @@ run` checks applies unchanged: the class against `--allow` and the ceiling,
 PostgreSQL's:
 
 - **Each statement `EXPLAIN` takes runs under `EXPLAIN (ANALYZE, BUFFERS,
-  TIMING, SUMMARY)` and is rolled back.** It really executes — the plan has
+  TIMING, SUMMARY)`, with `IO` from PostgreSQL 19, and is rolled back.** It really executes — the plan has
   its actual rows, loops and times — and what it changed is undone, as the
   query editor's actual plan is. `EXPLAIN ANALYZE` returns the plan instead
   of the rows, so the rows are not returned (`query run` is for them), and
@@ -1890,15 +1890,16 @@ command line. No Microsoft Entra sign-in. Gated as § Writing commands.
   `--create` (exit 2), and a missing database is `NOT_FOUND`.
   `--disable-triggers` is for `--contents data` (exit 2) and needs a superuser.
 
-### Vacuum, analyze and reindex
+### Vacuum, repack, analyze and reindex
 
 These run what the TUI's Maintenance menu runs (`internal/maintenance`), on a
-session of its own in the connection's database. All three are class `ddl`,
+session of its own in the connection's database. All four are class `ddl`,
 gated as § Writing commands, without `--confirm`.
 
 | Command | Runs |
 |---|---|
 | `maint vacuum <object>\|--all [--full] [--freeze] [--analyze]` | `VACUUM` of a table or materialized view, or the database |
+| `maint repack <object>\|--all [--analyze] [--concurrently] [--index <name>] [--using-index]` | `REPACK` of a table or materialized view, or the database (PostgreSQL 19; before it exit 11) |
 | `maint update-stats <object>\|--all` | `ANALYZE` of a table, materialized view or foreign table, or the database |
 | `maint index-rebuild <object> [--index <name>] [--concurrently]` | `REINDEX TABLE`, or `REINDEX INDEX` of the exact name |
 
@@ -1914,6 +1915,12 @@ gated as § Writing commands, without `--confirm`.
   `last_analyze`, `data_bytes`, `index_bytes`. None for a foreign table or
   `--all`. `VACUUM FULL` reports nothing to the statistics, so after it only
   the sizes change.
+- `repack`: as `vacuum`, its record with `index` too (null: none named).
+  `--index` not on the relation is `NOT_FOUND`, listing them; it and
+  `--using-index` (the index last clustered on) exclude each other, and `--all`
+  takes neither `--index`, `--analyze` nor `--concurrently` (exit 2). With
+  `--all` a relation the role may not maintain is skipped with a warning, under
+  `--using-index` silently: PostgreSQL says nothing.
 - `index-rebuild`: record adds `index` (null: all); set `indexes`: `name`,
   `valid`, `size_bytes_before`, `size_bytes_after` (real run). No index is
   exit 2; `--index` not on the relation is `NOT_FOUND`, listing them. A failed

@@ -253,6 +253,10 @@ type nodeData struct {
 	// CONCURRENTLY a materialized view (concurrentRefreshRefusal), "" when it
 	// takes it.
 	NoConcurrent string
+	// NoRepackConcurrent is why REPACK (CONCURRENTLY) refuses a table or
+	// materialized view (repackConcurrentRefusal), on an index its relation's;
+	// "" when it takes it.
+	NoRepackConcurrent string
 	// NoDelete, NoRename and NoMove are why the server refuses to drop, rename
 	// or move an object whoever asks (inheritedPart, indexDropRefusal), "" when
 	// it takes it. NoScript is why a part has no script of its own. NoCall is

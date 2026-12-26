@@ -38,7 +38,15 @@ func TestMaintDatabase(t *testing.T) {
 	}{
 		{[]string{"vacuum", "--all", "--full", "--analyze", "--allow", "ddl"}, []string{"VACUUM (FULL, ANALYZE);"}, 0},
 		{[]string{"update-stats", "--all", "--allow", "ddl"}, []string{"ANALYZE;"}, 0},
+		{[]string{"repack", "--all", "--allow", "ddl"}, []string{"REPACK;"}, 0},
+		{[]string{"repack", "--all", "--using-index", "--allow", "ddl"}, []string{"REPACK USING INDEX;"}, 0},
 		// Refused before anything is sent.
+		{[]string{"repack", "--all"}, nil, 7},
+		{[]string{"repack", "--all", "--concurrently", "--allow", "ddl"}, nil, 2},
+		{[]string{"repack", "--all", "--analyze", "--allow", "ddl"}, nil, 2},
+		{[]string{"repack", "--all", "--index", "i", "--allow", "ddl"}, nil, 2},
+		{[]string{"repack", "app.Orders", "--index", "", "--allow", "ddl"}, nil, 2},
+		{[]string{"repack", "app.Orders", "--index", "i", "--using-index", "--allow", "ddl"}, nil, 2},
 		{[]string{"vacuum", "--all"}, nil, 7},
 		{[]string{"vacuum", "--allow", "ddl"}, nil, 2},
 		{[]string{"update-stats", "app.Orders", "--all", "--allow", "ddl"}, nil, 2},

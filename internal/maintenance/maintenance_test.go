@@ -19,6 +19,10 @@ func TestStatement(t *testing.T) {
 		{Op{Command: Cluster}, "CLUSTER"},
 		{Op{Command: Refresh}, "REFRESH MATERIALIZED VIEW"},
 		{Op{Command: Refresh, Concurrently: true}, "REFRESH MATERIALIZED VIEW CONCURRENTLY"},
+		{Op{Command: Repack}, "REPACK"},
+		{Op{Command: Repack, Analyze: true}, "REPACK (ANALYZE)"},
+		{Op{Command: Repack, Analyze: true, Concurrently: true}, "REPACK (ANALYZE, CONCURRENTLY)"},
+		{Op{Command: Repack, UsingIndex: true}, "REPACK USING INDEX"},
 	} {
 		if got := c.op.Statement(); got != c.want {
 			t.Errorf("%+v.Statement() = %q, want %q", c.op, got, c.want)
@@ -35,6 +39,9 @@ func TestDoing(t *testing.T) {
 		{Op{Command: Vacuum, Full: true, Target: Target{Scope: ScopeRelation, Schema: "app", Relation: "t"}}, "Vacuuming (full) app.t..."},
 		{Op{Command: Reindex, Target: Target{Scope: ScopeDatabase, DBName: "My DB"}}, `Reindexing database "My DB"...`},
 		{Op{Command: Cluster, Target: Target{Scope: ScopeIndex, Schema: "app", Relation: "t", Index: "t_pkey"}}, "Clustering app.t on index t_pkey..."},
+		{Op{Command: Repack, Concurrently: true, Target: Target{Scope: ScopeIndex, Schema: "app", Relation: "t", Index: "t_pkey"}},
+			"Repacking (concurrently) app.t on index t_pkey..."},
+		{Op{Command: Repack, UsingIndex: true, Target: Target{Scope: ScopeDatabase, DBName: "d"}}, "Repacking clustered tables of database d..."},
 	} {
 		if got := Doing(c.op); got != c.want {
 			t.Errorf("Doing(%+v) = %q, want %q", c.op, got, c.want)
@@ -83,6 +90,9 @@ func TestDescribe(t *testing.T) {
 			&pgmo.Progress{Cluster: []*pgmo.ClusterProgress{{ProgressTarget: on("app", "t"), Command: "VACUUM FULL",
 				Phase: "writing new heap", HeapTuplesWritten: 12345}}},
 			nil, "Vacuuming (full) app.t: writing new heap, 12,345 rows written"},
+		{"repack catching up", Op{Command: Repack, Concurrently: true, Target: rel},
+			&pgmo.Progress{Cluster: []*pgmo.ClusterProgress{{ProgressTarget: on("app", "t"), Command: "REPACK", Phase: "catch-up"}}},
+			nil, "Repacking (concurrently) app.t: catch-up"},
 		{"cluster rebuilding one index", Op{Command: Cluster, Target: Target{Scope: ScopeIndex, Schema: "app", Relation: "t", Index: "t_pkey"}},
 			&pgmo.Progress{Cluster: []*pgmo.ClusterProgress{{ProgressTarget: on("app", "t"), Phase: "rebuilding index", IndexRebuildCount: 1}}},
 			nil, "Clustering app.t on index t_pkey: rebuilding index, 1 index done"},

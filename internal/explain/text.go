@@ -3,6 +3,7 @@ package explain
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/radix29/gokit/slicex"
@@ -181,6 +182,8 @@ var (
 		"Temp I/O Read Time", "Temp I/O Write Time",
 	}
 	walKeys        = []string{"WAL Records", "WAL FPI", "WAL Bytes", "WAL FPI Bytes", "WAL Buffers Full"}
+	prefetchKeys   = []string{"Average Prefetch Distance", "Max Prefetch Distance", "Prefetch Capacity"}
+	ioRequestKeys  = []string{"I/O Count", "I/O Waits", "Average I/O Size", "Average I/Os In Progress"}
 	sortKeys       = []string{"Sort Method", "Sort Space Used", "Sort Space Type"}
 	hashKeys       = []string{"Hash Buckets", "Original Hash Buckets", "Hash Batches", "Original Hash Batches", "Peak Memory Usage"}
 	hashAggKeys    = []string{"Planned Partitions", "HashAgg Batches", "Peak Memory Usage", "Disk Usage"}
@@ -223,6 +226,20 @@ func (w *textWriter) nodeProps(n *Node, props pgmo.PlanProperties, indent int) {
 			group(ioTimingKeys, func() { w.ioTimings(props, indent) })
 		case in(kv.Key, walKeys):
 			group(walKeys, func() { w.wal(props, indent) })
+		case in(kv.Key, prefetchKeys): // 19, as the next: EXPLAIN's IO
+			group(prefetchKeys, func() {
+				if v, _ := props.Get("Max Prefetch Distance"); numberOf(v) > 0 {
+					w.line(indent, "Prefetch: avg="+num2Text(props, "Average Prefetch Distance")+
+						" max="+numText(props, "Max Prefetch Distance")+" capacity="+numText(props, "Prefetch Capacity"))
+				}
+			})
+		case in(kv.Key, ioRequestKeys):
+			group(ioRequestKeys, func() {
+				if v, _ := props.Get("I/O Count"); numberOf(v) > 0 {
+					w.line(indent, "I/O: count="+numText(props, "I/O Count")+" waits="+numText(props, "I/O Waits")+
+						" size="+num2Text(props, "Average I/O Size")+" in-progress="+num2Text(props, "Average I/Os In Progress"))
+				}
+			})
 		case in(kv.Key, sortKeys):
 			group(sortKeys, func() {
 				w.line(indent, "Sort Method: "+strText(props, "Sort Method")+"  "+
@@ -674,6 +691,13 @@ func valueText(v any) string {
 func numText(props pgmo.PlanProperties, key string) string {
 	v, _ := props.Get(key)
 	return valueText(v)
+}
+
+// num2Text is key's value to two decimals, for an average the text format
+// rounds further than JSON's three.
+func num2Text(props pgmo.PlanProperties, key string) string {
+	v, _ := props.Get(key)
+	return strconv.FormatFloat(numberOf(v), 'f', 2, 64)
 }
 
 // strText is key's string value.

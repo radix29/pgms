@@ -139,7 +139,7 @@ var tableTypes = []uint32{pgtype.OIDOID, pgtype.TextOID, pgtype.TextOID, pgtype.
 	pgtype.TextArrayOID, pgtype.TextArrayOID, pgtype.TextOID, pgtype.TextArrayOID,
 	pgtype.BoolOID, pgtype.BoolOID, pgtype.Int8OID, pgtype.BoolOID,
 	pgtype.TextArrayOID, pgtype.TextArrayOID, pgtype.TextArrayOID, pgtype.BoolArrayOID, pgtype.TextOID, pgtype.TextOID,
-	pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID}
+	pgtype.BoolOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID}
 
 // tableRow is pg_class's row for a table in pgmo's SELECT order.
 func tableRow(schema, name, extension string, partition bool) []any {
@@ -147,7 +147,7 @@ func tableRow(schema, name, extension string, partition bool) []any {
 		"r", "p", partition, "", "",
 		nil, nil, "", nil,
 		false, false, int64(0), true,
-		nil, nil, nil, nil, "", "d", "", "", "heap", ""}
+		nil, nil, nil, nil, "", "d", false, "", "", "heap", ""}
 }
 
 // The Tables folder is the System Tables folder, then schema.name for every
@@ -337,10 +337,12 @@ func TestPartitionsLoader(t *testing.T) {
 	f.On("FROM pg_catalog.pg_class c\nJOIN", rowsOf(tableTypes, tableRow("app", "orders", "", false)))
 	f.On("FROM pg_catalog.pg_inherits i", rowsOf(
 		[]uint32{pgtype.OIDOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.BoolOID,
+			pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.BoolOID,
 			pgtype.BoolOID, pgtype.TextArrayOID, pgtype.TextArrayOID, pgtype.TextArrayOID, pgtype.BoolArrayOID},
 		[]any{uint32(30002), "app", "orders_2025", "p", "o2025", "FOR VALUES FROM (2025) TO (2026)", false,
+			"p", "", "d", false,
 			false, []string{"app"}, []string{"o2025"}, []string{"MAINTAIN"}, []bool{false}},
-		[]any{uint32(30003), "app", "orders_old", "f", "", "DEFAULT", true, true, nil, nil, nil, nil}))
+		[]any{uint32(30003), "app", "orders_old", "f", "", "DEFAULT", true, "p", "", "d", false, true, nil, nil, nil, nil}))
 	folder := l.folder(NodePartitions, pgmotest.DefaultDatabase)
 	folder.data.Schema, folder.data.Name, folder.data.Relation = "app", "orders", NodeTable
 

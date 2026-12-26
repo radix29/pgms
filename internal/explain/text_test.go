@@ -94,3 +94,24 @@ func TestTextHashOriginals(t *testing.T) {
 		t.Errorf("warnings %q", w)
 	}
 }
+
+// 19's IO figures are two lines, each left out of the text when the scan
+// prefetched nothing or read nothing from disk.
+func TestTextIO(t *testing.T) {
+	for _, tc := range []struct{ max, count, want string }{
+		{"15", "813", "  Prefetch: avg=7.99 max=15 capacity=23\n  I/O: count=813 waits=5 size=14.93 in-progress=1.00\n"},
+		{"1", "0", "  Prefetch: avg=7.99 max=1 capacity=23\n"},
+		{"0", "0", ""},
+	} {
+		doc := `[{"Plan": {"Node Type": "Seq Scan", "Relation Name": "t", "Alias": "t", "Startup Cost": 0.00, "Total Cost": 1.00, "Plan Rows": 1, "Plan Width": 4,
+		  "Average Prefetch Distance": 7.990, "Max Prefetch Distance": ` + tc.max + `, "Prefetch Capacity": 23,
+		  "I/O Count": ` + tc.count + `, "I/O Waits": 5, "Average I/O Size": 14.930, "Average I/Os In Progress": 1.000}}]`
+		plan, err := Parse([]byte(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, got, _ := strings.Cut(plan.Text(), "\n"); got != tc.want {
+			t.Errorf("text %q, want %q", got, tc.want)
+		}
+	}
+}

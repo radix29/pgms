@@ -7,6 +7,7 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/radix29/pgmo"
+	dbconn "github.com/radix29/pgms/internal/db"
 	"github.com/radix29/pgms/internal/maintenance"
 	"github.com/radix29/tuikit/controls"
 )
@@ -30,7 +31,10 @@ func maintenanceSub(a *App, node *explorerNode) []controls.MenuItem {
 
 func TestMaintenanceMenuPerNodeType(t *testing.T) {
 	a := newTestApp()
-	sc := addTestConn(a, "srv")
+	// A connection whose server is not there offers no REPACK, nor does 18.
+	unread, sc18, sc19 := addTestConn(a, "srv"), probedConn(t, pgmo.PostgreSQL18), probedConn(t, pgmo.PostgreSQL19)
+	repack := []string{"Repack...", "Repack Analyze...", "Repack Concurrently..."}
+	repackIndex := []string{"Repack on This Index...", "Repack on This Index Concurrently..."}
 	vacuum := []string{"Vacuum...", "Vacuum Analyze...", "Vacuum Freeze...", "Vacuum Full...", "Analyze..."}
 	reindex := []string{"Reindex...", "Reindex Concurrently..."}
 	join := func(groups ...[]string) []string {
@@ -44,29 +48,36 @@ func TestMaintenanceMenuPerNodeType(t *testing.T) {
 		return out
 	}
 	for _, c := range []struct {
-		name string
-		d    nodeData
-		want []string
+		name   string
+		d      nodeData
+		want   []string
+		want19 []string // the group 19 adds
 	}{
-		{"table", nodeData{Type: NodeTable, Schema: "app", Name: "t"}, join(vacuum, reindex)},
-		{"partitioned table", nodeData{Type: NodeTable, Schema: "app", Name: "p", Partitioned: true}, join(vacuum, reindex)},
+		{"table", nodeData{Type: NodeTable, Schema: "app", Name: "t"}, join(vacuum, reindex), repack},
+		{"partitioned table", nodeData{Type: NodeTable, Schema: "app", Name: "p", Partitioned: true}, join(vacuum, reindex), repack},
 		{"materialized view", nodeData{Type: NodeMaterializedView, Schema: "app", Name: "m"},
-			join([]string{"Refresh Data...", "Refresh Data Concurrently..."}, vacuum, reindex)},
+			join([]string{"Refresh Data...", "Refresh Data Concurrently..."}, vacuum, reindex), repack},
 		{"table's index", nodeData{Type: NodeIndex, Schema: "app", Name: "i", Table: "t", Relation: NodeTable},
-			join(reindex, []string{"Cluster on This Index..."})},
+			join(reindex, []string{"Cluster on This Index..."}), repackIndex},
 		{"materialized view's index", nodeData{Type: NodeIndex, Schema: "app", Name: "i", Table: "m", Relation: NodeMaterializedView},
-			join(reindex, []string{"Cluster on This Index..."})},
+			join(reindex, []string{"Cluster on This Index..."}), repackIndex},
 		{"database", nodeData{Type: NodeDatabase, Name: "d", DBName: "d"},
-			[]string{"Vacuum...", "Vacuum Analyze...", "Analyze...", "Reindex..."}},
-		{"foreign table", nodeData{Type: NodeForeignTable, Schema: "app", Name: "f"}, nil},
-		{"view", nodeData{Type: NodeView, Schema: "app", Name: "v"}, nil},
-		{"foreign table's index", nodeData{Type: NodeIndex, Schema: "app", Name: "i", Table: "f", Relation: NodeForeignTable}, nil},
-		{"system table", nodeData{Type: NodeTable, Schema: "pg_catalog", Name: "pg_class", System: true}, nil},
-		{"schema", nodeData{Type: NodeSchema, Name: "app"}, nil},
+			[]string{"Vacuum...", "Vacuum Analyze...", "Analyze...", "Reindex..."}, []string{"Repack...", "Repack Clustered Tables..."}},
+		{"foreign table", nodeData{Type: NodeForeignTable, Schema: "app", Name: "f"}, nil, nil},
+		{"view", nodeData{Type: NodeView, Schema: "app", Name: "v"}, nil, nil},
+		{"foreign table's index", nodeData{Type: NodeIndex, Schema: "app", Name: "i", Table: "f", Relation: NodeForeignTable}, nil, nil},
+		{"system table", nodeData{Type: NodeTable, Schema: "pg_catalog", Name: "pg_class", System: true}, nil, nil},
+		{"schema", nodeData{Type: NodeSchema, Name: "app"}, nil, nil},
 	} {
-		c.d.conn = sc
-		if got := menuLabels(maintenanceSub(a, &explorerNode{data: c.d})); !slices.Equal(got, c.want) {
-			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		for _, sc := range []*dbconn.ServerConn{unread, sc18, sc19} {
+			c.d.conn = sc
+			want := c.want
+			if sc == sc19 && want != nil {
+				want = join(c.want, c.want19)
+			}
+			if got := menuLabels(maintenanceSub(a, &explorerNode{data: c.d})); !slices.Equal(got, want) {
+				t.Errorf("%s: %v, want %v", c.name, got, want)
+			}
 		}
 	}
 }
@@ -186,6 +197,39 @@ func TestMaintenanceGated(t *testing.T) {
 		check("view", underDB("app", mv), "Reindex Concurrently...", true, "")
 	}
 
+	// REPACK: CONCURRENTLY by what the table is, a partitioned table's ANALYZE,
+	// and on an index CLUSTER's refusals besides its table's.
+	sc19 := probedConn(t, pgmo.PostgreSQL19)
+	perm, heap, def := pgmo.PersistencePermanent, "heap", pgmo.ReplicaIdentityDefault
+	for _, c := range []struct {
+		tb   pgmo.Table
+		want string
+	}{
+		{pgmo.Table{Kind: pgmo.RelationTable, Persistence: perm, AccessMethod: heap, ReplicaIdentity: def, IdentityIndex: true}, ""},
+		{pgmo.Table{Kind: pgmo.RelationTable, Persistence: perm, AccessMethod: heap, ReplicaIdentity: def}, "needs a primary key or replica identity index"},
+		{pgmo.Table{Kind: pgmo.RelationTable, Persistence: perm, AccessMethod: heap, ReplicaIdentity: pgmo.ReplicaIdentityFull}, "REPLICA IDENTITY FULL"},
+		{pgmo.Table{Kind: pgmo.RelationTable, Persistence: perm, AccessMethod: heap, ReplicaIdentity: pgmo.ReplicaIdentityNothing}, "REPLICA IDENTITY NOTHING"},
+		{pgmo.Table{Kind: pgmo.RelationTable, Persistence: pgmo.PersistenceUnlogged, AccessMethod: heap, ReplicaIdentity: def, IdentityIndex: true}, "an unlogged table"},
+		{pgmo.Table{Kind: pgmo.RelationTable, Persistence: perm, AccessMethod: "columnar", ReplicaIdentity: def, IdentityIndex: true}, "not a heap table"},
+		{pgmo.Table{Kind: pgmo.RelationPartitionedTable, Persistence: perm, ReplicaIdentity: def, IdentityIndex: true}, "one partition at a time"},
+	} {
+		tb := nodeData{Type: NodeTable, Schema: "app", Name: "t", DBName: "d", Owner: "app", conn: sc19,
+			Partitioned: c.tb.IsPartitioned(), NoRepackConcurrent: tableRepackRefusal(&c.tb)}
+		check("table", underDB("app", tb), "Repack Concurrently...", c.want == "", c.want)
+		check("table", underDB("app", tb), "Repack...", true, "")
+		check("table", underDB("app", tb), "Repack Analyze...", !tb.Partitioned, "one partition at a time")
+		ix := nodeData{Type: NodeIndex, Schema: "app", Name: "i", Table: "t", Relation: NodeTable, DBName: "d", Owner: "app", conn: sc19,
+			NoRepackConcurrent: tb.NoRepackConcurrent}
+		check("index", underDB("app", ix), "Repack on This Index...", true, "")
+		check("index", underDB("app", ix), "Repack on This Index Concurrently...", c.want == "", c.want)
+		ix.NoCluster = "a partial index"
+		check("index", underDB("app", ix), "Repack on This Index...", false, ix.NoCluster)
+		check("index", underDB("app", ix), "Repack on This Index Concurrently...", false, ix.NoCluster)
+	}
+	others := other
+	others.conn = sc19
+	check("other's table in app's database", underDB("app", others), "Repack...", false, "needs ownership")
+
 	db := nodeData{Type: NodeDatabase, Name: "d", DBName: "d", Owner: "other", conn: sc15}
 	check("other's database", &explorerNode{data: db}, "Reindex...", false, "needs ownership")
 	db.Owner = "app"
@@ -208,7 +252,7 @@ func TestMaintenancePrompts(t *testing.T) {
 		{Type: NodeIndex, Schema: "app", Name: "i", Table: "t", Relation: NodeTable, DBName: "d"},
 	} {
 		target, _ := maintenanceTarget(d)
-		for _, g := range maintenanceVerbsFor(d) {
+		for _, g := range maintenanceVerbsFor(d, pgmo.PostgreSQL19) {
 			for _, v := range g {
 				op := v.op
 				op.Target = target
@@ -227,6 +271,8 @@ func TestMaintenancePrompts(t *testing.T) {
 			"VACUUM (FULL) of app.t"},
 		{maintenance.Op{Command: maintenance.Cluster, Target: maintenance.Target{Scope: maintenance.ScopeIndex, Schema: "app", Relation: "t", Index: "i"}},
 			"CLUSTER of app.t using i"},
+		{maintenance.Op{Command: maintenance.Repack, Concurrently: true, Target: maintenance.Target{Scope: maintenance.ScopeIndex, Schema: "app", Relation: "t", Index: "i"}},
+			"REPACK (CONCURRENTLY) of app.t using i"},
 		{maintenance.Op{Command: maintenance.Reindex, Target: maintenance.Target{Scope: maintenance.ScopeIndex, Schema: "app", Relation: "t", Index: "i"}},
 			"REINDEX of index app.i"},
 		{maintenance.Op{Command: maintenance.Analyze, Target: maintenance.Target{Scope: maintenance.ScopeDatabase, DBName: "d"}},

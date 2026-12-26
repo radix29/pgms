@@ -42,7 +42,14 @@ const (
 	procLocks
 	// procProgress is pg_stat_progress_*, a grid.
 	procProgress
+	// procLockStats is pg_stat_lock and procRecovery pg_stat_recovery, grids of
+	// the server's own state (activity_monitor_stats.go).
+	procLockStats
+	procRecovery
 )
+
+// serverState reports a tab whose rows are the server's, not a process's.
+func (k amProcKind) serverState() bool { return k == procLockStats || k == procRecovery }
 
 // amProcOption is one of a tab's toolbar switches (gossms's
 // activity.ProcOption): what the next read includes.
@@ -86,7 +93,8 @@ const (
 // amProcTab is an Activity Monitor tab over pg_stat_activity: Processes
 // (pgmo.Server.Sessions as a grid) and Blocking (pgmo.BlockingTree), and
 // over pg_locks (Locks) and pg_stat_progress_* (Progress), each joined to a
-// pg_stat_activity read for its processes. gossms's amProcTab, whose helper
+// pg_stat_activity read for its processes; and over pg_stat_lock (Lock Stats)
+// and pg_stat_recovery (Recovery), which name none. gossms's amProcTab, whose helper
 // procedures are pgmo reads here: read when first shown and on Refresh; no
 // timer but Progress's Auto Refresh, which follows the dashboards' samples.
 //
@@ -185,13 +193,17 @@ func (am *ActivityMonitor) procTabFor(tab amTab) *amProcTab {
 		return am.locks
 	case amTabProgress:
 		return am.prog
+	case amTabLockStats:
+		return am.lockStats
+	case amTabRecovery:
+		return am.recovery
 	}
 	return nil
 }
 
 // procTabs are every grid tab, shown or not.
 func (am *ActivityMonitor) procTabs() []*amProcTab {
-	return []*amProcTab{am.procs, am.blk, am.locks, am.prog}
+	return []*amProcTab{am.procs, am.blk, am.locks, am.prog, am.lockStats, am.recovery}
 }
 
 // newGrid builds the grid with query-panel behaviour: cell cursor, row
@@ -231,7 +243,9 @@ func (pt *amProcTab) newGrid() *controls.DataGrid {
 		}
 		return pt.am.app.openCellValuePanel(query.KindText, column, value)
 	}
-	g.OnMenuItems = pt.menuItems
+	if !pt.kind.serverState() {
+		g.OnMenuItems = pt.menuItems
+	}
 	return g
 }
 
@@ -457,6 +471,9 @@ type procResult struct {
 	locks    []*pgmo.Lock
 	progress *pgmo.Progress
 	names    relNames
+	// lockStats and recovery are those tabs' whole read.
+	lockStats []*pgmo.LockStats
+	recovery  *pgmo.RecoveryStatus
 
 	// descs are the wait events' descriptions, when the read asked for
 	// them: descsOf is the server they were read from (nil descs before
@@ -472,6 +489,10 @@ func (pt *amProcTab) view() string {
 		return "pg_locks"
 	case procProgress:
 		return "pg_stat_progress_*"
+	case procLockStats:
+		return "pg_stat_lock"
+	case procRecovery:
+		return "pg_stat_recovery"
 	}
 	return "pg_stat_activity"
 }
@@ -538,6 +559,12 @@ func readProcTab(ctx context.Context, srv *pgmo.Server, kind amProcKind, scope p
 			return res, err
 		}
 		need = progressNeed(res.progress)
+	case procLockStats:
+		res.lockStats, err = srv.LockStats(ctx)
+		return res, err
+	case procRecovery:
+		res.recovery, err = srv.RecoveryStatus(ctx)
+		return res, err
 	}
 	if res.sessions, err = srv.Sessions(ctx, scope); err != nil {
 		return res, err
@@ -603,6 +630,10 @@ func (pt *amProcTab) applyResult(res procResult, err error, at time.Time) {
 		pt.rows = lockRows(res.locks, res.sessions, res.names, pt.on[lockOptWaiting], at)
 	case procProgress:
 		pt.rows = progressRows(res.progress, res.sessions, res.names, at)
+	case procLockStats:
+		pt.rows = lockStatRows(res.lockStats)
+	case procRecovery:
+		pt.rows = recoveryRows(res.recovery)
 	default:
 		pt.rows = processRows(res.sessions, pt.on[procOptIdle], at)
 	}
@@ -624,11 +655,13 @@ func (pt *amProcTab) applyResult(res procResult, err error, at time.Time) {
 		source = sessionWaitHints(pt.rows, res.sessions, pt.am.waitDescs)
 	case procLocks:
 		source = lockWaitHints(pt.rows, res.sessions)
+	case procLockStats:
+		source = lockStatHints(pt.rows)
 	}
 	pt.grid.SetSourcePreservingView(pt.rows.set.Columns, source)
 	pt.grid.SetColumnAlignments(pt.rows.aligns)
 	pt.grid.SetSelectedRow(row)
-	pt.setStatus(pt.summary(len(res.sessions)))
+	pt.setStatus(pt.summary(res))
 }
 
 // autoRefresh is a dashboard sample's nudge: the Progress tab re-reads when
@@ -646,7 +679,8 @@ func (am *ActivityMonitor) autoRefresh() {
 // summary is the status line after a read: the rows and when. The
 // Blocking and Progress tabs say when there is nothing, rather than leave an
 // empty grid to explain itself.
-func (pt *amProcTab) summary(read int) string {
+func (pt *amProcTab) summary(res procResult) string {
+	read := len(res.sessions)
 	at := pt.sampleAt.Format("15:04:05")
 	n := len(pt.rows.set.Rows)
 	switch pt.kind {
@@ -671,6 +705,10 @@ func (pt *amProcTab) summary(read int) string {
 			return fmt.Sprintf("No command in progress  %s", at)
 		}
 		return fmt.Sprintf("%d command(s) in progress  %s", n, at)
+	case procLockStats:
+		return lockStatSummary(res.lockStats, at)
+	case procRecovery:
+		return recoverySummary(res.recovery, at)
 	}
 	return fmt.Sprintf("%d process(es)  %s", n, at)
 }
@@ -684,6 +722,10 @@ func (pt *amProcTab) amTab() amTab {
 		return amTabLocks
 	case procProgress:
 		return amTabProgress
+	case procLockStats:
+		return amTabLockStats
+	case procRecovery:
+		return amTabRecovery
 	}
 	return amTabProcesses
 }

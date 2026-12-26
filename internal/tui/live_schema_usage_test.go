@@ -134,7 +134,7 @@ func TestLiveMaintenanceGate(t *testing.T) {
 		ran := map[bool]int{}
 		for _, n := range nodes {
 			target, _ := maintenanceTarget(n.data)
-			for _, group := range maintenanceVerbsFor(n.data) {
+			for _, group := range maintenanceVerbsFor(n.data, sc.Server.Version()) {
 				for _, v := range group {
 					op := v.op
 					op.Target = target

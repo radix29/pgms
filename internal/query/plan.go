@@ -40,7 +40,7 @@ const (
 )
 
 // WithActualPlan runs each statement EXPLAIN takes (Explainable) under
-// EXPLAIN (ANALYZE, BUFFERS) in a transaction then rolled back, collecting
+// EXPLAIN (ANALYZE, BUFFERS; IO from 19) in a transaction then rolled back, collecting
 // its plan in Result.PlanJSON instead of its rows: what it changes is
 // undone. The script's other statements run as Execute runs them, and keep
 // their effects. A RowSink run (Results To File) ignores it.
@@ -68,10 +68,12 @@ const explainEndTimeout = 30 * time.Second
 // explainOptions are the EXPLAIN options for mode: TIMING and SUMMARY as
 // EXPLAIN ANALYZE has them by default, and BUFFERS, which 18 adds to
 // ANALYZE and every release can report (pgmo sends every option
-// explicitly).
-func explainOptions(mode planMode) pgmo.ExplainOptions {
+// explicitly); and on a server of version 19 or later IO, the prefetching and
+// I/O requests of its scans.
+func explainOptions(mode planMode, version pgmo.ServerVersion) pgmo.ExplainOptions {
 	if mode == planActual {
-		return pgmo.ExplainOptions{Analyze: true, Buffers: true, Timing: true, Summary: true}
+		return pgmo.ExplainOptions{Analyze: true, Buffers: true, Timing: true, Summary: true,
+			IO: version >= pgmo.PostgreSQL19}
 	}
 	return pgmo.ExplainOptions{}
 }
@@ -87,7 +89,7 @@ type planDoc struct {
 // runStatement's: an error stops the script.
 func (s *Session) explainStatement(r *run, n int, st sqltext.Statement) stmtOutcome {
 	res := r.res
-	head, err := explainOptions(r.opts.plan).Prefix(s.version)
+	head, err := explainOptions(r.opts.plan, s.version).Prefix(s.version)
 	if err != nil {
 		res.addError(err.Error())
 		return stmtFailed

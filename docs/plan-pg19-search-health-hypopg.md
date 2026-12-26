@@ -30,9 +30,10 @@ tools directory there to back up a 19 server.
 
 Settled choices are in `decisions.md` § PostgreSQL 19: compatibility.
 
-## Phase 2: PostgreSQL 19, new features
+## Phase 2: PostgreSQL 19, new features (done 2026-12-26)
 
-Each is gated to 19 and hidden below it.
+Each is gated to 19 and hidden below it. Choices: `decisions.md` § PostgreSQL 19:
+new features.
 
 1. **Repack** in the Maintenance menu (database, table, materialized view):
    plain, `ANALYZE`, `USING INDEX`, `CONCURRENTLY`.

@@ -46,12 +46,13 @@ installer, client libraries or separate drivers.
   column's type, and Show Value for JSON, arrays and pictures in `bytea` cells.
 - **Script As** and Generate Scripts for every object family.
 - **Maintenance**: VACUUM (plain, ANALYZE, FREEZE, FULL), ANALYZE, REINDEX
-  (and CONCURRENTLY), CLUSTER and REFRESH MATERIALIZED VIEW from Object
+  (and CONCURRENTLY), CLUSTER, REPACK (PostgreSQL 19: plain, ANALYZE, by an
+  index, CONCURRENTLY) and REFRESH MATERIALIZED VIEW from Object
   Explorer, with live progress from `pg_stat_progress_*` and the lock a
   command waits for.
 - **Activity Monitor** over `pg_stat_activity`, locks, blocking, I/O,
-  waits and command progress (`pg_stat_progress_*`), with cancel and
-  terminate; top queries from `pg_stat_statements`;
+  waits and command progress (`pg_stat_progress_*`), and on PostgreSQL 19 lock
+  statistics and recovery status, with cancel and terminate; top queries from `pg_stat_statements`;
   the server log.
 - **EXPLAIN viewer**: estimated and actual plans as a graph, a tree, JSON,
   text and a sortable node summary; saved and opened as `.json`, and two plans

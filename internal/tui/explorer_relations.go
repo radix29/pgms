@@ -91,10 +91,17 @@ func partsLoader[R, T any](read func(R, context.Context) ([]T, error), toNode fu
 		owner, grants, system := relationFacts(rel)
 		t, isTable := rel.(*pgmo.Table)
 		typed := isTable && t.OfType.Name != ""
+		noRepack := matviewRepackRefusal
+		if isTable {
+			noRepack = tableRepackRefusal(t)
+		}
 		parts, err := listChildren(
 			func() ([]T, error) { return read(r, l.ctx) },
 			func(it T) *explorerNode {
 				n := ownedPart(toNode(l, folder, it), owner, grants, system)
+				if n != nil && n.data.Type == NodeIndex {
+					n.data.NoRepackConcurrent = noRepack
+				}
 				if typed && n != nil {
 					switch n.data.Type {
 					case NodeColumn:
@@ -366,6 +373,7 @@ var loadPartitionsChildren = partsLoader((*pgmo.Table).Children,
 		n := l.node(partitionLabel(c), t, c.Schema, c.Name, folder.data.DBName)
 		n.data.Partitioned = c.Kind == pgmo.RelationPartitionedTable
 		n.data.Owner, n.data.Grants = c.Owner, c.Privileges
+		n.data.NoRepackConcurrent = repackConcurrentRefusal(c.Kind, c.Persistence, c.AccessMethod, c.ReplicaIdentity, c.IdentityIndex)
 		n.detail = partitionDetail(c)
 		return n
 	})

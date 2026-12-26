@@ -488,9 +488,15 @@ func sizeRows(sz pgmo.TableSize, rowEstimate int64) []propsheet.Row {
 }
 
 // relationStorageNote is the Storage page's note on a table's or materialized
-// view's parameters.
-const relationStorageNote = "ALTER … SET (…): fillfactor, autovacuum_*, parallel_workers…; a TOAST table's with a toast. prefix " +
-	"(toast.autovacuum_enabled). A value is a literal the server parses; removing one restores the default."
+// view's parameters, on a server of version v.
+func relationStorageNote(v pgmo.ServerVersion) string {
+	names := "fillfactor, autovacuum_*, parallel_workers…"
+	if v >= pgmo.PostgreSQL19 {
+		names = "fillfactor, autovacuum_*, autovacuum_parallel_workers (indexes vacuumed in parallel), parallel_workers…"
+	}
+	return "ALTER … SET (…): " + names + "; a TOAST table's with a toast. prefix " +
+		"(toast.autovacuum_enabled). A value is a literal the server parses; removing one restores the default."
+}
 
 func pageTableStorage(sc *db.ServerConn, dbName, schema, name string) propPage {
 	return propPage{
@@ -530,7 +536,7 @@ func pageTableStorage(sc *db.ServerConn, dbName, schema, name string) propPage {
 					return ref.SetOptions(ctx, pgmo.ParameterSetting{Name: n, Value: v})
 				},
 				resetOption: func(ctx context.Context, n string) error { return ref.ResetOptions(ctx, n) },
-				note:        relationStorageNote,
+				note:        relationStorageNote(sc.Server.Version()),
 			})
 			return ownerGated(sc, f, apply, t.Owner)
 		},

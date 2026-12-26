@@ -99,7 +99,7 @@ func PlanCommands(d Deps) []*spec.Command {
 			Summary: "Run SQL under EXPLAIN ANALYZE and show its actual plan",
 			Description: "Runs the script as query run does — the same --allow check and ceiling, --transaction, " +
 				"--param, stop at the first failing statement, --timeout, --dry-run — but sends each statement EXPLAIN " +
-				"takes under EXPLAIN (ANALYZE, BUFFERS, TIMING, SUMMARY) in a transaction rolled back after (a " +
+				"takes under EXPLAIN (ANALYZE, BUFFERS, TIMING, SUMMARY; IO from PostgreSQL 19) in a transaction rolled back after (a " +
 				"savepoint inside --transaction's block): the statement really executes, its plan comes back with " +
 				"the actual rows, loops and times, and what it changed is undone. Its rows are not returned (EXPLAIN " +
 				"ANALYZE returns the plan instead). Any other statement (CREATE TABLE, SET, DO) runs as query run " +

@@ -284,7 +284,7 @@
     },
     {
       "name": "maint",
-      "summary": "Back up, restore, backup history, check for corruption, vacuum, analyze, reindex, index fragmentation"
+      "summary": "Back up, restore, backup history, check for corruption, vacuum, repack, analyze, reindex, index fragmentation"
     },
     {
       "name": "job",
@@ -4943,7 +4943,7 @@
     {
       "path": "plan actual",
       "summary": "Run SQL under EXPLAIN ANALYZE and show its actual plan",
-      "description": "Runs the script as query run does — the same --allow check and ceiling, --transaction, --param, stop at the first failing statement, --timeout, --dry-run — but sends each statement EXPLAIN takes under EXPLAIN (ANALYZE, BUFFERS, TIMING, SUMMARY) in a transaction rolled back after (a savepoint inside --transaction's block): the statement really executes, its plan comes back with the actual rows, loops and times, and what it changed is undone. Its rows are not returned (EXPLAIN ANALYZE returns the plan instead). Any other statement (CREATE TABLE, SET, DO) runs as query run runs it and keeps its effect; set result_sets has the columns and row count of each set those return. A write is still classified as one and needs --allow write: a trigger or a function it calls can act outside the transaction, and a sequence keeps the values it took. --plan-format, --top and --plan-file as for plan estimated; the actual columns (actual_rows, loops, own_ms, total_ms, misestimate) are filled. A failed or timed-out run still answers the plans of the statements before it.",
+      "description": "Runs the script as query run does — the same --allow check and ceiling, --transaction, --param, stop at the first failing statement, --timeout, --dry-run — but sends each statement EXPLAIN takes under EXPLAIN (ANALYZE, BUFFERS, TIMING, SUMMARY; IO from PostgreSQL 19) in a transaction rolled back after (a savepoint inside --transaction's block): the statement really executes, its plan comes back with the actual rows, loops and times, and what it changed is undone. Its rows are not returned (EXPLAIN ANALYZE returns the plan instead). Any other statement (CREATE TABLE, SET, DO) runs as query run runs it and keeps its effect; set result_sets has the columns and row count of each set those return. A write is still classified as one and needs --allow write: a trigger or a function it calls can act outside the transaction, and a sequence keeps the values it took. --plan-format, --top and --plan-file as for plan estimated; the actual columns (actual_rows, loops, own_ms, total_ms, misestimate) are filled. A failed or timed-out run still answers the plans of the statements before it.",
       "operationClass": "read",
       "arguments": [],
       "options": [
@@ -10487,6 +10487,220 @@
         "pgms maint vacuum sales.orders --analyze -p dev --allow ddl",
         "pgms maint vacuum sales.orders --full -p dev --allow ddl --dry-run",
         "pgms maint vacuum --all -p dev --allow ddl"
+      ]
+    },
+    {
+      "path": "maint repack",
+      "summary": "Repack a table or materialized view, or the whole database (PostgreSQL 19)",
+      "description": "REPACK of <object>, or with --all of every table and materialized view the role may maintain, the system catalogs included: rewritten without its dead space, which goes back to the operating system, under an ACCESS EXCLUSIVE lock. PostgreSQL 19 or later (exit 11), where it does the work of VACUUM FULL and CLUSTER. --concurrently lets reads and writes go on, but for a lock at the end; it needs a primary key or a replica identity index, a logged heap table that is not partitioned, and a replication slot, and a transaction using an older snapshot then sees the table empty. --index rewrites in that index's order, --using-index in that of the index last clustered on (with --all, only the tables that have one). --all takes neither --analyze, --concurrently nor --index. The statement runs on a session of its own in the connection's database (-d). Needs --allow ddl; --dry-run prints the statement. With --all PostgreSQL skips, with a warning and no error (--using-index: silently), a relation the role may not maintain. Set statistics: the relation's counters before and, on a real run, after (phase, live_tuples, dead_tuples, modified_since_analyze, last_vacuum, last_analyze, data_bytes, index_bytes); a foreign table has none.",
+      "operationClass": "ddl",
+      "arguments": [
+        {
+          "name": "object",
+          "help": "The table or materialized view: schema.name, or a name alone when one schema has it; or --all",
+          "format": "schema.name",
+          "required": false,
+          "repeat": false
+        }
+      ],
+      "options": [
+        {
+          "name": "--profile",
+          "short": "-p",
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_PROFILE",
+          "help": "Saved connection profile (pgms profile list); connection options override its values"
+        },
+        {
+          "name": "--server",
+          "short": "-S",
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_SERVER",
+          "help": "Host: a name, an IP address, a Unix-socket directory, or a comma-separated list (libpq's host)"
+        },
+        {
+          "name": "--port",
+          "short": null,
+          "type": "int",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "Port (libpq's default, 5432, when neither this nor the profile, service or PGPORT gives one)"
+        },
+        {
+          "name": "--database",
+          "short": "-d",
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_DATABASE",
+          "help": "Database to connect to"
+        },
+        {
+          "name": "--user",
+          "short": "-U",
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_USER",
+          "help": "Role to log in as"
+        },
+        {
+          "name": "--service",
+          "short": null,
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_SERVICE",
+          "help": "Entry in the connection service file (~/.pg_service.conf) supplying what is not given"
+        },
+        {
+          "name": "--password-env",
+          "short": null,
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "Name of the environment variable holding the password"
+        },
+        {
+          "name": "--password-stdin",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-password-stdin",
+          "env": null,
+          "help": "Read the password from stdin"
+        },
+        {
+          "name": "--sslmode",
+          "short": null,
+          "type": "enum",
+          "enum": [
+            "disable",
+            "allow",
+            "prefer",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ],
+          "default": null,
+          "negation": null,
+          "env": "PGMS_SSLMODE",
+          "help": "TLS mode (libpq's sslmode)"
+        },
+        {
+          "name": "--sslrootcert",
+          "short": null,
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "CA file verify-ca and verify-full check the server certificate against"
+        },
+        {
+          "name": "--connect-timeout",
+          "short": null,
+          "type": "int",
+          "enum": [],
+          "default": 15,
+          "negation": null,
+          "env": null,
+          "help": "Connect timeout in seconds, 1 to 30"
+        },
+        {
+          "name": "--allow",
+          "short": null,
+          "type": "enum",
+          "enum": [
+            "read",
+            "write",
+            "ddl",
+            "admin"
+          ],
+          "default": "read",
+          "negation": null,
+          "env": null,
+          "help": "Highest operation class the command may reach; the profile's ceiling (max_allow) caps it"
+        },
+        {
+          "name": "--dry-run",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-dry-run",
+          "env": null,
+          "help": "Read what the change needs and print the SQL it would run, without running it"
+        },
+        {
+          "name": "--all",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-all",
+          "env": null,
+          "help": "Every relation in the connection's database instead of <object>"
+        },
+        {
+          "name": "--analyze",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-analyze",
+          "env": null,
+          "help": "ANALYZE too"
+        },
+        {
+          "name": "--concurrently",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-concurrently",
+          "env": null,
+          "help": "CONCURRENTLY: without blocking reads and writes"
+        },
+        {
+          "name": "--index",
+          "short": null,
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "USING INDEX: rewrite in this index's order, its name exact"
+        },
+        {
+          "name": "--using-index",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-using-index",
+          "env": null,
+          "help": "USING INDEX: in the order of the index last clustered on"
+        }
+      ],
+      "examples": [
+        "pgms maint repack sales.orders --concurrently -p dev --allow ddl",
+        "pgms maint repack sales.orders --index orders_pkey --analyze -p dev --allow ddl --dry-run",
+        "pgms maint repack --all --using-index -p dev --allow ddl"
       ]
     },
     {

@@ -128,10 +128,11 @@ func TestLiveMaintenance(t *testing.T) {
 	mvIdx := Target{Scope: ScopeIndex, DBName: src, Schema: "app", Relation: "m", Index: "m_id_idx"}
 	db := Target{Scope: ScopeDatabase, DBName: src}
 
-	for _, c := range []struct {
+	type runCase struct {
 		op   Op
 		want string
-	}{
+	}
+	cases := []runCase{
 		{Op{Command: Vacuum, Target: rel}, "VACUUM app.t"},
 		{Op{Command: Vacuum, Target: rel, Analyze: true}, "VACUUM (ANALYZE) app.t"},
 		{Op{Command: Vacuum, Target: rel, Freeze: true}, "VACUUM (FREEZE) app.t"},
@@ -153,7 +154,23 @@ func TestLiveMaintenance(t *testing.T) {
 		{Op{Command: Vacuum, Target: db, Analyze: true}, "VACUUM (ANALYZE)"},
 		{Op{Command: Analyze, Target: db}, "ANALYZE"},
 		{Op{Command: Reindex, Target: db}, "REINDEX DATABASE " + q(src)},
-	} {
+	}
+	if srv.Version() >= pgmo.PostgreSQL19 {
+		cases = append(cases, []runCase{
+			{Op{Command: Repack, Target: rel}, "REPACK app.t"},
+			{Op{Command: Repack, Target: rel, Analyze: true}, "REPACK (ANALYZE) app.t"},
+			{Op{Command: Repack, Target: rel, Concurrently: true}, "REPACK (CONCURRENTLY) app.t"},
+			{Op{Command: Repack, Target: idx}, "REPACK app.t USING INDEX t_pkey"},
+			{Op{Command: Repack, Target: idx, Concurrently: true}, "REPACK (CONCURRENTLY) app.t USING INDEX t_pkey"},
+			{Op{Command: Repack, Target: mv, Analyze: true}, "REPACK (ANALYZE) app.m"},
+			{Op{Command: Repack, Target: mvIdx}, "REPACK app.m USING INDEX m_id_idx"},
+			{Op{Command: Repack, Target: db}, "REPACK"},
+			{Op{Command: Repack, Target: db, UsingIndex: true}, "REPACK USING INDEX"},
+		}...)
+	} else if _, err := Script(ctx, srv, Op{Command: Repack, Target: rel}); !errors.Is(err, pgmo.ErrUnsupportedVersion) {
+		t.Errorf("REPACK on %s: %v, want ErrUnsupportedVersion", srv.Version(), err)
+	}
+	for _, c := range cases {
 		text, err := Script(ctx, srv, c.op)
 		if err != nil {
 			t.Fatalf("script %s on %s: %v", c.op.Statement(), c.op.Target.Object(), err)

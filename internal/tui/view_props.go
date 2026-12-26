@@ -322,7 +322,7 @@ func pageMatviewStorage(sc *db.ServerConn, dbName, schema, name string) propPage
 					return ref.SetOptions(ctx, pgmo.ParameterSetting{Name: n, Value: v})
 				},
 				resetOption: func(ctx context.Context, n string) error { return ref.ResetOptions(ctx, n) },
-				note:        relationStorageNote,
+				note:        relationStorageNote(sc.Server.Version()),
 			})
 			return ownerGated(sc, f, apply, m.Owner)
 		},
