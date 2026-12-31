@@ -204,6 +204,10 @@ func TestDeviceCodeDialogIsACopyOnlyClipboardHost(t *testing.T) {
 		t.Errorf("Cut took %q", got)
 	}
 	target.Paste("other")
+	if !target.CanCopy() || target.CanCut() || target.CanPaste() || target.CanSelectAll() {
+		t.Errorf("CanCopy=%v CanCut=%v CanPaste=%v CanSelectAll=%v, want Copy only",
+			target.CanCopy(), target.CanCut(), target.CanPaste(), target.CanSelectAll())
+	}
 	a.copySelection()
 	select {
 	case got := <-copies:

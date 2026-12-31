@@ -67,7 +67,8 @@ func (p *QueryPanel) showResultSet(set query.ResultSet) {
 	// The set itself, not its Rows: it is the grid's NullSource, which the
 	// grid's PermutedSource passes through, so reordered NULLs still draw
 	// dimmed.
-	p.results.SetSortedView(controls.GridData{Columns: set.Columns, Rows: set, Sortable: true},
+	// FillLastColumn: MaxCellLength would truncate it beside empty grid width.
+	p.results.SetSortedView(controls.GridData{Columns: set.Columns, Rows: set, Sortable: true, FillLastColumn: true},
 		s.col, s.desc, s.perm)
 	if p.sorting() {
 		// A second header click while a large set sorts reverses the order

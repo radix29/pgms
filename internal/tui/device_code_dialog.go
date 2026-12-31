@@ -9,6 +9,7 @@ import (
 
 type DeviceCodeDialog struct {
 	dialogs.MessageDialog
+	core.CopyOnly
 	app     *App
 	prompt  db.DeviceCodePrompt
 	cancel  func()
@@ -95,14 +96,8 @@ func (d *DeviceCodeDialog) FocusedClipboardTarget() core.ClipboardTarget {
 }
 
 // The code is the dialog's one piece of text, always selected and never
-// editable: Copy is all its menu offers, Cut and Paste do nothing.
+// editable: core.CopyOnly refuses the rest.
 
 func (d *DeviceCodeDialog) HasSelection() bool   { return d.prompt.Code != "" }
 func (d *DeviceCodeDialog) SelectedText() string { return d.prompt.Code }
-func (d *DeviceCodeDialog) Cut() string          { return "" }
-func (d *DeviceCodeDialog) Paste(string)         {}
-func (d *DeviceCodeDialog) SelectAll()           {}
 func (d *DeviceCodeDialog) CanCopy() bool        { return d.HasSelection() }
-func (d *DeviceCodeDialog) CanCut() bool         { return false }
-func (d *DeviceCodeDialog) CanPaste() bool       { return false }
-func (d *DeviceCodeDialog) CanSelectAll() bool   { return false }

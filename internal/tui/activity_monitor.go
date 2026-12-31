@@ -18,7 +18,7 @@ import (
 	"github.com/radix29/tuikit/widgets"
 )
 
-// amTab identifies an Activity Monitor tab: gossms's History, Sample,
+// amTab identifies an Activity Monitor tab: gossms's History, Sample, Waits,
 // Sessions (here Processes) and Block (Blocking), then pgMS's Locks and
 // Progress. Top Queries joins with P11.5.
 type amTab int
@@ -26,6 +26,7 @@ type amTab int
 const (
 	amTabHistory amTab = iota
 	amTabSample
+	amTabWaits
 	amTabProcesses
 	amTabBlocking
 	amTabLocks
@@ -36,20 +37,20 @@ const (
 )
 
 // amTabLabels are the tab-bar labels, indexed by amTab.
-var amTabLabels = [amTabCount]string{"History", "Sample", "Processes", "Blocking", "Locks", "Progress", "Lock Stats", "Recovery"}
+var amTabLabels = [amTabCount]string{"History", "Sample", "Waits", "Processes", "Blocking", "Locks", "Progress", "Lock Stats", "Recovery"}
 
 // amAllTabs is every tab in bar order. Per-tab arrays stay indexed by amTab and
 // sized amTabCount; only the bar is a slice.
-var amAllTabs = []amTab{amTabHistory, amTabSample, amTabProcesses, amTabBlocking, amTabLocks, amTabProgress,
-	amTabLockStats, amTabRecovery}
+var amAllTabs = []amTab{amTabHistory, amTabSample, amTabWaits, amTabProcesses, amTabBlocking, amTabLocks,
+	amTabProgress, amTabLockStats, amTabRecovery}
 
 // amTabs18 is amAllTabs before PostgreSQL 19, which has neither pg_stat_lock nor
 // pg_stat_recovery.
 var amTabs18 = amAllTabs[:amTabLockStats]
 
-// canvasTab reports whether t draws a scrolling canvas rather than a grid;
-// gates scrolling input and the toolbar's rate/Pause arm.
-func (t amTab) canvasTab() bool { return t == amTabHistory || t == amTabSample }
+// dashboardTab reports whether t is fed by the activity collector rather than
+// read on demand; gates the toolbar's rate/Pause arm and their keys.
+func (t amTab) dashboardTab() bool { return t == amTabHistory || t == amTabSample || t == amTabWaits }
 
 // amRates are the refresh intervals the rate selector offers.
 var amRates = []time.Duration{
@@ -73,11 +74,12 @@ const collectionStoppedStatus = "Collection stopped."
 const noSamplesStatus = "No samples collected yet."
 
 // ActivityMonitor is a multi-tab view of one server's live activity, hosted by
-// layout.PanelManager. History and Sample render internal/tui/dashboard into a
-// fixed-size off-screen canvas scrolled by a viewport.
+// layout.PanelManager. History, Sample and Waits' charts render
+// internal/tui/dashboard into a fixed-size off-screen canvas scrolled by a
+// viewport.
 //
-// One collector feeds both (Sample draws History's newest sample), so one
-// rate and Pause govern both.
+// One collector feeds the three (Sample draws History's newest sample), so one
+// rate and Pause govern them.
 type ActivityMonitor struct {
 	app  *App
 	conn *db.ServerConn // the server being watched; owned by App, not by this panel
@@ -108,6 +110,10 @@ type ActivityMonitor struct {
 
 	history dashboard.HistoryView
 	sample  dashboard.SampleView
+	waits   dashboard.WaitsView
+
+	// waitsPane is the Waits tab: its charts over two grids.
+	waitsPane *amWaitsPane
 
 	// procs and blk are grids over one pg_stat_activity read each, locks
 	// over pg_locks and prog over pg_stat_progress_*, on the panel's
@@ -128,9 +134,11 @@ type ActivityMonitor struct {
 
 	// waitDescs are the wait events' descriptions for the grid tabs' hints
 	// (activity_monitor_waits.go), read once from waitDescsOf: with the
-	// first tab read on a server, nil on one before 17.
-	waitDescs   waitDescs
-	waitDescsOf *pgmo.Server
+	// first tab read on a server, nil on one before 17. waitDescsBusy is the
+	// Waits tab's own read of them under way (readWaitsDescs).
+	waitDescs     waitDescs
+	waitDescsOf   *pgmo.Server
+	waitDescsBusy bool
 
 	// owned are connections this panel opened and must close on teardown.
 	owned []*db.ServerConn
@@ -266,6 +274,7 @@ func NewActivityMonitor(app *App, sc *db.ServerConn) *ActivityMonitor {
 	})
 	am.collectorNote.Style = widgets.PanelStateStyle
 	am.act.restart = am.startActivityCollector
+	am.waitsPane = newAMWaitsPane(am)
 	am.procs = am.newProcTab(procProcesses)
 	am.blk = am.newProcTab(procBlocking)
 	am.locks = am.newProcTab(procLocks)
@@ -355,6 +364,8 @@ func (am *ActivityMonitor) Close() {
 	am.store.Reset()
 	am.history = dashboard.HistoryView{}
 	am.sample = dashboard.SampleView{}
+	am.waits = dashboard.WaitsView{}
+	am.waitsPane.release()
 	am.invalidateView()
 	// The views are empty now, so drop it outright.
 	am.tooltip = nil
@@ -398,7 +409,7 @@ func (am *ActivityMonitor) startCollector(conn *db.ServerConn) {
 	am.procTabsReady()
 }
 
-// startActivityCollector starts the History/Sample collector.
+// startActivityCollector starts the History/Sample/Waits collector.
 func (am *ActivityMonitor) startActivityCollector() {
 	conn := am.feedConn
 	if conn == nil || conn.Server == nil {
@@ -519,23 +530,26 @@ func (am *ActivityMonitor) restartCollector() {
 	f.restart()
 }
 
-// applySample stores a tick and rebuilds both dashboards. UI goroutine, via
+// applySample stores a tick and rebuilds the dashboards. UI goroutine, via
 // postAndWake.
 func (am *ActivityMonitor) applySample(s activity.Sample) {
 	if !am.app.panelHosted(am) || am.conn.IsEntra() && !am.conn.EntraActive() {
 		return
 	}
+	am.waitsPane.setSessions(s)
 	am.store.Append(s)
 	am.act.setSampleTime(s.At)
 	am.act.status = ""
 	am.rebuild()
+	am.readWaitsDescs()
 	am.autoRefresh()
 }
 
-// rebuild refreshes both dashboards' view models.
+// rebuild refreshes the dashboards' view models.
 func (am *ActivityMonitor) rebuild() {
 	am.history = am.buildHistoryView()
 	am.sample = am.buildSampleView()
+	am.waits = am.buildWaitsView()
 	am.invalidateView()
 }
 
@@ -570,6 +584,8 @@ func (am *ActivityMonitor) canvasSizeFor(tab amTab, view core.Rect) (int, int) {
 		return max(dashboard.HistoryCanvasW, view.W), dashboard.HistoryCanvasH - historyHeaderCut
 	case amTabSample:
 		return max(dashboard.SampleCanvasW, view.W), dashboard.SampleCanvasH - sampleHeaderCut
+	case amTabWaits:
+		return max(dashboard.WaitsCanvasW, view.W), dashboard.WaitsCanvasH - waitsHeaderCut
 	}
 	return 0, 0
 }
@@ -594,6 +610,8 @@ func (am *ActivityMonitor) setTab(t amTab) {
 	if pt := am.procTab(); pt != nil {
 		pt.closeFilter()
 	}
+	am.waitsPane.events.ClearCellTooltip()
+	am.waitsPane.sessions.ClearCellTooltip()
 	am.tab = t
 	am.rateChoice.Invalidate()
 	am.tooltip = nil
@@ -602,6 +620,7 @@ func (am *ActivityMonitor) setTab(t amTab) {
 	if pt := am.procTab(); pt != nil {
 		pt.activate()
 	}
+	am.readWaitsDescs()
 }
 
 // feed selects the active dashboard's collector: the one feed, until a tab

@@ -178,7 +178,7 @@ func (p *NotificationsPanel) detailLines(n *notification, w int) []string {
 }
 
 // showValue is the grid's Show Value: a payload that is a document opens
-// whole, highlighted; any other cell is the grid's popup's, but for a payload
+// whole, as a tree (openValueTree); any other cell is the grid's popup's, but for a payload
 // the cell shows on one line.
 func (p *NotificationsPanel) showValue(_ int, column, _ string) bool {
 	n := p.selected()

@@ -131,13 +131,17 @@ func TestOptionsApplyReadsEveryField(t *testing.T) {
 	d.cbDestructive.SetChecked(true)
 	d.cbBuiltInFiles.SetChecked(true)
 	d.cbNeutralize.SetChecked(false)
+	if d.cbReconnect.Checked() {
+		t.Error("a fresh config shows auto-reconnect on")
+	}
+	d.cbReconnect.SetChecked(true)
 	d.fToolsDir.SetValue("  /usr/lib/postgresql/18/bin ")
 	d.apply()
 
 	c := a.cfg
 	if c.IconStyle != config.IconStylePortable || c.MaxCellLength != 40 ||
 		c.MaxTextColumnLength != config.DefaultMaxTextColumnLength || c.IndentWidth != 7 ||
-		c.MaxFetchRows != 500 || !c.IntelliSenseDisabled || !c.MarkUnknownTables || !c.ConfirmDestructive || !c.BuiltInFileDialog || !c.ExportKeepFormulas ||
+		c.MaxFetchRows != 500 || !c.IntelliSenseDisabled || !c.MarkUnknownTables || !c.ConfirmDestructive || !c.BuiltInFileDialog || !c.ExportKeepFormulas || !c.AutoReconnect ||
 		c.ClientToolsDir != "/usr/lib/postgresql/18/bin" {
 		t.Errorf("config after OK = %+v", *c)
 	}
@@ -242,7 +246,7 @@ func TestOptionsPagesFitAnEightyColumnScreen(t *testing.T) {
 		{"Color theme", "Tree style", "Object Explorer icons", "Always use the built-in file dialog"},
 		{"Indent size", "Enable IntelliSense", "Underline unknown", "Confirm destructive",
 			"Files (blank uses the working directory)", "SQL script folder", "Browse..."},
-		{"Max default cell length", "Max column characters (text)", "Max fetch rows (0 = unlimited)", "Neutralize spreadsheet formulas"},
+		{"Max default cell length", "Max column characters (text)", "Max fetch rows (0 = unlimited)", "Neutralize spreadsheet formulas", "Reconnect when the connection is lost"},
 		{"Directory (blank uses PATH)", "pg_dumpall"},
 	} {
 		if i > 0 {

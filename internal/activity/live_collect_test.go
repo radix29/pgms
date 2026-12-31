@@ -112,7 +112,7 @@ func TestLiveCollectReadsEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := Derive(prev, cur)
-	t.Logf("%s: sessions %+v, load %v, waits %+v", srv.Version(), s.Sessions, s.Load(), s.Detail.WaitEvents)
+	t.Logf("%s: sessions %+v, load %v, waits %+v", srv.Version(), s.Sessions, s.Load(), s.WaitEvents)
 	t.Logf("databases %+v", s.Databases)
 	t.Logf("io %+v (from blocks %v), checkpoints %+v, wal %+v", s.IO, s.IOFromBlocks, s.Checkpoints, s.WAL)
 
@@ -129,7 +129,7 @@ func TestLiveCollectReadsEverything(t *testing.T) {
 		t.Errorf("sessions %+v, lock waits %v: want the waiter blocked, its holder idle, the server's own processes", s.Sessions, s.Waits[WaitLock])
 	}
 	var advisory bool
-	for _, w := range s.Detail.WaitEvents {
+	for _, w := range s.WaitEvents {
 		if w.Type == "Activity" {
 			t.Errorf("an idle main loop counted as work: %+v", w)
 		}
@@ -139,7 +139,7 @@ func TestLiveCollectReadsEverything(t *testing.T) {
 		advisory = advisory || w.Label() == "Lock: advisory"
 	}
 	if !advisory {
-		t.Errorf("no Lock: advisory wait in %+v", s.Detail.WaitEvents)
+		t.Errorf("no Lock: advisory wait in %+v", s.WaitEvents)
 	}
 	if s.WAL.RecordsSec <= 0 || s.WAL.MBSec <= 0 || s.Databases.TuplesInsertedSec <= 0 {
 		t.Errorf("the temporary table's creation is missing: WAL %+v, %v tuples inserted/s", s.WAL, s.Databases.TuplesInsertedSec)

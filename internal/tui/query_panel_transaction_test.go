@@ -97,7 +97,7 @@ func TestEndTransactionFailed(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			a, qp := newQueryApp(t)
 			fakeSession(qp, c.tx)
-			qp.endTransactionFailed(qp.session, c.commit, c.tx, c.lost, c.err)
+			qp.endTransactionFailed(qp.session, c.commit, true, c.tx, c.lost, c.err)
 			if d := a.alertDialog(); !d.Visible() || d.Title() != c.title || !strings.Contains(d.Message(), c.want) {
 				t.Errorf("alert %q %q, want %q with %q", d.Title(), d.Message(), c.title, c.want)
 			}
@@ -108,7 +108,7 @@ func TestEndTransactionFailed(t *testing.T) {
 	}
 	a, qp := newQueryApp(t)
 	fakeSession(qp, query.TxActive)
-	qp.endTransactionFailed(&query.Session{}, true, query.TxIdle, true, refused)
+	qp.endTransactionFailed(&query.Session{}, true, true, query.TxIdle, true, refused)
 	if a.alertDialog().Visible() || !strings.Contains(a.statusText, "was closed") || !qp.connected() {
 		t.Errorf("closed window: alert %v, status %q", a.alertDialog().Visible(), a.statusText)
 	}

@@ -184,6 +184,8 @@ func TestActivityMonitorAppHostsMixedPagesAndOverlays(t *testing.T) {
 		if pt := am.procTab(); pt != nil {
 			want = "hosted " + amTabLabels[tab] + " row"
 			pt.grid.SetData([]string{"pid"}, [][]string{{want}})
+		} else if tab == amTabWaits {
+			want = "TOP WAIT EVENTS BY SESSIONS SAMPLED"
 		}
 		a.draw()
 		if am.tab != tab || group != am.group || !strings.Contains(screen.Snapshot(), want) ||

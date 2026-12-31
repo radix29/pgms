@@ -337,7 +337,7 @@ func statusDetailsPropertyTarget(d *DetailBrowser) *explorerNode {
 // ExecuteSelection while there is a selection — Close and Reconnect
 // (gossms's, less what later phases bring).
 func (a *App) queryStatusActions(qp *QueryPanel) []statusAction {
-	run := statusCommand("execute", "Execute", qp.Execute, nil).abbreviated("Exec")
+	run := statusCommand("execute", "Execute", qp.Execute, func() bool { return !qp.connecting() }).abbreviated("Exec")
 	switch {
 	case qp.executing:
 		run.key = "stop"

@@ -9,6 +9,7 @@ import (
 	"github.com/radix29/pgms/internal/query"
 	"github.com/radix29/pgms/internal/sqltext"
 	"github.com/radix29/pgms/internal/tui/sqledit"
+	"github.com/radix29/tuikit/controls"
 	"github.com/radix29/tuikit/controls/editor"
 	"github.com/radix29/tuikit/theme"
 )
@@ -146,17 +147,18 @@ func (p *QueryPanel) columnKind(col int) query.ColumnKind {
 	return query.KindOf(set.ColumnOIDs[col])
 }
 
-// openCellValuePanel shows a structured cell value in a new panel: JSON
-// pretty-printed and highlighted, XML highlighted, a picture as terminal art.
-// Reports whether it took the value; a plain one is left to the grid's
-// popup. A panel rather than a highlighted popup for the reason gossms gives:
-// the popup wraps, and wrapped drawing scans a line's colour runs per column.
+// openCellValuePanel shows a structured cell value outside the grid's popup:
+// JSON and XML as a tree (openValueTree), which offers the text in a
+// highlighted panel, and a picture as terminal art in its own panel.
+// Reports whether it took the value; a plain one is left to the popup. A
+// panel rather than a highlighted popup for the reason gossms gives: the
+// popup wraps, and wrapped drawing scans a line's colour runs per column.
 func (a *App) openCellValuePanel(k query.ColumnKind, column, value string) bool {
 	switch classifyCellKind(k, value) {
 	case cellJSON:
-		return a.openValuePanel(column, format.LangJSON, prettyJSON(value, a.cfg.IndentWidth))
+		return a.openValueTree(column, format.LangJSON, value, controls.JSONValue)
 	case cellXML:
-		return a.openValuePanel(column, format.LangXML, value)
+		return a.openValueTree(column, format.LangXML, value, controls.XMLValue)
 	case cellPicture:
 		return a.openPicturePanel(column, value)
 	}

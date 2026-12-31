@@ -43,8 +43,8 @@ func TestOpenQueryFilePicksLanguageByExtension(t *testing.T) {
 	}
 }
 
-// A cell value panel's language is the value's kind, and its title carries the
-// matching extension.
+// A value with nothing to expand opens as text: the panel's language is the
+// value's kind, and its title carries the matching extension.
 func TestValuePanelLanguage(t *testing.T) {
 	for _, tt := range []struct {
 		kind  query.ColumnKind
@@ -53,7 +53,7 @@ func TestValuePanelLanguage(t *testing.T) {
 		title string
 	}{
 		{query.KindXML, "<a/>", format.LangXML, "c.xml"},
-		{query.KindJSON, `{"a":1}`, format.LangJSON, "c.json"},
+		{query.KindJSON, `"s"`, format.LangJSON, "c.json"},
 	} {
 		a := newTestApp()
 		if !a.openCellValuePanel(tt.kind, "c", tt.value) {

@@ -35,8 +35,16 @@ type Sample struct {
 	Checkpoints CheckpointActivity
 	WAL         WALActivity
 
+	// WaitEvents are the working sessions by wait event, most first: Waits in
+	// full, kept for the whole window, for the Waits tab ranks them over it.
+	WaitEvents []WaitEvent
+
+	// Processes are every process as read, with their statements, for the
+	// Waits tab's list of who works now. Store never keeps them.
+	Processes []*pgmo.Session
+
 	// Detail holds data too large to keep for the whole retention window:
-	// per-database rates, I/O by process kind and the wait events. Store
+	// per-database rates and I/O by process kind. Store
 	// drops it from all but the newest samples, so whole-window charts must
 	// use the fields above.
 	Detail *SampleDetail
@@ -57,14 +65,13 @@ type SampleDetail struct {
 	PerDatabase []DatabaseActivity
 	// IOByProcess is pg_stat_io by process kind and object (16+; nil on 15).
 	IOByProcess []IOActivity
-	// WaitEvents are the working sessions by wait event, most first.
-	WaitEvents []WaitEvent
 }
 
 // Derive turns two consecutive snapshots into a Sample. prev may be nil (first
 // tick): only gauges are set and every rate is zero.
 func Derive(prev, cur *Snapshot) Sample {
-	s := Sample{At: cur.At, Sessions: cur.Sessions, Waits: cur.Waits.byCategory(), IOTiming: cur.IOTiming}
+	s := Sample{At: cur.At, Sessions: cur.Sessions, Waits: cur.Waits.byCategory(), IOTiming: cur.IOTiming,
+		WaitEvents: cur.Waits.events(), Processes: cur.Processes}
 	if prev == nil {
 		// Differencing against nothing leaves every rate zero and keeps
 		// the gauges: one code path for both cases.
@@ -72,7 +79,7 @@ func Derive(prev, cur *Snapshot) Sample {
 	} else {
 		s.Interval = cur.At.Sub(prev.At)
 	}
-	d := &SampleDetail{WaitEvents: cur.Waits.events()}
+	d := &SampleDetail{}
 	d.PerDatabase, s.Databases = databaseDeltas(prev.Databases, cur.Databases)
 
 	var walWrites, walSyncs, backendSec float64

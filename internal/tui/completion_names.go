@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/radix29/gokit/slicex"
@@ -14,12 +15,12 @@ import (
 
 // completion_names.go reads the names only DDL takes (completion_ddl_names.go):
 // a database's indexes, triggers and extensions, a cluster's roles, databases
-// and tablespaces. One list per kind, read the first time a place takes one, as
+// and tablespaces; and the server's time zones, which AT TIME ZONE takes. One list per kind, read the first time a place takes one, as
 // gossms's completion_security_load.go: a database can have an index per
 // column. UI goroutine only.
 
 // serverNameKinds are the kinds every database of a cluster has in common.
-const serverNameKinds = sqlparse.DDLRole | sqlparse.DDLDatabase | sqlparse.DDLTablespace
+const serverNameKinds = sqlparse.DDLRole | sqlparse.DDLDatabase | sqlparse.DDLTablespace | sqlparse.DDLTimeZone
 
 // completionName is one such name.
 type completionName struct {
@@ -231,6 +232,17 @@ func readCompletionNames(ctx context.Context, sc *db.ServerConn, database string
 			return completionName{name: x.Name, refused: refusedIf(x.IsSystem, sqlparse.DDLDropped) |
 				refusedIf(x.Name == "pg_global", sqlparse.DDLStored)}
 		}), err
+	case sqlparse.DDLTimeZone:
+		list, err := sc.Server.TimeZoneNames(ctx)
+		list = slices.DeleteFunc(list, aliasTimeZone)
+		return slicex.Map(list, func(name string) completionName { return completionName{name: name} }), err
 	}
 	return nil, nil
+}
+
+// aliasTimeZone reports a name that is a file of the zone database rather than a
+// zone, or a second copy of all of them.
+func aliasTimeZone(name string) bool {
+	return name == "Factory" || name == "localtime" || name == "posixrules" ||
+		strings.HasPrefix(name, "posix/") || strings.HasPrefix(name, "right/")
 }

@@ -120,6 +120,19 @@ func (a *App) selectedConnTarget() (sc *db.ServerConn, database string) {
 // Entra tabs retain an authentication marker even if their first dial fails.
 // onConnected, if set, runs once the session lands.
 func (a *App) connectForQueryPanel(qp *QueryPanel, sc *db.ServerConn, database string, onConnected func()) {
+	a.connectForQueryPanelUsing(qp, sc, database, nil, onConnected, openQuerySession)
+}
+
+// openSessionFunc is a query panel dial's background half: openQuerySession,
+// redialQuerySession, or a test's.
+type openSessionFunc func(ctx context.Context, source *db.ServerConn, opts config.Connection, pins []sessionPin) (
+	*db.ServerConn, *query.Session, query.SessionState, []string, error)
+
+// connectForQueryPanelUsing is connectForQueryPanel with dialQueryPanel's done
+// (QueryPanel.reconnectLost reports the outcome in Messages) and the
+// background half.
+func (a *App) connectForQueryPanelUsing(qp *QueryPanel, sc *db.ServerConn, database string,
+	done func(err error) bool, onConnected func(), open openSessionFunc) {
 	opts := sc.Opts
 	if database != "" {
 		opts.Database = database
@@ -135,7 +148,7 @@ func (a *App) connectForQueryPanel(qp *QueryPanel, sc *db.ServerConn, database s
 	if profile == "" && sc == qp.conn {
 		profile = qp.profile
 	}
-	a.dialQueryPanel(parent, qp, opts, profile, sc, nil, onConnected)
+	a.dialQueryPanelUsing(parent, qp, opts, profile, sc, done, onConnected, open)
 }
 
 // dialQueryPanel dials opts for qp in the background, then opens the
@@ -143,7 +156,8 @@ func (a *App) connectForQueryPanel(qp *QueryPanel, sc *db.ServerConn, database s
 // leaves the previous one (closed or not) in place, so Reconnect can retry.
 //
 // done is the Connect dialog's, when it dials for qp
-// (ConnectDialog.ShowForQueryPanel): told the outcome first, it reports
+// (ConnectDialog.ShowForQueryPanel), or QueryPanel.reconnectLost's (through
+// connectForQueryPanelUsing): told the outcome first, it reports
 // whether the attempt is still wanted, and a failure it wants gets an alert
 // as well as the status bar.
 //
@@ -167,6 +181,24 @@ func openQuerySession(ctx context.Context, source *db.ServerConn, opts config.Co
 	if err != nil {
 		return nil, nil, query.SessionState{}, nil, err
 	}
+	return openSessionOn(ctx, conn, pins)
+}
+
+// redialQuerySession is openQuerySession for a dial the user did not ask for,
+// in place of lost (db.Redial).
+func redialQuerySession(ctx context.Context, lost *db.ServerConn, opts config.Connection, pins []sessionPin) (
+	*db.ServerConn, *query.Session, query.SessionState, []string, error) {
+	conn, err := db.Redial(ctx, lost, opts, db.RoleQuery)
+	if err != nil {
+		return nil, nil, query.SessionState{}, nil, err
+	}
+	return openSessionOn(ctx, conn, pins)
+}
+
+// openSessionOn opens the query session on conn with pins set, closing conn if
+// it cannot.
+func openSessionOn(ctx context.Context, conn *db.ServerConn, pins []sessionPin) (
+	_ *db.ServerConn, sess *query.Session, state query.SessionState, pinFailures []string, err error) {
 	octx, cancel := context.WithTimeout(ctx, childFetchTimeout)
 	defer cancel()
 	sess, state, err = query.Open(octx, conn.Server, "")
@@ -184,7 +216,7 @@ func openQuerySession(ctx context.Context, source *db.ServerConn, opts config.Co
 // parameter, for tests.
 func (a *App) dialQueryPanelUsing(ctx context.Context, qp *QueryPanel, opts config.Connection, profile string,
 	source *db.ServerConn, done func(err error) bool, onConnected func(),
-	open func(context.Context, *db.ServerConn, config.Connection, []sessionPin) (*db.ServerConn, *query.Session, query.SessionState, []string, error)) {
+	open openSessionFunc) {
 	if source != nil && source.IsEntra() {
 		if qp.conn == nil {
 			marker := opts
@@ -293,6 +325,13 @@ func (a *App) withQueryPanel(fn func(qp *QueryPanel)) {
 		return
 	}
 	a.setStatus("No active query window")
+}
+
+// activeQueryCanRun gates the run commands (Execute, Execute Selection,
+// Estimated Execution Plan): a query panel is active and not still connecting.
+func (a *App) activeQueryCanRun() bool {
+	qp := a.activeQueryPanel()
+	return qp != nil && !qp.connecting()
 }
 
 func (a *App) executeActiveQuery() { a.withQueryPanel(func(qp *QueryPanel) { qp.Execute() }) }
@@ -484,7 +523,7 @@ func (a *App) queryMenu() controls.Menu {
 	return controls.Menu{Label: "Query", Items: append(append([]controls.MenuItem{
 		{Label: "New Query", Shortcut: "Ctrl+N", Global: true, Action: a.newQueryPanel},
 		{Divider: true},
-		{Label: "Execute", Shortcut: "F5", Action: a.executeActiveQuery, Enabled: anyPanel},
+		{Label: "Execute", Shortcut: "F5", Action: a.executeActiveQuery, Enabled: a.activeQueryCanRun},
 		{Label: "Execute at Cursor", Shortcut: "Ctrl+Enter", Action: a.selectStatementAtCursor, Enabled: a.activePanelIsSQL},
 		{Label: "Cancel Executing Query", Action: a.cancelExecutingQuery,
 			Enabled: func() bool { qp := a.activeQueryPanel(); return qp != nil && qp.cancellable() }},
@@ -499,7 +538,7 @@ func (a *App) queryMenu() controls.Menu {
 		{Divider: true},
 		{Label: "Refresh IntelliSense Cache", Shortcut: "Ctrl+R", Action: a.refreshCompletionCache, Enabled: anyPanel},
 		{Divider: true},
-		{Label: "Estimated Execution Plan", Action: a.showEstimatedExecutionPlan, Enabled: anyPanel},
+		{Label: "Estimated Execution Plan", Action: a.showEstimatedExecutionPlan, Enabled: a.activeQueryCanRun},
 		{Label: "Actual Execution Plan", Action: a.toggleActualExecutionPlan,
 			Checked: func() bool { return a.actualPlanEnabled }},
 		{Label: "Output Column Metadata", Action: a.toggleOutputColumnMeta,
@@ -530,17 +569,16 @@ func (a *App) resultsModeItem(label string, mode ResultsMode) controls.MenuItem 
 // plan and Meta buttons and Activity Monitor (P11.2). Narrowed, Meta and the
 // plan buttons go first (DropRank), each kept in the Query menu.
 func (a *App) queryToolbar() []controls.ToolbarButton {
-	anyPanel := func() bool { return a.activeQueryPanel() != nil }
 	return []controls.ToolbarButton{
 		{Icon: "✚", Tooltip: "New Query", Action: a.newQueryPanel, DropRank: 2},
 		{Divider: true, Icon: "|"},
-		{Icon: "▶", Tooltip: "Execute", Action: a.executeActiveQuery, Enabled: anyPanel},
-		{Icon: "▷", Tooltip: "Execute Selection", Action: a.executeSelectedQuery, DropRank: 3, Enabled: anyPanel},
+		{Icon: "▶", Tooltip: "Execute", Action: a.executeActiveQuery, Enabled: a.activeQueryCanRun},
+		{Icon: "▷", Tooltip: "Execute Selection", Action: a.executeSelectedQuery, DropRank: 3, Enabled: a.activeQueryCanRun},
 		{Icon: "■", Tooltip: "Stop Execution", Action: a.cancelExecutingQuery, DropRank: 1,
 			Enabled: func() bool { qp := a.activeQueryPanel(); return qp != nil && qp.cancellable() }},
 		{Divider: true, Icon: "|"},
 		{Icon: "Est.Plan", Tooltip: "Show Estimated Execution Plan", Action: a.showEstimatedExecutionPlan, DropRank: 5,
-			Enabled: anyPanel},
+			Enabled: a.activeQueryCanRun},
 		{Icon: "Act.Plan", Tooltip: "Include Actual Execution Plan", Action: a.toggleActualExecutionPlan, DropRank: 6,
 			On: func() bool { return a.actualPlanEnabled }},
 		{Icon: "Meta", Tooltip: "Show Output Column Metadata", Action: a.toggleOutputColumnMeta, DropRank: 7,

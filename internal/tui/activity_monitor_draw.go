@@ -20,7 +20,7 @@ func (am *ActivityMonitor) Draw(s tcell.Screen) {
 // DrawContent is Draw without the overlays (layout.LayeredPanel): the
 // group's header, strip, tool row and the showing page.
 func (am *ActivityMonitor) DrawContent(s tcell.Screen) {
-	if am.tab.canvasTab() {
+	if am.tab.dashboardTab() {
 		// Before the group lays the row out: the refreshed cells have no rect.
 		if err := am.rateChoice.RefreshInline(); err != nil {
 			am.app.setStatus(err.Error())
@@ -50,6 +50,8 @@ func (am *ActivityMonitor) tabBar() *controls.TabGroup {
 			var content controls.TabContent
 			if pt := am.procTabFor(tab); pt != nil {
 				content = pt
+			} else if tab == amTabWaits {
+				content = am.waitsPane
 			} else {
 				content = am.canvasFor(tab)
 			}
@@ -74,7 +76,7 @@ func (am *ActivityMonitor) tabBar() *controls.TabGroup {
 	// not look live. A grid tab's status is its grid's status bar. The heading
 	// carries the refresh time.
 	b.ToolsText, b.ReserveToolsText, b.HeaderNote = "", false, nil
-	if am.tab.canvasTab() {
+	if am.tab.dashboardTab() {
 		text := am.feed().status
 		b.ToolsText = text
 		if text == noSamplesStatus {

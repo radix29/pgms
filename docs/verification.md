@@ -136,10 +136,13 @@ long CALL moved nothing on the dashboards until it ended (P11.2). Stop a load
 by its pid (`pgrep -f '^psql service=…'`): `pkill -f <pattern>` also matches
 the shell whose command line names the pattern, and killed it.
 
-## Lab prerequisites per phase
+On HealthClinic, `todo/sql/healthclinic_load.sh` adds blocking chains and
+deadlocks. A `dbname` in `~/.pg_service.conf` beats `PGDATABASE`: name the
+database in the conninfo (`-d 'service=pg19 dbname=x'`), or the run goes to
+`radu` (2026-12-31).
 
-Some phases need cluster changes the lab does not have yet
-(`open-threads.md` § Environment): `pg_stat_statements` preloaded (P6, P11), `pg_cron`
-(P14), `wal_level=logical` (P14). Until the author makes them, those phases
-are verified against `pgmotest` fakes only, and say so in
-`open-threads.md`.
+## What the lab cannot prove
+
+`unverified.md` § Environment lists what the clusters have and lack (no standby,
+no `pgaudit`, no known CA). What they cannot raise is verified against
+`pgmotest` fakes only, and is listed in `unverified.md` § Not driven live.

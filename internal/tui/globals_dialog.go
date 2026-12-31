@@ -101,6 +101,7 @@ func NewGlobalsDialog(app *App) *GlobalsDialog {
 	d.StatusRows = backupStatusRows
 	d.StatusFrame = func() widgets.StateFrame { return formStatus(d.status, d.statusErr) }
 	d.OnCancel = d.Hide
+	d.SetContainer(true)
 	d.setFormButtons()
 	return d
 }

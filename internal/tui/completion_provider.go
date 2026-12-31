@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/radix29/pgmo"
 	"github.com/radix29/pgmo/pgsql"
 	"github.com/radix29/pgms/internal/db"
 	"github.com/radix29/pgms/internal/sqltext"
@@ -25,7 +26,8 @@ import (
 // statement or a GRANT takes (completion_ddl.go, completion_ddl_names.go), the
 // options in a list's parentheses (completion_option_lists.go), configuration
 // parameters after SET and SHOW (completion_settings.go), the words that follow a keyword or a
-// sort item (completion_follow.go), keywords for the rest
+// sort item (completion_follow.go) and those that follow an operand
+// (completion_expressions.go), keywords for the rest
 // (completion_keywords.go). A routine's body between its dollar quotes completes
 // as its own language, PL/pgSQL's statements read as the SQL they run
 // (completion_plpgsql.go).
@@ -111,6 +113,9 @@ type completionPosition struct {
 	star *sqlparse.Star
 	// inQuote reports the cursor inside a quoted name: its '"' was typed.
 	inQuote bool
+	// inZone reports it inside the literal of an AT TIME ZONE, Prefix being the
+	// text after its quote.
+	inZone bool
 	// pl is what a PL/pgSQL body's statement takes here, nil in SQL; plBlock is
 	// what that statement is inside of.
 	pl      *sqlparse.PLReading
@@ -198,6 +203,12 @@ func closesName(buf []rune, upTo, end int) bool {
 	return !slices.Contains(buf[upTo:end], '\n') && (end == len(buf) || !sqltext.IsWordContinue(buf[end]))
 }
 
+// notInZoneName reports a rune no time zone's name has: a literal with one past
+// the cursor was left open and ran into the next one's quote.
+func notInZoneName(r rune) bool {
+	return !sqltext.IsWordContinue(r) && r != '/' && r != '+' && r != '-'
+}
+
 // positionAt lexes the cursor's statement and finds the replaced span; false
 // when nothing completes here: a literal or comment, mid-word, a name that
 // starts on an earlier row.
@@ -225,10 +236,27 @@ func (c *sqlCompletion) positionAt(req editor.CompletionRequest) (*completionPos
 		} else {
 			forward = upTo
 		}
+	case sqltext.ModeString:
+		// AT TIME ZONE 'eu|: a zone, the one literal whose values are known.
+		n := len(pre.Tokens) - 1
+		if n < 0 || buf[pre.Tokens[n].Start] != '\'' || !namesTimeZone(pre.Tokens[:n]) {
+			return nil, false
+		}
+		pos.inZone = true
+		quote, _ := sqltext.Next(buf, pre.Tokens[n].Start, len(buf), sqltext.State{})
+		pre.Tokens, forward = pre.Tokens[:n], quote.End
+		pos.cur = sqlparse.Cursor{Prefix: string(buf[quote.Start+1 : upTo]), ReplaceFrom: quote.Start}
+		if forward <= end && forward > upTo && buf[forward-1] == '\'' && !slices.ContainsFunc(buf[upTo:forward-1], notInZoneName) {
+			pos.replaceAfter = forward - upTo
+		} else {
+			forward = upTo
+		}
 	default:
 		return nil, false
 	}
-	pos.cur = sqlparse.CursorAt(buf, pre, upTo)
+	if !pos.inZone {
+		pos.cur = sqlparse.CursorAt(buf, pre, upTo)
+	}
 	if pos.replaceCol() < 0 {
 		return nil, false
 	}
@@ -323,6 +351,9 @@ func (c *sqlCompletion) candidates(pos *completionPosition, inv *completionInven
 // every other waits on it.
 func (c *sqlCompletion) sqlItems(pos *completionPosition, inv *completionInventory) []editor.CompletionItem {
 	cur := pos.cur
+	if pos.inZone {
+		return c.zoneNameItems(pos, inv)
+	}
 	if pos.star != nil && !pos.star.Item {
 		return nil // count(*|)
 	}
@@ -347,6 +378,9 @@ func (c *sqlCompletion) sqlItems(pos *completionPosition, inv *completionInvento
 	if !cur.MemberAccess && !cur.AfterCast {
 		words, ok := statementFollowChoices(pos.before, cur.Prefix, pos.pl != nil)
 		if !ok {
+			words, ok = expressionFollowChoices(pos, inv)
+		}
+		if !ok {
 			words, ok = sortFollowChoices(pos.before, cur.Prefix)
 		}
 		if ok {
@@ -367,6 +401,9 @@ func (c *sqlCompletion) sqlItems(pos *completionPosition, inv *completionInvento
 	path := c.searchPath(inv)
 	if pos.star != nil {
 		return c.starItems(pos, inv, path)
+	}
+	if !cur.MemberAccess && !cur.AfterCast && !pos.inQuote && namesTimeZone(pos.before) {
+		return c.timeZoneItems(pos, inv, path)
 	}
 	if !cur.MemberAccess && !cur.AfterCast {
 		if call, ok := sqlparse.CallAt(pos.before, pos.after); ok {
@@ -435,7 +472,7 @@ func (c *sqlCompletion) nameItems(pos *completionPosition, inv *completionInvent
 		var items, routines []editor.CompletionItem
 		items = append(items, c.columnItems(refs, cur.Prefix, len(refs) > 1)...)
 		items = append(items, c.aliasItems(pos, r, refs)...)
-		items = append(items, c.refItems(append(refs, outerRefs(pos.scope)...), cur.Prefix)...)
+		items = append(items, c.refItems(append(refs, outerRefs(inv, pos.scope)...), cur.Prefix)...)
 		if cur.Prefix != "" {
 			routines = c.routineItems(inv, path, "", cur.Prefix, pos.next, pos.inQuote)
 			items = append(items, c.schemaItems(inv, cur.Prefix)...)
@@ -447,7 +484,11 @@ func (c *sqlCompletion) nameItems(pos *completionPosition, inv *completionInvent
 		if sqlparse.InRow(pos.before) {
 			words = rowKeywords
 		}
-		items = append(c.keywordItems(words, cur.Prefix, false), sortItems(items, routines...)...)
+		keywords := c.keywordItems(words, cur.Prefix, false)
+		if cur.Prefix == "" && endsInWords(pos.before, "case") {
+			keywords = c.keywordItems([]string{"WHEN"}, "", true)
+		}
+		items = append(keywords, sortItems(items, routines...)...)
 		if pos.scope.On != nil {
 			items = append(c.joinItems(r, pos.scope.On, cur.Prefix), items...)
 		}
@@ -464,16 +505,26 @@ func (c *sqlCompletion) nameItems(pos *completionPosition, inv *completionInvent
 	}
 }
 
-// outerRefs is the references of the queries around s's that no nearer one
-// hides, by name alone: "alias." reads their columns (memberItems).
-func outerRefs(s sqlparse.Scope) []resolvedRef {
+// qualifiers is the references whose columns "name." reads in s: its relations,
+// and a RETURNING's old and new row on a server that has them.
+func qualifiers(inv *completionInventory, s sqlparse.Scope) []sqlparse.FromRef {
+	if inv.lacks(pgmo.PostgreSQL18) {
+		return s.Refs
+	}
+	return slices.Concat(s.Refs, s.Versions)
+}
+
+// outerRefs is the references by name alone, whose columns only "alias." reads
+// (memberItems): s's old and new row, and those of the queries around it that no
+// nearer one hides.
+func outerRefs(inv *completionInventory, s sqlparse.Scope) []resolvedRef {
 	seen := map[string]bool{}
 	for _, ref := range s.Refs {
 		seen[ref.RefName()] = true
 	}
 	var refs []resolvedRef
-	for _, o := range s.Outer {
-		for _, ref := range o.Refs {
+	for _, o := range append([]sqlparse.Scope{s}, s.Outer...) {
+		for _, ref := range qualifiers(inv, o) {
 			if name := ref.RefName(); !seen[name] {
 				seen[name] = true
 				refs = append(refs, resolvedRef{name: name})
@@ -496,7 +547,7 @@ func (c *sqlCompletion) memberItems(pos *completionPosition, inv *completionInve
 			// A reference by alias or name, in this query or a correlated parent.
 			for _, s := range append([]sqlparse.Scope{pos.scope}, pos.scope.Outer...) {
 				rr := resolver{inv: inv, path: path, ctes: s.CTEs}
-				for _, ref := range s.Refs {
+				for _, ref := range qualifiers(inv, s) {
 					if ref.RefName() == q {
 						return sortItems(c.columnItems([]resolvedRef{{name: q, cols: rr.refColumns(ref, 0)}}, prefix, false))
 					}

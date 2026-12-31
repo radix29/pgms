@@ -536,6 +536,33 @@ func TestSSHRefusedPasswordNotResentByDials(t *testing.T) {
 	echoThrough(t, tn, target)
 }
 
+// Two connections through one bastion lose their sessions after it changed the
+// password: the first Redial sends the old one, the second, whose close was the
+// tunnel's last reference, does not. A Connect the user asks for does.
+func TestSSHRedialDoesNotResendARefusedPassword(t *testing.T) {
+	b := pinned(t)
+	var sent atomic.Int32
+	b.auth.Store(&ssh.ServerConfig{PasswordCallback: func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error) {
+		sent.Add(1)
+		return nil, errors.New("denied")
+	}})
+	opts := config.Connection{Host: "db.invalid", User: "u", Database: "d", SSLMode: "disable", SSH: b.tunnel("old")}
+	first := &ServerConn{Opts: opts, tunnel: acquireTunnel(opts.SSH)}
+	second := &ServerConn{Opts: opts, tunnel: acquireTunnel(opts.SSH)}
+	for i, lost := range []*ServerConn{first, second} {
+		lost.Close()
+		if _, err := Redial(ctxT(t), lost, opts, RoleQuery); !errors.Is(err, ErrSSHAuth) {
+			t.Fatalf("redial %d = %v, want ErrSSHAuth", i, err)
+		}
+		if n := sent.Load(); n != 1 {
+			t.Fatalf("after redial %d the password was sent %d times, want 1", i, n)
+		}
+	}
+	if _, err := Connect(ctxT(t), opts, RoleQuery); !errors.Is(err, ErrSSHAuth) || sent.Load() != 2 {
+		t.Errorf("a connect asked for = %v, sent %d times; want it sent again", err, sent.Load())
+	}
+}
+
 // A server that answers a refused password by disconnecting (OpenSSH at its
 // MaxAuthTries) refused it all the same: the later dials do not send it again.
 func TestSSHPasswordRefusedByDisconnect(t *testing.T) {

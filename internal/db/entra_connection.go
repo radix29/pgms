@@ -334,7 +334,7 @@ func ConnectChild(ctx context.Context, parent *ServerConn, opts config.Connectio
 		if err != nil {
 			return nil, err
 		}
-		return dial(ctx, opts, co, role)
+		return dial(ctx, opts, co, role, nil)
 	}
 	if parent == nil || parent.entra == nil || parent.entraPool == nil || !parent.EntraActive() {
 		return nil, errors.New("an Entra child requires its active parent workspace")

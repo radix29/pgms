@@ -128,6 +128,11 @@ func checkText(cell, encoding string) error {
 	default:
 		return nil
 	}
+	return encodingError(encoding)
+}
+
+// encodingError is ErrEncoding naming the encoding the file was read as.
+func encodingError(encoding string) error {
 	return fmt.Errorf("text that is not valid %s: %w", encoding, ErrEncoding)
 }
 

@@ -80,9 +80,10 @@ type Store struct {
 	sampleStore[Sample]
 }
 
-// Append adds a sample, drops Detail from samples leaving the detail window,
-// and prunes anything older than Retention.
+// Append adds a sample without its Processes, drops Detail from samples leaving
+// the detail window, and prunes anything older than Retention.
 func (s *Store) Append(sample Sample) {
+	sample.Processes = nil
 	s.appendSample(sample, sampleTime, Retention, DetailWindow,
 		func(old *Sample) { old.Detail = nil })
 }

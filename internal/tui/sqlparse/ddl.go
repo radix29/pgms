@@ -1,6 +1,9 @@
 package sqlparse
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // ddl.go reads what a statement that defines, alters, drops or grants takes at
 // the cursor: an object of some kind, a column, a type, an expression. Those
@@ -16,7 +19,10 @@ import "slices"
 //     DEFAULT reads none;
 //   - DROP AGGREGATE needs the argument types, the others when the name alone
 //     is several routines of the kind;
-//   - of a table's constraints each statement takes some (ConstraintUse).
+//   - of a table's constraints each statement takes some (ConstraintUse);
+//   - a trigger names each event once. INSTEAD OF is a view's, with no TRUNCATE
+//     nor column list; a constraint trigger's timing is AFTER, its relation a
+//     table, with no TRUNCATE; a view takes no TRUNCATE. Also run on pg19.
 
 // DDLKind is a set of kinds of object.
 type DDLKind uint32
@@ -42,6 +48,7 @@ const (
 	DDLTablespace
 	DDLExtension
 	DDLIndexMethod // an access method of an index
+	DDLTimeZone    // a time zone, which no DDL names but AT TIME ZONE does
 
 	ddlTables    = DDLTable | DDLPartitioned
 	ddlRelations = ddlTables | DDLView | DDLMaterializedView | DDLForeignTable
@@ -91,12 +98,18 @@ type DDL struct {
 	Constraints ConstraintUse
 	// Columns are the names of a CREATE TABLE's columns above the cursor.
 	Columns []string
+	// Ahead reports that Table is still to come, past the cursor (OnTableAhead):
+	// a trigger's UPDATE OF, whose Columns are those named already.
+	Ahead bool
 	// RowTypes reports a type place where a relation's row is as usual: SETOF.
 	RowTypes bool
 	// First reports a DDLSignature right after its '('.
 	First bool
 	// Keywords are the words that may be typed here instead.
 	Keywords []string
+	// Fixed reports that only one of Keywords can come next, so that they are
+	// offered with nothing typed.
+	Fixed bool
 }
 
 // RowTypeObjects is the relations whose rows a RowTypes place takes.
@@ -935,6 +948,7 @@ func inDefault(toks []Token) bool {
 
 func (r *ddlReader) create() (DDL, bool) {
 	r.skip("or", "replace")
+	constraint := startsWith(r.rest(), "constraint")
 	r.skipAny("temporary", "temp", "local", "global", "unlogged", "unique", "constraint")
 	switch {
 	case r.skip("table"), r.skip("foreign", "table"):
@@ -965,7 +979,7 @@ func (r *ddlReader) create() (DDL, bool) {
 		}
 		return DDL{}, true
 	case r.skip("trigger"):
-		return r.createTrigger(), true
+		return r.createTrigger(constraint), true
 	case r.skip("policy"):
 		if r.done() {
 			return DDL{}, true
@@ -1002,12 +1016,92 @@ func (r *ddlReader) policy(table *FromRef) DDL {
 	return DDL{Keywords: []string{"AS PERMISSIVE", "AS RESTRICTIVE", "FOR", "TO", "USING", "WITH CHECK", "RENAME TO"}}
 }
 
-func (r *ddlReader) createTrigger() DDL {
+// triggerEvents reads a CREATE TRIGGER from its timing up to its ON: what comes
+// next, and the kinds of relation that take the trigger.
+func triggerEvents(toks []Token, constraint bool) (d DDL, kinds DDLKind) {
+	fixed := func(words ...string) DDL { return DDL{Keywords: words, Fixed: true} }
+	r := &ddlReader{toks: toks}
+	instead := false
+	kinds = ddlTables | DDLView | DDLForeignTable
+	switch {
+	case r.done() && constraint:
+		return fixed("AFTER"), kinds
+	case r.done():
+		return fixed("BEFORE", "AFTER", "INSTEAD OF"), kinds
+	case r.skip("instead"):
+		if r.done() {
+			return fixed("OF"), kinds
+		}
+		instead = r.skip("of")
+	default:
+		r.i++ // BEFORE, AFTER
+	}
+	events := []string{"INSERT", "UPDATE", "UPDATE OF", "DELETE", "TRUNCATE"}
+	drop := func(word string) {
+		events = slices.DeleteFunc(events, func(e string) bool { return strings.HasPrefix(e, word) })
+	}
+	if instead {
+		kinds = DDLView
+		drop("UPDATE OF")
+	}
+	if constraint {
+		kinds = ddlTables
+	}
+	if instead || constraint {
+		drop("TRUNCATE")
+	}
+	for !r.done() {
+		event := strings.ToUpper(ddlWord(r.toks[r.i]))
+		if !slices.Contains(events, event) {
+			return DDL{}, kinds
+		}
+		drop(event)
+		r.i++
+		next := []string{"ON"}
+		if len(events) > 0 {
+			next = []string{"OR", "ON"}
+		}
+		switch {
+		case event == "TRUNCATE":
+			kinds &^= DDLView
+		case event == "UPDATE" && r.skip("of"):
+			var named []string
+			for !r.done() && ddlWord(r.toks[r.i]) != "or" {
+				if r.toks[r.i].Kind == TokenIdent {
+					named = append(named, r.toks[r.i].Text)
+				}
+				r.i++
+			}
+			if r.done() && (len(named) == 0 || toks[len(toks)-1].Kind == TokenComma) {
+				return DDL{Place: DDLColumn, Ahead: true, Columns: named}, kinds
+			}
+		case event == "UPDATE" && !instead:
+			next = append([]string{"OF"}, next...)
+		}
+		if r.done() {
+			return fixed(next...), kinds
+		}
+		if !r.skip("or") {
+			return DDL{}, kinds
+		}
+	}
+	return fixed(events...), kinds
+}
+
+func (r *ddlReader) createTrigger(constraint bool) DDL {
 	if r.done() {
 		return DDL{}
 	}
-	d, _, past := r.onTable(ddlTables|DDLView|DDLForeignTable,
-		"BEFORE", "AFTER", "INSTEAD OF", "INSERT", "UPDATE", "UPDATE OF", "DELETE", "TRUNCATE", "OR")
+	r.i++ // its name
+	head := r.rest()
+	if on := slices.IndexFunc(head, func(t Token) bool { return ddlWord(t) == "on" }); on >= 0 {
+		head = head[:on]
+	}
+	before, kinds := triggerEvents(head, constraint)
+	d, _, past := r.onTable(kinds)
+	if len(d.Keywords) > 0 {
+		return before
+	}
 	rest := r.rest()
 	switch {
 	case !past:

@@ -123,6 +123,23 @@ func (w WaitEvent) Label() string {
 	return w.Type + ": " + w.Event
 }
 
+// WaitEventOf is what s waits on, CPU for nothing.
+func WaitEventOf(s *pgmo.Session) WaitEvent {
+	return WaitEvent{Category: WaitCategoryOf(s.WaitEventType), Type: s.WaitEventType, Event: s.WaitEvent, Sessions: 1}
+}
+
+// Working is the sessions the waits count (isWorking), without the reading one
+// and those whose details are hidden from the role.
+func Working(sessions []*pgmo.Session) []*pgmo.Session {
+	var out []*pgmo.Session
+	for _, s := range sessions {
+		if s != nil && !s.IsCurrent && !s.DetailsHidden && isWorking(s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // events lists the set most sessions first, then by type and event, so a
 // display never inherits map order.
 func (w waitSet) events() []WaitEvent {

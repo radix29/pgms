@@ -45,3 +45,19 @@ func TestDataImportRefusedBeforeConnecting(t *testing.T) {
 		}
 	}
 }
+
+// A .jsonl that is not UTF-8 is refused by line, without the hint naming
+// --encoding, which a .jsonl refuses.
+func TestDataImportJSONLNotUTF8(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	text := `{"_resultSet":{"columns":[{"name":"caf` + "\xe9" + `","key":"id"}]}}` + "\n"
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := newQueryHarness(t)
+	r, _ := runData(t, h, "data", "import", "app.t", "-p", "dev", "--in-file", path, "--allow", "write")
+	if r.exit != 2 || !strings.Contains(r.stdout, "line 1: text that is not valid utf-8") ||
+		strings.Contains(r.stdout, "--encoding") || h.dialled != 0 {
+		t.Errorf("exit %d, dialled %d\n%s", r.exit, h.dialled, r.stdout)
+	}
+}

@@ -135,6 +135,25 @@ func opensBody(lead, prev, t Token) bool {
 	return prev.Text == "AS" || prev.Text == "FOR" && identFold(lead, "declare")
 }
 
+// OpensQueryBody reports whether tokens, a statement's up to the cursor, end
+// right where the query it creates, prepares or declares a cursor for starts.
+func OpensQueryBody(tokens []Token) bool {
+	n := len(tokens)
+	return n > 1 && firstOpen(tokens) < 0 && opensBody(tokens[0], tokens[n-1], Token{Kind: TokenKeyword, Text: "SELECT"}) &&
+		(identFold(tokens[0], "prepare") || identFold(tokens[0], "declare") || createsRelation(tokens))
+}
+
+// createsRelation reports whether tokens are a CREATE of a table or a view.
+func createsRelation(tokens []Token) bool {
+	if tokens[0].Kind != TokenKeyword || tokens[0].Text != "CREATE" {
+		return false
+	}
+	r := &ddlReader{toks: tokens, i: 1}
+	r.skip("or", "replace")
+	r.skipAny("temporary", "temp", "local", "global", "unlogged", "recursive", "materialized")
+	return r.skip("table") || r.skip("view")
+}
+
 // leadsQuery reports whether a statement beginning with t is a query or
 // changes rows.
 func leadsQuery(t Token) bool {

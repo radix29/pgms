@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gdamore/tcell/v3"
+	"github.com/gdamore/tcell/v3/vt"
+	"github.com/radix29/pgms/internal/config"
 	"github.com/radix29/pgms/internal/format"
 	"github.com/radix29/pgms/internal/query"
 )
@@ -90,13 +93,16 @@ func TestClassifyCellValue(t *testing.T) {
 	}
 }
 
-// Show Value on a jsonb cell opens it pretty-printed in a JSON panel, not
-// dirty, which refuses to run.
+// Open in New Window on a jsonb cell's tree opens it pretty-printed in a JSON
+// panel, not dirty, which refuses to run.
 func TestOpenCellValuePanelPrettyJSON(t *testing.T) {
 	a := newFrameApp(120, 40)
 	if !a.openCellValuePanel(query.KindJSON, "doc", `{"a": [1, 2], "b": {"c": null}}`) {
 		t.Fatal("not claimed")
 	}
+	d := a.valueTreeDialog()
+	d.HandleKey(tcell.NewEventKey(tcell.KeyTab, "", tcell.ModNone))
+	d.HandleKey(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModNone))
 	qp := a.activeQueryPanel()
 	if qp == nil || qp.Title() != "doc.json" || qp.lang != format.LangJSON || qp.Dirty() {
 		t.Fatalf("panel %v", qp)
@@ -173,5 +179,33 @@ func TestCSVSink(t *testing.T) {
 	b, _ := os.ReadFile(path)
 	if want := "n,t\n-5,\n1,'=SUM(A1)\n2,NULL\n"; strings.ReplaceAll(string(b), "\r\n", "\n") != want {
 		t.Errorf("file %q, want %q", b, want)
+	}
+}
+
+// The cell cap must not truncate the last column beside empty grid width.
+func TestQueryResultsLastColumnFillsGrid(t *testing.T) {
+	a := newTestApp()
+	a.cfg.MaxCellLength = config.DefaultMaxCellLength
+	qp := NewQueryPanel(a, "Query 1")
+	qp.SetBounds(0, 0, 100, 30)
+	scr, err := tcell.NewTerminfoScreenFromTty(vt.NewMockTerm(vt.MockOptSize{X: 100, Y: 30}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := scr.Init(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(scr.Fini)
+	long := strings.Repeat("x", 80)
+	qp.setResult(&query.Result{Sets: []query.ResultSet{{
+		Columns: []string{"note", "doc"}, ColumnOIDs: []uint32{25, 25},
+		Rows: [][]string{{long, long}},
+	}}}, false)
+	qp.Draw(scr) // the grid is sized by the panel's layout in Draw
+	if w, capped := qp.results.ColumnWidth(1), config.DefaultMaxCellLength+2; w <= capped {
+		t.Errorf("last column width = %d, want wider than the %d cap", w, capped)
+	}
+	if w := qp.results.ColumnWidth(0); w > config.DefaultMaxCellLength+2 {
+		t.Errorf("first column width = %d, want within the cap", w)
 	}
 }

@@ -23,7 +23,7 @@ import (
 // where the extension is installed. A role that may not read
 // cron.database_name (neither a superuser nor pg_read_all_settings) is
 // shown the connected database's pg_cron, which is no folder unless it
-// connected to that database (docs/open-threads.md).
+// connected to that database (docs/decisions.md § Accepted limitations).
 //
 // gossms's Start Job and Stop Job have no counterpart: pg_cron runs a job
 // on its schedule only. Schedules, alerts and operators have none either —

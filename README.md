@@ -67,10 +67,12 @@ sudo apt-get update && sudo apt-get install pgms
   (an option, off by default), session controls in the title row (database,
   `search_path`, `statement_timeout`, Autocommit off; the active tab's
   database marked in Object Explorer, Use Database on a database node
-  to move it there), Find and Replace, Go to Line, Word Wrap, Format Document, results to
+  to move it there), a new session by itself after a lost connection (an option,
+  off by default), Find and Replace, Go to Line, Word Wrap, Format Document, results to
   grid, text or file, notices and errors with SQLSTATE, optionally each result
   column's type, Copy As `INSERT` statements, an `IN (...)` list or a Markdown
-  table, and Show Value for JSON, arrays and pictures in `bytea` cells.
+  table, and Show Value: JSON and XML as an expandable tree or as text, arrays and
+  pictures in `bytea` cells.
 - **Find Object** (Ctrl+P): a database's objects by name as you type, by a
   column's name, or by the text of a view's or routine's definition; Enter shows
   one in Object Explorer or opens the definition at the match.
@@ -94,7 +96,8 @@ sudo apt-get update && sudo apt-get install pgms
   Explorer, with live progress from `pg_stat_progress_*` and the lock a
   command waits for.
 - **Activity Monitor** over `pg_stat_activity`, locks, blocking, I/O,
-  waits and command progress (`pg_stat_progress_*`), and on PostgreSQL 19 lock
+  waits (the wait events ranked by the sessions sampled on them, and who waits
+  now) and command progress (`pg_stat_progress_*`), and on PostgreSQL 19 lock
   statistics and recovery status, with cancel and terminate; top queries from `pg_stat_statements`;
   the server log, followed as it is written, and the deadlocks it records, each
   as its cycle: who waited for which lock, held by whom, running what.
@@ -202,7 +205,7 @@ Cancel is available during the five-minute sign-in and separate connection phase
 two minutes for HorizonDB preview, 30 seconds for Azure PostgreSQL.
 Browser sign-in is tested against Azure PostgreSQL and Fabric HorizonDB; Device
 Code is not yet verified there
-([`docs/open-threads.md`](docs/open-threads.md)).
+([`docs/unverified.md`](docs/unverified.md)).
 
 ## SSH tunnel
 

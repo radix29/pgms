@@ -272,8 +272,8 @@ func NewQueryPanel(app *App, title string) *QueryPanel {
 	p.resultsText.SetReadOnly(true)
 	p.resultsText.SetIndentWidth(app.cfg.IndentWidth)
 	p.resultsText.OnRightClick = func(x, y int) { app.showClipboardMenu(p.resultsText, x, y) }
-	// A json, xml or picture cell opens in a panel of its own instead of the
-	// grid's popup, decided by the column's type OID (cell_value.go).
+	// A json or xml cell opens as a value tree and a picture in a panel of its
+	// own instead of the grid's popup, decided by the column's type OID (cell_value.go).
 	results.OnShowValue = func(col int, column, value string) bool {
 		return app.openCellValuePanel(p.columnKind(col), column, value)
 	}

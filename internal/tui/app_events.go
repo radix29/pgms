@@ -131,7 +131,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 // a modifier variant that falls through to the focused half (plain Ctrl+Left).
 //
 // gossms's bindings, kept to the ones whose action exists; each further one
-// arrives with its action (docs/open-threads.md § Connect dialog and status bar).
+// arrives with its action (docs/open-threads.md § Could be built).
 func (a *App) handleGlobalKey(ev *tcell.EventKey) (handled, quit bool) {
 	switch ev.Key() {
 	case tcell.KeyCtrlQ:

@@ -2,6 +2,7 @@ package activity
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 
@@ -75,6 +76,19 @@ func TestWaitsCountTheWorkingSessions(t *testing.T) {
 	}
 	if ev[1].Label() != "IO: DataFileRead" || ev[2].Label() != "Lock: transactionid" {
 		t.Errorf("events after CPU = %+v, want type then event order", ev[1:])
+	}
+}
+
+// Working is the sessions behind the counts.
+func TestWorkingAgreesWithTheWaits(t *testing.T) {
+	_, waits := countSessions(fixtureSessions())
+	got := waitSet{}
+	for _, s := range Working(fixtureSessions()) {
+		e := WaitEventOf(s)
+		got[waitKey{typ: e.Type, event: e.Event}]++
+	}
+	if !maps.Equal(got, waits) {
+		t.Errorf("Working counts %v, the waits %v", got, waits)
 	}
 }
 

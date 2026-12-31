@@ -27,6 +27,8 @@ type Snapshot struct {
 
 	Sessions SessionStats
 	Waits    waitSet
+	// Processes are the rows both were counted from.
+	Processes []*pgmo.Session
 
 	Databases    []*pgmo.DatabaseStats
 	IO           []*pgmo.IOStats // nil before 16
@@ -64,6 +66,7 @@ func (r *reader) collect(ctx context.Context, src Source) (*Snapshot, error) {
 		return nil, err
 	}
 	s.Sessions, s.Waits = countSessions(sessions)
+	s.Processes = sessions
 
 	if s.Databases, err = src.DatabaseStats(ctx); err != nil {
 		return nil, err

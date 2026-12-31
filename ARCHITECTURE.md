@@ -42,7 +42,8 @@ and link.
 | `docs/cli.md` | The command-line contract (P16): invocation, options, output, exit codes, safety classes |
 | `ARCHITECTURE.md` | Package map, layering, data flow, threading, and the *why* behind each idiom |
 | tuikit's `README.md` / `ARCHITECTURE.md` | Everything inside the library |
-| `docs/open-threads.md` | Work knowingly left undone, and what the lab lacks |
+| `docs/open-threads.md` | Known bugs and work knowingly left undone |
+| `docs/unverified.md` | Built but never proven against a live system, and what the lab lacks |
 | `docs/decisions.md` | Settled decisions and exclusions — the "do not re-raise" record |
 
 `README.md` is user-facing and owns features; the F1 help dialog is the
@@ -185,18 +186,21 @@ pgms/
 │       ├── gate/            # may this connection be offered this action? privileges and role attributes; fails open
 │       │
 │       ├── activity_monitor.go # Activity Monitor panel (Tools menu, toolbar 📈, a server's context menu, footer Monitor): tabs, the one collector feed (rate, Pause, Retry), its own RoleActivityMonitor connection, layout; showActivityMonitorFor
-│       ├── activity_monitor_canvas.go # the History and Sample pages: a charts.ChartCanvas per tab (canvasFor) bound to its size, amCanvasKey, renderer, scrolling and the pinned chart column
+│       ├── activity_monitor_canvas.go # the History, Sample and Waits charts: a charts.ChartCanvas per tab (canvasFor) bound to its size, amCanvasKey, renderer, scrolling and the pinned chart column
 │       ├── activity_monitor_draw.go # its one TabGroup (tabBar: pages, header with the [⟳] button, tool row, collector text)
 │       ├── activity_monitor_filter.go # the order and filter of Processes and Blocking (procView): the header sort, the "/" field over the status bar, the rows rebuilt from the read on screen
 │       ├── activity_monitor_history.go # the store → dashboard.HistoryView: series per panel, KPIs, chart and wait colours
 │       ├── activity_monitor_input.go # its keys (the group's Tab and page keys, then P, R, +/-, I/S/W/A) and mouse (all through the group)
 │       ├── activity_monitor_locks.go # pg_locks and pg_stat_progress_* reads → the Locks and Progress grids' rows, each joined to its process; a lock's waiters and holders paired (blocked_by, blocks); relations of other databases named (relNames)
 │       ├── activity_monitor_processes.go # a pg_stat_activity read → the Processes and Blocking grids' rows (procRows): NULLs, ages on the server's clock, the blocking tree drawn
-│       ├── activity_monitor_proctab.go # the Processes, Blocking, Locks and Progress tabs (amProcTab, gossms's Sessions/Block): read on show and R, Idle/System, Waiting Only and Auto Refresh switches, Open in Query Window, clipped values previewed on hover (Processes: the query), Cancel Query / Terminate Session gated on gate.SignalRights; each a TabGroup page (focus, clipboard, overlays)
+│       ├── activity_monitor_proctab.go # the Processes, Blocking, Locks and Progress tabs (amProcTab, gossms's Sessions/Block): read on show and R, Idle/System, Waiting Only and Auto Refresh switches, Open in Query Window, clipped values previewed on hover (Processes: the query); each a TabGroup page (focus, clipboard, overlays)
+│       ├── activity_monitor_signal.go # Cancel Query / Terminate Session / Open in Query Window of every tab listing processes (processSignaller, gossms's sessionKiller): look the PID up afresh, confirm, signal; gated on gate.SignalRights
 │       ├── activity_monitor_sample.go # the newest sample → dashboard.SampleView: bars, top wait events, busiest databases
 │       ├── activity_monitor_stats.go # the Lock Stats and Recovery tabs' rows (PostgreSQL 19: pg_stat_lock, pg_stat_recovery), the server's own state: no process, no signals
 │       ├── activity_monitor_toolbar.go # its rate (a ChoiceSelector)/Pause/Retry row (a process tab's switches), placed by the group with the title's Refresh; the first-load spinner, header()
 │       ├── activity_monitor_waits.go # the grid tabs' wait hints: a heavyweight-lock wait per event (lockWaits), any other by the server's description (pg_wait_events, read once per server, 17+) and its type (waitTypes); the blockers with their state (hintGridRows, a CellTooltipSource: the wait_event of Processes, Blocking and Progress, an awaited lock's locktype on Locks)
+│       ├── activity_monitor_waits_pane.go # the Waits tab (amWaitsPane, a ReportRegions): charts over the ranked wait events over the sessions working now; the event filters the sessions; grids in use keep their rows
+│       ├── activity_monitor_waits_view.go # the store → the Waits tab's ranking (waitEventStats, sessions per sample) and dashboard.WaitsView; meanings and advice per event; its pg_wait_events read
 │       ├── activity_monitor_tooltip.go # a History chart's pinned readout (charts.Pin): bucket times, follow, drop
 │       ├── app.go           # root App: NewApp, Run (tuikit loop.EventLoop via eventLoop), buildUI, layoutAll, draw, wake queue (postAndWake, drainPending), quit, setStatus/logStatus
 │       ├── app_connections.go # Object Explorer's connections: connectServer (background dial, cancel), rememberConnection, Disconnect, closeConnections; activeServerConn/connOrFirst; connectForActivityMonitor (the panel's own RoleActivityMonitor connection)
@@ -213,7 +217,7 @@ pgms/
 │       ├── backup_dialog.go # Back Up Database... (a database, the Databases folder): gossms's form over the local pg_dump — database, format, jobs, contents, compression, destination, schema/table patterns; the client found async
 │       ├── backup_dialog_actions.go # the Backup dialog's Browse, Validate (the pg_dump command line), Start (destination and exclude pattern checks, their prompts), the run as a Background Task and its progress view
 │       ├── backup_dialog_input.go # the Backup dialog's keys and mouse: FormDialog's, then the format's rules
-│       ├── cell_value.go    # Show Value by column type OID: json/jsonb pretty-printed and xml in a highlighted value panel, a bytea picture in a PicturePanel, text sniffed by shape; setLanguage (format.Language → highlighter)
+│       ├── cell_value.go    # Show Value by column type OID: json/jsonb and xml to the value tree (value_tree_dialog.go), a bytea picture in a PicturePanel, text sniffed by shape; setLanguage (format.Language → highlighter)
 │       ├── clipboard.go     # Copy/Cut/Paste/Select All over the active target (dialog field or panel host), the text-field right-click menu
 │       ├── completion_arguments.go # a call's parameters as `name => ` where an argument starts (the overloads that fit what is given), procedures after CALL
 │       ├── completion_candidates.go # IntelliSense's popup rows: relations, schemas, routines, types, columns, references (pgsql.QuoteIdent on every insert; a typed `"` is kept by completion_provider.go's finishItems), nameMatch, sortItems, softenExactMatches
@@ -221,11 +225,13 @@ pgms/
 │       ├── completion_ddl.go # what DDL, GRANT, COPY and the maintenance statements take (sqlparse.DDLAt): objects of the kind named, routines with their argument types, a table's columns and the constraints each statement takes (takesConstraint; ON CONFLICT ON CONSTRAINT's too), types
 │       ├── completion_ddl_names.go # the objects only DDL names, without those the server refuses there: roles, databases, tablespaces, extensions, access methods, sequences, indexes (a table's own in CLUSTER and USING INDEX), and a trigger with its ON
 │       ├── completion_expand.go # a `*`'s or `o.*`'s columns written out, all columns of an INSERT's empty list; all of them or nothing
+│       ├── completion_expressions.go # the fixed words around an operand: a query's first words in parentheses that take nothing else and what follows them (groupUseAt), an INSERT's rows after its head, a CASE's next word, after a list's star, AT TIME ZONE and its zones, in quotes too (Server.TimeZoneNames)
 │       ├── completion_follow.go # the fixed words after a statement's leading keyword (BEGIN's modes: sqlparse.TransactionModesAt), a set operator, a WITH's list or a sort item; statementFinalWords, Soft once typed in full
 │       ├── completion_inventory.go # IntelliSense's metadata: one pgmo.Catalog, with the tables' constraints read beside it, per identity and database (completionKey), loaded on first use (latest, repair on panic), indexed by schema and name, search_path lookups, the editors waiting on a load
 │       ├── completion_joins.go # a join's condition where its ON starts, from the foreign keys between its two sides (either direction, composite, a partition through its parents)
 │       ├── completion_keywords.go # IntelliSense's keyword lists per position: a statement's first word, after a FROM item, beside an expression's columns
-│       ├── completion_names.go # those names' lists (completionNames), one per kind, a database's or its cluster's, each read on its first use; readCompletionNames marks what the server refuses (sqlparse.DDLUse)
+│       ├── completion_names.go # those names' lists (completionNames), one per kind, a database's or its cluster's, each read on its first use, and the server's time zones; readCompletionNames marks what the server refuses (sqlparse.DDLUse)
+│       ├── completion_operands.go # the words after a whole operand, by the clause it ends in (openClauseAt), less those that cannot go ahead of what follows (aheadOf); a window's definition and frame; a MERGE's WHEN clauses
 │       ├── completion_option_lists.go # the options in a list's parentheses (sqlparse.OptionListAt): EXPLAIN, VACUUM, COPY and the like, storage parameters by relation and access method, each from the version that has it
 │       ├── completion_output_names.go # a select list's aliases as an ORDER BY's, GROUP BY's or DISTINCT ON's item (not an aggregate's in GROUP BY), a set operation's result names in its ORDER BY (sqlparse.OutputNames)
 │       ├── completion_plpgsql.go # what a PL/pgSQL body adds to completion: its statements' first words by block, the words RETURN, FOR, RAISE and the like take, its own names and a row variable's fields
@@ -356,7 +362,7 @@ pgms/
 │       ├── query_panel.go   # QueryPanel (P9.4): editor over results behind a splitter, its connection/session/transaction-state fields, Results To Grid/Text/File mode, Dirty/Text, layout, focus
 │       ├── query_panel_draw.go # the connection bar's data (a controls.HeaderBar: server | user (pid), the database as its action; the open-transaction mark tranMark, its badge), the results status line (the grid's own row, the TabGroup's footer under the other pages) and its Max fetch rows alert; the panel's label and hover preview in the tab drop-down (ListTitle, ListPreview)
 │       ├── query_panel_destructive.go # confirmDestructive: the question before a run (option, off by default) over safety.Destructive
-│       ├── query_panel_exec.go # Execute/Execute Selection on the session in the background, Cancel (cancel request), Reconnect, Close, endTransaction, setResult
+│       ├── query_panel_exec.go # Execute/Execute Selection on the session in the background, Cancel (cancel request), Reconnect, reconnectLost (Options' automatic one), Close, endTransaction, setResult
 │       ├── query_panel_input.go # keys (F5, Ctrl+Enter, Ctrl+R, Ctrl+PgUp/PgDn, splitter) and mouse routing with drag zones: connection bar, editor, splitter, or the results TabGroup (which owns capture inside the results area)
 │       ├── query_panel_export.go # Results To File (the destination asked first, rows streamed to CSV through a temp file committed only by a clean run) and Export Results (the set on screen, in the order shown, to CSV/TSV/JSON/XML; gokit export, kinds by type OID)
 │       ├── query_panel_copy_as.go # Copy As (the results grid's cell menu; pgMS's own): the selected rows as INSERT statements, an IN (...) list or a Markdown table
@@ -417,11 +423,12 @@ pgms/
 │       ├── tree_node_kinds.go # nodeKinds: one row per NodeType (folder/object/expandable, display name, glyphs)
 │       ├── update_check.go  # Help > Check for Updates: the GitHub releases API, semver compare; a Store install makes no request
 │       ├── update_dialog.go # UpdateDialog: installed vs. latest release, then the releases link or, for Homebrew/APT, the upgrade command
+│       ├── value_tree_dialog.go # Show Value's tree for a JSON or XML cell (tuikit TreeDialog + ShowValueTree; decoders picked in cell_value.go), Open in New Window for the text panel (JSON laid out); over 100 KB, invalid or nothing to expand opens as text
 │       ├── view_props.go    # View Properties (General: owner, check option, security_barrier/invoker; Definition; Columns; Privileges; Comment) and Materialized View Properties (General, Definition, Columns, Storage, Privileges, Comment)
 │       ├── viewer_panel.go  # newViewerPanel (gossms's): the containers.GridDetailView the Server Log viewer is built on, its grid wired to the app's copy and cell width
 │       ├── what_if_compare.go # what a What-If Index or Suggest Indexes run adds to a PlanComparePanel: the cost change and a row per index above the properties, an index's CREATE INDEX [CONCURRENTLY] script
 │       └── what_if_dialog.go # WhatIfDialog (a propsheet.FormDialog): the CREATE INDEX statements to plan with and the existing indexes to plan without
-└── docs/                    # testing (lab), verification, ui-rules, db-rules, decisions, open-threads, upstream, cli; ico/, replication-topology.md and its pictures
+└── docs/                    # testing (lab), verification, ui-rules, db-rules, decisions, open-threads, unverified, upstream, cli; ico/, replication-topology.md and its pictures
 ```
 
 `internal/tui` is a flat package: every file gets a row here when created

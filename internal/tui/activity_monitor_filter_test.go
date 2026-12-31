@@ -228,12 +228,12 @@ func TestOpenSessionQueryItem(t *testing.T) {
 		{&pgmo.Session{Database: "app"}, "no statement"},
 		{&pgmo.Session{Query: "SELECT 1"}, "no database"},
 	} {
-		if it := pt.openQueryItem(tc.s); it.Note != tc.note || it.Enabled() {
+		if it := pt.signals.openQueryItem(tc.s); it.Note != tc.note || it.Enabled() {
 			t.Errorf("note %q, want %q", it.Note, tc.note)
 		}
 	}
 	am.conn = am.feedConn
-	it := pt.openQueryItem(&pgmo.Session{Database: "app", Query: "SELECT 1"})
+	it := pt.signals.openQueryItem(&pgmo.Session{Database: "app", Query: "SELECT 1"})
 	if it.Enabled != nil && !it.Enabled() {
 		t.Fatal("a statement cannot be opened")
 	}

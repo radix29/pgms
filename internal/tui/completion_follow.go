@@ -43,7 +43,7 @@ func statementFollowChoices(tokens []sqlparse.Token, prefix string, plpgsql bool
 	open, frame := innermostGroup(tokens)
 	n := len(frame)
 	if n == 0 {
-		return nil, false
+		return nil, false // expressionFollowChoices'
 	}
 	last := frame[n-1]
 	named := n > 1 && (frame[n-2].Kind == sqlparse.TokenDot || wordIs(frame[n-2], "as")) // "a AS union"
@@ -69,6 +69,15 @@ func statementFollowChoices(tokens []sqlparse.Token, prefix string, plpgsql bool
 		case wordIs(last, "delete"):
 			return []string{"FROM"}, true
 		}
+	}
+	if words, ok := insertChoices(frame); ok {
+		return words, true
+	}
+	if words, ok := afterGroupChoices(tokens, frame); ok {
+		if !nested && !plpgsql && prefix != "" {
+			words = append(words, statementKeywords...) // as after COMMIT
+		}
+		return words, true
 	}
 	if nested {
 		return nil, false
@@ -195,6 +204,13 @@ func sortItemAt(frame []sqlparse.Token) (item []sqlparse.Token, query bool) {
 // that may end here. A word right after an operand ("ts AT", "b ROWS") starts
 // something this does not read.
 func endsExpression(item []sqlparse.Token) bool {
+	between, ends := operandEnds(item)
+	return ends && !between
+}
+
+// operandEnds is endsExpression, or, between being set, that the expression
+// lacks a BETWEEN's AND alone.
+func operandEnds(item []sqlparse.Token) (between, ends bool) {
 	cases, betweens, depth := 0, 0, 0
 	for _, t := range item {
 		switch t.Kind {
@@ -218,10 +234,15 @@ func endsExpression(item []sqlparse.Token) bool {
 			}
 		}
 	}
-	if cases > 0 || betweens > 0 {
+	return betweens > 0, cases == 0 && endsOperand(item)
+}
+
+// endsOperand reports whether an operand may end tokens.
+func endsOperand(item []sqlparse.Token) bool {
+	n := len(item)
+	if n == 0 {
 		return false
 	}
-	n := len(item)
 	switch last := item[n-1]; last.Kind {
 	case sqlparse.TokenParenClose, sqlparse.TokenLiteral:
 		return true

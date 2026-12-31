@@ -111,7 +111,7 @@ func TestCompletionWordsThatFollowAKeyword(t *testing.T) {
 		{"SELECT id FROM orders ORDER BY id an|", []string{"AND", "ANY"}},
 		{"SELECT 1 UNION SELECT 2 ORDER BY 1 |", slices.Concat(sort, tail)},
 		{"SELECT array_agg(id ORDER BY id |) FROM orders", sort},
-		{"SELECT count(*) OVER (PARTITION BY id ORDER BY id DESC |) FROM orders", sort[2:]},
+		{"SELECT count(*) OVER (PARTITION BY id ORDER BY id DESC |) FROM orders", append(slices.Clone(sort[2:]), "ROWS", "RANGE", "GROUPS")},
 	} {
 		if got := followLabels(t, tt.sql); !slices.Equal(got, tt.want) {
 			t.Errorf("%q\n got %q\nwant %q", tt.sql, got, tt.want)

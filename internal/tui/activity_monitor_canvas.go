@@ -7,8 +7,8 @@ import (
 	"github.com/radix29/tuikit/core"
 )
 
-// A dashboard tab (History, Sample) is a charts.ChartCanvas hosted directly as
-// a page of the panel's TabGroup (gossms ae1060d; its amCanvasPage wrapper is
+// A dashboard tab (History, Sample, Waits) is a charts.ChartCanvas hosted directly as
+// a page of the panel's TabGroup, and Waits' over its two grids (gossms ae1060d; its amCanvasPage wrapper is
 // there for Fabric's controls row). The canvas owns the render cache, plot
 // hits, viewport, scrollbars, keys, wheel and drag; this file supplies its
 // size, inputs, renderer and what a click and a pan mean.
@@ -18,6 +18,7 @@ import (
 const (
 	historyHeaderCut = 1
 	sampleHeaderCut  = 2
+	waitsHeaderCut   = 1
 )
 
 // canvas is the active tab's chart canvas.
@@ -64,6 +65,13 @@ func (am *ActivityMonitor) drawDashboard(s tcell.Screen, r core.Rect, key amCanv
 		v := am.sample
 		v.Header = key.header
 		return dashboard.DrawSample(s, r, v)
+	}
+	if key.tab == amTabWaits {
+		r.Y -= waitsHeaderCut
+		r.H += waitsHeaderCut
+		v := am.waits
+		v.Header, v.Interval = key.header, key.interval
+		return dashboard.DrawWaits(s, r, v)
 	}
 	r.Y -= historyHeaderCut
 	r.H += historyHeaderCut

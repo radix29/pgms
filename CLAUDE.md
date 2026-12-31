@@ -49,6 +49,7 @@ Read the named document only when the task touches it.
 | pgmo or tuikit changes / the `replace` directives | the `dev-with-local-pgmo` skill; `~/go/pgmo/CLAUDE.md` |
 | How goSSMS did it | `~/go/gossms` at the baseline — read-only reference |
 | Known bugs, deferred scope | `docs/open-threads.md` |
+| What was never proven live, what the lab lacks | `docs/unverified.md` |
 | Whether a question is already settled | `docs/decisions.md` |
 
 ## The one rule that matters most: verify against real source, don't guess
@@ -155,5 +156,8 @@ PostgreSQL-specific:
 
 Turn mistakes into rules where they will be loaded again: a one-line rule →
 this file; longer → the owning doc (`docs/ui-rules.md`, `docs/db-rules.md`,
-`docs/verification.md`, `ARCHITECTURE.md`). Work knowingly left undone →
-`docs/open-threads.md`. A settled question → `docs/decisions.md`.
+`docs/verification.md`, `ARCHITECTURE.md`). Work knowingly left undone, or a
+bug found and not fixed → `docs/open-threads.md`. **Only actionable work goes
+there**: a check that could not be run → `docs/unverified.md`; an accepted
+limitation → `docs/decisions.md` § Accepted limitations. A settled question →
+`docs/decisions.md`. Delete an item when it is done.

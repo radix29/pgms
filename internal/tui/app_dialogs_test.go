@@ -73,6 +73,7 @@ func everyDialog(a *App) []Dialog {
 		a.restoreDialog(),
 		a.globalsDialog(),
 		a.backupHistoryDialog(),
+		a.valueTreeDialog(),
 	}
 }
 

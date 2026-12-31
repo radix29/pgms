@@ -461,6 +461,29 @@ func (tn *sshTunnel) signIn(ctx context.Context) error {
 	return err
 }
 
+// resume is session for a Redial in place of a connection through lost, whose
+// refused password tn may not know of: a tunnel nothing holds is forgotten.
+func (tn *sshTunnel) resume(ctx context.Context, lost *sshTunnel) error {
+	if lost != tn {
+		if err := lost.refusal(ctx); err != nil {
+			return err
+		}
+	}
+	_, _, err := tn.session(ctx)
+	return err
+}
+
+// refusal is the bastion's standing refusal of the password, nil if none.
+func (tn *sshTunnel) refusal(ctx context.Context) error {
+	select {
+	case tn.opening <- struct{}{}:
+		defer func() { <-tn.opening }()
+		return tn.refused
+	case <-ctx.Done():
+		return fmt.Errorf("SSH login to %s: %w", tn.key.Endpoint(), ctx.Err())
+	}
+}
+
 // session is the live SSH session, opened (again) if there is none, and
 // the channel closed when it ends.
 func (tn *sshTunnel) session(ctx context.Context) (*ssh.Client, <-chan struct{}, error) {
@@ -596,15 +619,21 @@ func lendable(_ context.Context, c *pgx.Conn) (bool, error) {
 
 // dialSSH is dial for a connection through an SSH bastion: co's settings
 // on a pool whose every dial is a channel through the tunnel, the database
-// host resolved by the bastion. Never a direct dial.
-func dialSSH(ctx context.Context, opts config.Connection, co pgmo.ConnectionOptions, role Role) (*ServerConn, error) {
+// host resolved by the bastion. Never a direct dial. lost is dial's.
+func dialSSH(ctx context.Context, opts config.Connection, co pgmo.ConnectionOptions, role Role, lost *sshTunnel) (*ServerConn, error) {
 	if err := config.ValidateSSH(opts); err != nil {
 		return nil, err
 	}
 	tn := acquireTunnel(opts.SSH)
 	// Signed in first: pgx tries a failed dial again for sslmode=prefer, and a
 	// refused password tried twice can lock the account.
-	if err := tn.signIn(ctx); err != nil {
+	var err error
+	if lost == nil {
+		err = tn.signIn(ctx)
+	} else {
+		err = tn.resume(ctx, lost)
+	}
+	if err != nil {
 		tn.release()
 		return nil, err
 	}

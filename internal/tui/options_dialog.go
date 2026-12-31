@@ -45,6 +45,7 @@ type OptionsDialog struct {
 	cbDestructive  *propsheet.CheckRow
 	cbBuiltInFiles *propsheet.CheckRow
 	cbNeutralize   *propsheet.CheckRow
+	cbReconnect    *propsheet.CheckRow
 	fToolsDir      *propsheet.TextRow // config.ClientToolsDir
 
 	// treeStyles is each theme's tree style as edited so far: ddTreeStyle shows
@@ -165,6 +166,7 @@ func (d *OptionsDialog) buildPages() {
 	d.fMaxTextLen = number("Max column characters (text)", cfg.MaxTextColumnLength, "")
 	d.fMaxFetchRows = number("Max fetch rows (0 = unlimited)", max(cfg.MaxFetchRows, 0), "")
 	d.cbNeutralize = propsheet.Check("Neutralize spreadsheet formulas on export", !cfg.ExportKeepFormulas)
+	d.cbReconnect = propsheet.Check("Reconnect when the connection is lost", cfg.AutoReconnect)
 
 	d.fToolsDir = propsheet.Text("Directory (blank uses PATH)", cfg.ClientToolsDir, optionsPathWidth)
 
@@ -177,7 +179,7 @@ func (d *OptionsDialog) buildPages() {
 		d.fScriptFolder,
 		propsheet.Buttons(d.btnFolder),
 	)
-	d.forms[optionsPageResults] = propsheet.NewForm(d.fMaxCellLen, d.fMaxTextLen, d.fMaxFetchRows, d.cbNeutralize)
+	d.forms[optionsPageResults] = propsheet.NewForm(d.fMaxCellLen, d.fMaxTextLen, d.fMaxFetchRows, d.cbNeutralize, d.cbReconnect)
 	d.forms[optionsPageTools] = propsheet.NewForm(
 		d.fToolsDir,
 		propsheet.Note("Where pg_dump, pg_restore and pg_dumpall are run from."),
@@ -325,6 +327,8 @@ func (d *OptionsDialog) apply() {
 	d.app.cfg.BuiltInFileDialog = d.cbBuiltInFiles.Checked()
 	// Read when an export or a Results To File run starts.
 	d.app.cfg.ExportKeepFormulas = !d.cbNeutralize.Checked()
+	// Read when a run, or the Query menu's Commit/Rollback, finds the session lost.
+	d.app.cfg.AutoReconnect = d.cbReconnect.Checked()
 	// Read when a dialog looks for a tool (dump.Find).
 	d.app.cfg.ClientToolsDir = strings.TrimSpace(d.fToolsDir.Value())
 	d.app.saveConfig(func(err error) {

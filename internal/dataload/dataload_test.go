@@ -470,6 +470,33 @@ func TestCSVRefusesAnotherEncoding(t *testing.T) {
 	}
 }
 
+// A .jsonl is UTF-8. A byte that is not, as an editor or a shell saving the
+// file in the system's code page leaves, is refused on its line, not loaded
+// as U+FFFD; the U+FFFD that is the value's own text loads.
+func TestJSONLNotUTF8(t *testing.T) {
+	const head = `{"_resultSet":{"columns":[{"name":"a","key":"a"}]}}` + "\n"
+	for text, line := range map[string]int{
+		head + `{"a":"Ann"}` + "\n" + `{"a":"Jos` + "\xe9" + `"}` + "\n":                             3,
+		`{"_resultSet":{"columns":[{"name":"Stra` + "\xdf" + `e","key":"a"}]}}` + "\n" + `{"a":"1"}`: 1,
+	} {
+		path := filepath.Join(t.TempDir(), "f.jsonl")
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := ReadSample(path, JSONL, Options{}, 9)
+		if fe, ok := errors.AsType[*FileError](err); !ok || !errors.Is(err, ErrEncoding) || fe.Line != line {
+			t.Errorf("%q: %v, want line %d refused", text, err, line)
+		}
+	}
+	f, err := NewFile(strings.NewReader(head+"{\"a\":\"\uFFFD\u00e9\"}\n"), JSONL, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows, _, err := readRows(f); err != nil || len(rows) != 1 || rows[0][0] != "\uFFFD\u00e9" {
+		t.Errorf("rows %q, %v", rows, err)
+	}
+}
+
 func TestParseDelimiter(t *testing.T) {
 	for s, want := range map[string]byte{";": ';', "|": '|', "tab": '\t', `\t`: '\t', "\t": '\t', "\x01": 1} {
 		if b, err := ParseDelimiter(s); err != nil || b != want {

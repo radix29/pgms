@@ -205,13 +205,13 @@ func importFileError(in importInput, err error) *output.Error {
 	if ie, ok := errors.AsType[*dataload.FileError](err); ok {
 		err = ie
 	}
-	return usageError(fmt.Sprintf("--in-file %s: %v", in.path, err), encodingHint(err))
+	return usageError(fmt.Sprintf("--in-file %s: %v", in.path, err), encodingHint(in, err))
 }
 
-// encodingHint is what to do about text that is not in the encoding the file
-// was read as, "" for any other failure.
-func encodingHint(err error) string {
-	if errors.Is(err, dataload.ErrEncoding) {
+// encodingHint is what to do about a .csv or .tsv that is not in the encoding
+// it was read as, "" for any other failure.
+func encodingHint(in importInput, err error) string {
+	if in.format != dataload.JSONL && errors.Is(err, dataload.ErrEncoding) {
 		return "Name the file's encoding with --encoding (windows-1252, utf-16le, ...)."
 	}
 	return ""
@@ -509,7 +509,7 @@ func importLoadError(in importInput, err error, lines dataload.RowLines, target 
 	at, value, ok := dataload.Fault(err, target.Table, lines)
 	if ok && value {
 		return usageError(fmt.Sprintf("--in-file %s: %v", in.path, at),
-			cmp.Or(encodingHint(at), "Fix the file and run again.")+" "+nothingLoaded)
+			cmp.Or(encodingHint(in, at), "Fix the file and run again.")+" "+nothingLoaded)
 	}
 	e := writeError(err)
 	hint := nothingLoaded
