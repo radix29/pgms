@@ -26,7 +26,11 @@ func (p *QueryPanel) HandleKey(ev *tcell.EventKey) bool {
 		p.editor.CloseCompletion()
 	}
 	if ev.Key() == tcell.KeyF5 {
-		p.Execute()
+		// A no-op while the panel's dial is in flight, as Query > Execute is
+		// greyed: handleGlobalKey hands F5 to the panel, so this is its only gate.
+		if !p.connecting() {
+			p.Execute()
+		}
 		return true
 	}
 	if ev.Key() == tcell.KeyCtrlR && !p.resultsFocused {

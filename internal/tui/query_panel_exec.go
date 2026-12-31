@@ -107,6 +107,10 @@ func (p *QueryPanel) connected() bool {
 	return isConnected(p.conn) && p.session != nil
 }
 
+// connecting reports whether a dial for this panel is still in flight; run
+// commands are greyed while it is.
+func (p *QueryPanel) connecting() bool { return p.connectingTo != "" }
+
 // Reconnect re-dials the panel's connection with the same server, login and
 // database: the way on after a dropped connection or a terminated backend.
 // The new session starts empty (no temporary tables, settings or

@@ -2,10 +2,12 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 
+	"github.com/gdamore/tcell/v3"
 	"github.com/radix29/pgms/internal/config"
 	"github.com/radix29/pgms/internal/db"
 	"github.com/radix29/pgms/internal/query"
@@ -158,4 +160,69 @@ func TestExecuteGeneratedFilePromptKeepsToItsContext(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The run commands are greyed, and F5 is a no-op, while the panel's dial is in
+// flight; a panel with no connection keeps them, since running there opens the
+// Connect dialog (gossms 15e9aab5). What waits for the dial still runs.
+func TestRunCommandsGreyWhileThePanelConnects(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, qp := newQueryApp(t)
+		check := func(when string, want bool) {
+			t.Helper()
+			seen := map[string]bool{}
+			gate := func(what string, enabled func() bool) {
+				t.Helper()
+				seen[what] = true
+				if got := enabled == nil || enabled(); got != want {
+					t.Errorf("%s: %s enabled = %v, want %v", when, what, got, want)
+				}
+			}
+			for _, it := range a.queryMenu().Items {
+				if slices.Contains([]string{"Execute", "Estimated Execution Plan"}, it.Label) {
+					gate("Query > "+it.Label, it.Enabled)
+				}
+			}
+			for _, b := range a.queryToolbar() {
+				if slices.Contains([]string{"Execute", "Execute Selection", "Show Estimated Execution Plan"}, b.Tooltip) {
+					gate("toolbar "+b.Tooltip, b.Enabled)
+				}
+			}
+			for _, act := range a.queryStatusActions(qp) {
+				if act.key == "execute" || act.key == "execute-selection" {
+					gate("footer", act.Enabled)
+				}
+			}
+			if len(seen) != 6 {
+				t.Errorf("%s: checked %v, want 6 commands", when, seen)
+			}
+		}
+		check("unconnected", true)
+
+		f := fakeDial{hold: make(chan struct{})}
+		landed := false
+		a.dialQueryPanelUsing(t.Context(), qp, config.Connection{Host: "srv"}, "", nil, nil, func() {
+			landed = true
+			check("in the dial's own callback", true)
+		}, f.open)
+		synctest.Wait()
+		check("connecting", false)
+		qp.editor.SetText("SELECT 1")
+		qp.editor.SelectAll()
+		check("connecting, text selected", false)
+		a.handleKey(key(tcell.KeyF5))
+		if qp.executing || qp.resultsNotice != "" || a.connectDialog().Visible() {
+			t.Errorf("F5 while connecting: executing %v, notice %q, Connect dialog %v; want nothing",
+				qp.executing, qp.resultsNotice, a.connectDialog().Visible())
+		}
+
+		close(f.hold)
+		synctest.Wait()
+		a.drainPending()
+		synctest.Wait()
+		if !landed {
+			t.Fatal("the dial did not land")
+		}
+		check("connected", true)
+	})
 }

@@ -295,6 +295,13 @@ func (a *App) withQueryPanel(fn func(qp *QueryPanel)) {
 	a.setStatus("No active query window")
 }
 
+// activeQueryCanRun gates the run commands (Execute, Execute Selection,
+// Estimated Execution Plan): a query panel is active and not still connecting.
+func (a *App) activeQueryCanRun() bool {
+	qp := a.activeQueryPanel()
+	return qp != nil && !qp.connecting()
+}
+
 func (a *App) executeActiveQuery() { a.withQueryPanel(func(qp *QueryPanel) { qp.Execute() }) }
 
 // executeSelectedQuery runs the toolbar's Execute Selection.
@@ -484,7 +491,7 @@ func (a *App) queryMenu() controls.Menu {
 	return controls.Menu{Label: "Query", Items: append(append([]controls.MenuItem{
 		{Label: "New Query", Shortcut: "Ctrl+N", Global: true, Action: a.newQueryPanel},
 		{Divider: true},
-		{Label: "Execute", Shortcut: "F5", Action: a.executeActiveQuery, Enabled: anyPanel},
+		{Label: "Execute", Shortcut: "F5", Action: a.executeActiveQuery, Enabled: a.activeQueryCanRun},
 		{Label: "Execute at Cursor", Shortcut: "Ctrl+Enter", Action: a.selectStatementAtCursor, Enabled: a.activePanelIsSQL},
 		{Label: "Cancel Executing Query", Action: a.cancelExecutingQuery,
 			Enabled: func() bool { qp := a.activeQueryPanel(); return qp != nil && qp.cancellable() }},
@@ -499,7 +506,7 @@ func (a *App) queryMenu() controls.Menu {
 		{Divider: true},
 		{Label: "Refresh IntelliSense Cache", Shortcut: "Ctrl+R", Action: a.refreshCompletionCache, Enabled: anyPanel},
 		{Divider: true},
-		{Label: "Estimated Execution Plan", Action: a.showEstimatedExecutionPlan, Enabled: anyPanel},
+		{Label: "Estimated Execution Plan", Action: a.showEstimatedExecutionPlan, Enabled: a.activeQueryCanRun},
 		{Label: "Actual Execution Plan", Action: a.toggleActualExecutionPlan,
 			Checked: func() bool { return a.actualPlanEnabled }},
 		{Label: "Output Column Metadata", Action: a.toggleOutputColumnMeta,
@@ -530,17 +537,16 @@ func (a *App) resultsModeItem(label string, mode ResultsMode) controls.MenuItem 
 // plan and Meta buttons and Activity Monitor (P11.2). Narrowed, Meta and the
 // plan buttons go first (DropRank), each kept in the Query menu.
 func (a *App) queryToolbar() []controls.ToolbarButton {
-	anyPanel := func() bool { return a.activeQueryPanel() != nil }
 	return []controls.ToolbarButton{
 		{Icon: "✚", Tooltip: "New Query", Action: a.newQueryPanel, DropRank: 2},
 		{Divider: true, Icon: "|"},
-		{Icon: "▶", Tooltip: "Execute", Action: a.executeActiveQuery, Enabled: anyPanel},
-		{Icon: "▷", Tooltip: "Execute Selection", Action: a.executeSelectedQuery, DropRank: 3, Enabled: anyPanel},
+		{Icon: "▶", Tooltip: "Execute", Action: a.executeActiveQuery, Enabled: a.activeQueryCanRun},
+		{Icon: "▷", Tooltip: "Execute Selection", Action: a.executeSelectedQuery, DropRank: 3, Enabled: a.activeQueryCanRun},
 		{Icon: "■", Tooltip: "Stop Execution", Action: a.cancelExecutingQuery, DropRank: 1,
 			Enabled: func() bool { qp := a.activeQueryPanel(); return qp != nil && qp.cancellable() }},
 		{Divider: true, Icon: "|"},
 		{Icon: "Est.Plan", Tooltip: "Show Estimated Execution Plan", Action: a.showEstimatedExecutionPlan, DropRank: 5,
-			Enabled: anyPanel},
+			Enabled: a.activeQueryCanRun},
 		{Icon: "Act.Plan", Tooltip: "Include Actual Execution Plan", Action: a.toggleActualExecutionPlan, DropRank: 6,
 			On: func() bool { return a.actualPlanEnabled }},
 		{Icon: "Meta", Tooltip: "Show Output Column Metadata", Action: a.toggleOutputColumnMeta, DropRank: 7,
