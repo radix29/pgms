@@ -22,7 +22,7 @@ import (
 // a row shows the union of their options, the Grantors column who made them.
 // Apply writes the connected role's own grant (pgmo's GrantedBy ""): revoking
 // a membership another grantor also gave leaves it showing after the reload,
-// as the Privileges page does (docs/open-threads.md § Properties, Server Settings and the gate).
+// as the Privileges page does (docs/decisions.md § Accepted limitations).
 
 // memberCols are the toggle columns, in toggle order: Granted, Admin, and
 // from 16 Inherit and Set.

@@ -42,7 +42,8 @@ and link.
 | `docs/cli.md` | The command-line contract (P16): invocation, options, output, exit codes, safety classes |
 | `ARCHITECTURE.md` | Package map, layering, data flow, threading, and the *why* behind each idiom |
 | tuikit's `README.md` / `ARCHITECTURE.md` | Everything inside the library |
-| `docs/open-threads.md` | Work knowingly left undone, and what the lab lacks |
+| `docs/open-threads.md` | Known bugs and work knowingly left undone |
+| `docs/unverified.md` | Built but never proven against a live system, and what the lab lacks |
 | `docs/decisions.md` | Settled decisions and exclusions — the "do not re-raise" record |
 
 `README.md` is user-facing and owns features; the F1 help dialog is the
@@ -427,7 +428,7 @@ pgms/
 │       ├── viewer_panel.go  # newViewerPanel (gossms's): the containers.GridDetailView the Server Log viewer is built on, its grid wired to the app's copy and cell width
 │       ├── what_if_compare.go # what a What-If Index or Suggest Indexes run adds to a PlanComparePanel: the cost change and a row per index above the properties, an index's CREATE INDEX [CONCURRENTLY] script
 │       └── what_if_dialog.go # WhatIfDialog (a propsheet.FormDialog): the CREATE INDEX statements to plan with and the existing indexes to plan without
-└── docs/                    # testing (lab), verification, ui-rules, db-rules, decisions, open-threads, upstream, cli; ico/, replication-topology.md and its pictures
+└── docs/                    # testing (lab), verification, ui-rules, db-rules, decisions, open-threads, unverified, upstream, cli; ico/, replication-topology.md and its pictures
 ```
 
 `internal/tui` is a flat package: every file gets a row here when created

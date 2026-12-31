@@ -2,7 +2,8 @@
 
 Settled decisions and deliberate exclusions, so they are not reopened: what was
 decided and why. How the code does it is in the code and `ARCHITECTURE.md`;
-command behaviour is in `docs/cli.md`; work left undone is in `open-threads.md`.
+command behaviour is in `docs/cli.md`; work left undone is in `open-threads.md`,
+checks not run in `unverified.md`.
 
 ## Foundations
 
@@ -779,6 +780,74 @@ pgMS's own (`internal/dataload`).
   C form only (the author): `12,50` would load as 1250, so refusal is preferred.
 - Export keeps formula neutralization (Options). Copy As INSERT names the table
   only when exactly one is read.
+
+## Release: one APT repository, shared with gossms
+
+- `APT_REPO_GPG_KEY` is the repository key (`468B0CE5…61497D93`, published as
+  `gossms.asc`). An empty secret fails the `apt` job with `gpg: no valid OpenPGP
+  data found`.
+- gossms and pgms pushing radix29/apt at once: re-run the failed `apt` job.
+
+## Accepted limitations
+
+Known and left as they are; reopen only on a user's request. Missing features
+are in `open-threads.md` § Could be built.
+
+- **Entra:** production should use a registered app. A blank Tenant ID is
+  `organizations`; guest tenants may need an explicit one.
+- **Desktop pickers:** on macOS and Linux an open one outlives pgMS. Quit does
+  not re-ask about a transaction opened while a save window was up, on a panel
+  already asked about.
+- **Object Explorer:** databases, roles and grants made outside pgMS have unknown
+  privileges until Refresh. pg_cron's folder shows only from its own database to
+  a role that cannot read `cron.database_name`. Used-by lists only `pg_depend`
+  and follows only pgMS's writes.
+- **Details:** sizes only in folder lists, database record, table pane and
+  table/matview Properties; row counts are estimates; multi-line values are
+  flattened.
+- **Import:** guessed types cover sampled rows only: a later value one would
+  change stops the load.
+- **Properties:** "Blocked by session N" cannot tell this run from a later
+  statement on the same connection. REVOKE removes only the connected role's
+  grants (no `SET ROLE`, no `GRANTED BY`; CLI membership revoke has
+  `--granted-by`). Pending server settings need `pg_read_file_settings`.
+- **Force delete** does not get past prepared transactions, active logical slots
+  or subscriptions.
+- **Editor:** completion reads the cursor's statement only, except the whole
+  script after a two-edit key and a New Function PL/pgSQL body on each key. In a
+  New dialog editor Tab leaves; Ctrl+R reloads in the query panel only. Long
+  bodies scan from the start (22 ms at 20,000 lines). A body whose `LANGUAGE`
+  follows it is coloured as PL/pgSQL.
+- **Results:** all rows up to Max fetch stay in memory; a cut inside a
+  transaction runs without parallel workers. Results To Text escapes unlike psql.
+  Grid sort is code-point; non-ISO dates and non-`postgres` intervals sort as
+  text.
+- **Query session:** a mid-statement meta-command (`SELECT 1 \gx`) reaches the
+  server. Script `SET`s are not re-applied on reconnect. A new `search_path` or
+  temp table in an unqueried transaction reaches completion only after a query.
+- **Scripts:** an invalid partitioned index scripts back valid
+  (`~/go/pgmo/OPEN-THREADS.md` § Scripter fidelity). pg_dump ignores Custom
+  Properties (including `role`), and newer clients set things older servers
+  refuse (`transaction_timeout`); a query window stops there.
+- **Activity Monitor:** latency outliers compress smaller values; Sample bars clip
+  past 50 ms. Long statements' TPS, tuples and WAL appear only at the end. Opened
+  statements are cut at `track_activity_query_size`.
+- **Top Queries:** windows reach back only while open; Show Plan uses pgMS's login
+  and path; pgMS's own reads are counted.
+- **Server Log:** old stderr files are parsed with today's `log_line_prefix`;
+  deadlocks read selected files only, non-English details show as text.
+- **EXPLAIN:** a shared CTE/InitPlan is charged to its first user; overestimates
+  under a Merge Join or one-row subplan can go unreported; a never-run Gather
+  gives its input one process. The Text tab names a trigger's relation only with
+  a second one; estimated Seq Scans are judged by expected rows. Writes are told
+  by the statement's text: writing functions do not prompt. Sequences, dblink and
+  notices are not undone. Comparison pairs greedily by order.
+- **Backup and restore:** a failed backup forgets its folder. Restore shows rough
+  or no percentage; created databases take defaults; other sessions block
+  `--create --clean`. Validate's Windows line is cmd's.
+- **Backup history:** this machine's pgMS backups only, newest 1000; a record
+  without system identifier matches by address.
+- **Replication:** the dashboard uses Object Explorer's connection.
 
 ## Default theme
 

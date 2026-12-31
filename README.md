@@ -205,7 +205,7 @@ Cancel is available during the five-minute sign-in and separate connection phase
 two minutes for HorizonDB preview, 30 seconds for Azure PostgreSQL.
 Browser sign-in is tested against Azure PostgreSQL and Fabric HorizonDB; Device
 Code is not yet verified there
-([`docs/open-threads.md`](docs/open-threads.md)).
+([`docs/unverified.md`](docs/unverified.md)).
 
 ## SSH tunnel
 
