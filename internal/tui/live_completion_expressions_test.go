@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +56,7 @@ func TestLiveCompletionExpressions(t *testing.T) {
 	schema := fmt.Sprintf("pgms_test_%d", time.Now().UnixNano())
 	for _, sql := range []string{
 		"CREATE SCHEMA " + schema, "SET LOCAL search_path = " + schema,
-		"CREATE TABLE orders (id integer, customer text, total numeric)", "CREATE TABLE ts (at timestamptz, b boolean)",
+		"CREATE TABLE orders (id integer, customer text, total numeric)", "CREATE TABLE k (id integer PRIMARY KEY)", "CREATE TABLE ts (at timestamptz, b boolean)",
 		"CREATE VIEW v AS SELECT * FROM orders",
 		"CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'",
 	} {
@@ -103,6 +104,26 @@ func TestLiveCompletionExpressions(t *testing.T) {
 	if _, err := tx.Exec(ctx, "CREATE VIEW one AS SELECT 1 AS a"); err != nil {
 		t.Fatal(err)
 	}
+	// words is maps as one, a later one's before an earlier's.
+	words := func(all ...map[string]string) map[string]string {
+		m := map[string]string{}
+		for _, one := range all {
+			maps.Copy(m, one)
+		}
+		return m
+	}
+	item := words(set, map[string]string{"AS": "x", "INTO": "n", "FOR UPDATE": ""})
+	condition := map[string]string{"AND": "true", "OR": "true"}
+	clauses := map[string]string{"GROUP BY": "1", "HAVING": "false", "WINDOW": "w AS ()", "WHERE": "true", "FOR UPDATE": ""}
+	joins := map[string]string{"JOIN": "ts ON true", "INNER JOIN": "ts ON true", "LEFT JOIN": "ts ON true", "RIGHT JOIN": "ts ON true",
+		"FULL JOIN": "ts ON true", "CROSS JOIN": "ts", "NATURAL JOIN": "ts"}
+	frame := func(m map[string]string) map[string]string {
+		return words(m, map[string]string{"ROWS": "UNBOUNDED PRECEDING", "RANGE": "UNBOUNDED PRECEDING", "GROUPS": "UNBOUNDED PRECEDING"})
+	}
+	bounds := map[string]string{"UNBOUNDED PRECEDING": "", "UNBOUNDED FOLLOWING": "", "CURRENT ROW": "", "PRECEDING": "", "FOLLOWING": ""}
+	const merge = "MERGE INTO orders USING one ON orders.id = one.a "
+	arms := map[string]string{"WHEN MATCHED": "THEN DELETE", "WHEN NOT MATCHED": "THEN DO NOTHING", "RETURNING": "orders.id", "WHEN NOT MATCHED BY SOURCE": "THEN DELETE"}
+	mergeRows := map[string]string{"VALUES": "(1)", "OVERRIDING SYSTEM VALUE": "VALUES (1)", "OVERRIDING USER VALUE": "VALUES (1)", "DEFAULT VALUES": ""}
 	for _, tt := range []struct {
 		sql, tail string
 		words     map[string]string // what each word needs after it
@@ -134,6 +155,46 @@ func TestLiveCompletionExpressions(t *testing.T) {
 		{"CREATE CONSTRAINT TRIGGER g AFTER |", "", event(false, row)},
 		{"CREATE TRIGGER g |", "", map[string]string{"BEFORE": "INSERT ON v" + statement, "AFTER": "INSERT ON v" + statement, "INSTEAD OF": "INSERT ON v" + row}},
 		{"CREATE TRIGGER g BEFORE UPDATE |", "", map[string]string{"OF": "id ON orders" + statement, "OR": "INSERT ON orders" + statement, "ON": "orders" + statement}},
+		{"SELECT 1 |", "", words(item, map[string]string{"FROM": "orders", "WHERE": "false"})},
+		{"SELECT id | FROM orders", "", map[string]string{"AS": "x", "INTO": "n"}},
+		{"INSERT INTO orders SELECT 1 |", "", words(set, map[string]string{"AS": "x", "FROM": "orders", "WHERE": "true", "FOR UPDATE": ""})},
+		{"SELECT 1 FROM orders WHERE id = 1 |", "", words(set, item, condition, clauses)},
+		{"SELECT 1 FROM orders WHERE customer |", "", words(set, item, map[string]string{"NOT": "LIKE 'x'", "IS NULL": "", "IS NOT NULL": "", "IS DISTINCT FROM": "'x'",
+			"IN": "('x')", "LIKE": "'x'", "ILIKE": "'x'", "BETWEEN": "'a' AND 'b'"}, condition, clauses)},
+		{"DELETE FROM orders WHERE id = 1 |", "", words(condition, set)},
+		{"UPDATE orders SET id = 1 |", "", map[string]string{"FROM": "ts", "WHERE": "true", "RETURNING": "id"}},
+		{"SELECT 1 FROM orders JOIN one ON one.a = orders.id |", "", words(set, item, condition, joins, clauses)},
+		{"SELECT 1 FROM orders JOIN orders o USING (id) |", "", words(set, item, joins, clauses, map[string]string{"AS": "j"})},
+		{"SELECT id FROM orders GROUP BY id |", "", words(set, item, clauses)},
+		{"SELECT id FROM orders GROUP BY id HAVING true |", "", words(set, item, condition, clauses)},
+		{"INSERT INTO k VALUES (1) ON CONFLICT (id) |", "", map[string]string{"DO NOTHING": "", "DO UPDATE SET": "id = 2", "WHERE": "true DO NOTHING"}},
+		{"INSERT INTO k VALUES (1) ON CONFLICT (id) DO UPDATE SET id = 2 |", "", map[string]string{"WHERE": "true", "RETURNING": "id"}},
+		{"SELECT CAST(id | FROM orders", "", map[string]string{"AS": "text)"}},
+		{"SELECT extract(year | FROM ts", "", map[string]string{"FROM": "at)"}},
+		{"SELECT count(*) OVER (|) FROM orders", "", frame(map[string]string{"PARTITION BY": "id", "ORDER BY": "id"})},
+		{"SELECT count(*) OVER (PARTITION BY id |) FROM orders", "", frame(map[string]string{"ORDER BY": "id"})},
+		{"SELECT count(*) OVER (w |) FROM orders WINDOW w AS (PARTITION BY id)", "", frame(map[string]string{"ORDER BY": "id"})},
+		{"SELECT count(*) OVER (ORDER BY id |) FROM orders", "", frame(map[string]string{"ASC": "", "DESC": "", "NULLS FIRST": "", "NULLS LAST": ""})},
+		{"SELECT count(*) OVER (ORDER BY id ROWS |) FROM orders", "", words(bounds, map[string]string{"BETWEEN": "1 PRECEDING AND CURRENT ROW"})},
+		{"SELECT count(*) OVER (ORDER BY id ROWS 3 |) FROM orders", "", bounds},
+		{"SELECT count(*) OVER (ORDER BY id ROWS BETWEEN | AND CURRENT ROW) FROM orders", "", bounds},
+		{"SELECT count(*) OVER (ORDER BY id ROWS BETWEEN 3 PRECEDING AND |) FROM orders", "", bounds},
+		{"SELECT count(*) OVER (ORDER BY id ROWS BETWEEN 3 PRECEDING AND 1 |) FROM orders", "", bounds},
+		{"SELECT count(*) OVER (ORDER BY id ROWS BETWEEN 3 FOLLOWING AND |) FROM orders", "", bounds},
+		{"SELECT count(*) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND 1 |) FROM orders", "", bounds},
+		{"SELECT count(*) OVER (ORDER BY id ROWS CURRENT ROW |) FROM orders", "", map[string]string{"EXCLUDE": "TIES"}},
+		{"SELECT count(*) OVER (ORDER BY id ROWS CURRENT ROW EXCLUDE |) FROM orders", "", map[string]string{"CURRENT ROW": "", "GROUP": "", "TIES": "", "NO OTHERS": ""}},
+		{merge + "|", "", words(condition, map[string]string{"AND": "true WHEN MATCHED THEN DELETE", "OR": "true WHEN MATCHED THEN DELETE"}, arms)},
+		{merge + "WHEN |", "", map[string]string{"MATCHED": "THEN DELETE", "NOT MATCHED": "THEN DO NOTHING"}},
+		{merge + "WHEN MATCHED |", "", map[string]string{"THEN": "DELETE", "AND": "true THEN DELETE"}},
+		{merge + "WHEN NOT MATCHED |", "", map[string]string{"THEN": "DO NOTHING", "AND": "true THEN DO NOTHING", "BY SOURCE": "THEN DELETE", "BY TARGET": "THEN DO NOTHING"}},
+		{merge + "WHEN MATCHED AND one.a = 1 |", "", map[string]string{"THEN": "DELETE", "AND": "true THEN DELETE", "OR": "true THEN DELETE"}},
+		{merge + "WHEN MATCHED THEN |", "", map[string]string{"UPDATE SET": "id = 1", "DELETE": "", "DO NOTHING": ""}},
+		{merge + "WHEN NOT MATCHED THEN |", "", map[string]string{"INSERT": "VALUES (1)", "DO NOTHING": ""}},
+		{merge + "WHEN NOT MATCHED THEN INSERT |", "", mergeRows},
+		{merge + "WHEN NOT MATCHED THEN INSERT (id) |", "", mergeRows},
+		{merge + "WHEN MATCHED THEN UPDATE SET id = DEFAULT |", "", arms},
+		{merge + "WHEN NOT MATCHED THEN INSERT VALUES (1) |", "", arms},
 	} {
 		before, after, _ := strings.Cut(tt.sql, "|")
 		items, _ := completeIn(t, inv, tt.sql)
@@ -149,7 +210,8 @@ func TestLiveCompletionExpressions(t *testing.T) {
 				continue
 			}
 			sql := before + it.Text + " " + rest + after + tt.tail
-			if err := run(sql); err != nil {
+			var pe *pgconn.PgError
+			if err := run(sql); err != nil && !(errors.As(err, &pe) && pe.Code == "42804") { // customer alone is no condition
 				t.Errorf("%s: %v", sql, err)
 			}
 		}

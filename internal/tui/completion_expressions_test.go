@@ -120,10 +120,10 @@ func TestCompletionOperandWordsStayInTheirPlace(t *testing.T) {
 		{"SELECT CASE WHEN id IS DISTINCT FROM 1 | FROM orders", "THEN", true},
 		{"SELECT (|) FROM orders", "customer", true},
 		{"SELECT id FROM orders WHERE id IN (|)", "customer", true},
-		{"SELECT id FROM orders WHERE (SELECT 1) |", "UNION", false},
+		{"SELECT id FROM orders WHERE id = ((SELECT 1) |", "UNION", false},
 		{"SELECT * FROM (SELECT 1) |", "UNION", true}, // the outer query's own
 		{"SELECT * FROM (SELECT 1) |", "AS", true},
-		{"SELECT id FROM orders WHERE EXISTS (SELECT 1) |", "LIMIT", false},
+		{"SELECT id FROM orders WHERE EXISTS (SELECT 1) |", "ON CONFLICT", false},
 		{"INSERT INTO orders (|)", "customer", true},
 		{"INSERT INTO orders (|)", "SELECT", false},
 		{"SELECT id * | FROM orders", "customer", true},
@@ -319,7 +319,7 @@ func TestCompletionTriggerEvents(t *testing.T) {
 		{"CREATE TRIGGER t BEFORE INSERT OR UPDATE OF a, b OR |", "DELETE TRUNCATE"},
 		{"CREATE TRIGGER t BEFORE UPDATE |", "OF OR ON"},
 		{"CREATE TRIGGER t INSTEAD OF UPDATE |", "OR ON"},
-		{"CREATE TRIGGER t BEFORE UPDATE OF |", ""},
+		{"CREATE TRIGGER t BEFORE UPDATE OF |", ""}, // no table yet
 		{"CREATE TRIGGER t BEFORE UPDATE OF a |", "OR ON"},
 		{"CREATE TRIGGER t BEFORE UPDATE OF a, |", ""},
 		{"CREATE TRIGGER t BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE |", "ON"},

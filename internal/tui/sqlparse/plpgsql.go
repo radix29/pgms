@@ -271,6 +271,9 @@ type PLReading struct {
 	// Tokens is the statement as the SQL it runs, offsets kept: for PLSQL,
 	// PLReturn and PLLoopSource.
 	Tokens []Token
+	// Expression reports Tokens to be an expression, its SELECT made up: no
+	// clause of a query's goes on from it as a rule.
+	Expression bool
 	// Loop reports a loop's header outside parentheses: LOOP may follow.
 	Loop bool
 	// AfterRange reports a FOR's ".." right before the name: it qualifies
@@ -297,6 +300,7 @@ func (s PLStatement) Read(buf []rune, toks []Token, typed int) PLReading {
 	}
 	expr := func(i int) PLReading {
 		r := sql(i)
+		r.Expression = !identFold(toks[i], "perform")
 		if len(r.Tokens) > 0 {
 			r.Tokens = slices.Clone(r.Tokens)
 			r.Tokens[0] = Token{Kind: TokenKeyword, Text: "SELECT", Start: toks[i].Start, End: toks[i].End}

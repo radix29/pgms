@@ -177,10 +177,6 @@ Offline tests pass; Browser is live-tested on Azure and MSIT Fabric.
   constraints, extensions to create, access methods, columns before their table.
 - No option lists for publications, subscriptions, FDW `OPTIONS`, `CHECKPOINT`,
   extension access methods, nested lists.
-- Nor window frames (`ROWS |` offers columns), MERGE's `WHEN |`, `UPDATE OF`
-  columns, a zone inside its quotes (`AT TIME ZONE 'eu|`).
-- Columns are still offered where only a word fits: after a select item or a
-  finished condition (`SELECT id |`, `WHERE id = 1 |`, `GROUP BY id |`).
 - Nor system columns, unaliased outer columns,
   composite fields, words no catalog lists (`ONLY`, `CURRENT_DATE`).
 - No parameters for routine `SET`, `GRANT SET ON PARAMETER`, string values,

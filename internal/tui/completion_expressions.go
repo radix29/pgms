@@ -210,7 +210,20 @@ func expressionFollowChoices(pos *completionPosition, inv *completionInventory) 
 	if words, ok := starFollowChoices(pos); ok {
 		return words, true
 	}
-	return caseChoices(pos.before, pos.cur.Prefix)
+	if words, ok := windowChoices(pos.before, pos.cur.Prefix); ok {
+		return words, true
+	}
+	if words, ok := caseChoices(pos.before, pos.cur.Prefix); ok {
+		return words, true
+	}
+	if words, ok := mergeChoices(pos.before, pos.cur.Prefix, inv); ok {
+		// The left of a SET's '=' is a name with no word after it.
+		if pos.scope.TargetColumns {
+			return nil, true
+		}
+		return words, true
+	}
+	return operandChoices(pos)
 }
 
 // caseChoices is the next word of the CASE still open where an operand of its
@@ -373,6 +386,15 @@ func endsInWords(tokens []sqlparse.Token, words ...string) bool {
 // timeZoneItems is the server's zones as literals, then what else an expression
 // may start with.
 func (c *sqlCompletion) timeZoneItems(pos *completionPosition, inv *completionInventory, path []string) []editor.CompletionItem {
+	zones := c.zoneNameItems(pos, inv)
+	if len(zones) == 1 && zones[0].Placeholder {
+		return zones
+	}
+	return mergeArgumentItems(zones, c.nameItems(pos, inv, path))
+}
+
+// zoneNameItems is the server's zones, each a whole literal.
+func (c *sqlCompletion) zoneNameItems(pos *completionPosition, inv *completionInventory) []editor.CompletionItem {
 	zones, ready := c.names(inv, sqlparse.DDLTimeZone)
 	if !ready {
 		return []editor.CompletionItem{loadingCompletionItem}
@@ -386,5 +408,5 @@ func (c *sqlCompletion) timeZoneItems(pos *completionPosition, inv *completionIn
 			items = append(items, editor.CompletionItem{Text: pgsql.QuoteLiteral(z.name), Label: z.name, Detail: detailTimeZone, Partial: partial})
 		}
 	}
-	return mergeArgumentItems(sortItems(items), c.nameItems(pos, inv, path))
+	return sortItems(items)
 }

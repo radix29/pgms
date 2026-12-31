@@ -74,6 +74,17 @@ func (c *sqlCompletion) ddlItems(pos *completionPosition, inv *completionInvento
 		if cur.MemberAccess {
 			return nil
 		}
+		if d.Ahead {
+			table := sqlparse.OnTableAhead(pos.after)
+			if table == nil {
+				return nil
+			}
+			cols := ddlColumns(inv, path, sqlparse.DDL{Table: table})
+			for i := range cols {
+				cols[i].cols = slices.DeleteFunc(cols[i].cols, func(col completionColumn) bool { return slices.Contains(d.Columns, col.name) })
+			}
+			return sortItems(c.columnItems(cols, cur.Prefix, false))
+		}
 		return append(items, sortItems(c.columnItems(ddlColumns(inv, path, d), cur.Prefix, false))...)
 	case sqlparse.DDLExpression:
 		return append(items, c.ddlExpressionItems(pos, inv, path, d)...)

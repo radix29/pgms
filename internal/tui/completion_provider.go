@@ -113,6 +113,9 @@ type completionPosition struct {
 	star *sqlparse.Star
 	// inQuote reports the cursor inside a quoted name: its '"' was typed.
 	inQuote bool
+	// inZone reports it inside the literal of an AT TIME ZONE, Prefix being the
+	// text after its quote.
+	inZone bool
 	// pl is what a PL/pgSQL body's statement takes here, nil in SQL; plBlock is
 	// what that statement is inside of.
 	pl      *sqlparse.PLReading
@@ -200,6 +203,12 @@ func closesName(buf []rune, upTo, end int) bool {
 	return !slices.Contains(buf[upTo:end], '\n') && (end == len(buf) || !sqltext.IsWordContinue(buf[end]))
 }
 
+// notInZoneName reports a rune no time zone's name has: a literal with one past
+// the cursor was left open and ran into the next one's quote.
+func notInZoneName(r rune) bool {
+	return !sqltext.IsWordContinue(r) && r != '/' && r != '+' && r != '-'
+}
+
 // positionAt lexes the cursor's statement and finds the replaced span; false
 // when nothing completes here: a literal or comment, mid-word, a name that
 // starts on an earlier row.
@@ -227,10 +236,27 @@ func (c *sqlCompletion) positionAt(req editor.CompletionRequest) (*completionPos
 		} else {
 			forward = upTo
 		}
+	case sqltext.ModeString:
+		// AT TIME ZONE 'eu|: a zone, the one literal whose values are known.
+		n := len(pre.Tokens) - 1
+		if n < 0 || buf[pre.Tokens[n].Start] != '\'' || !namesTimeZone(pre.Tokens[:n]) {
+			return nil, false
+		}
+		pos.inZone = true
+		quote, _ := sqltext.Next(buf, pre.Tokens[n].Start, len(buf), sqltext.State{})
+		pre.Tokens, forward = pre.Tokens[:n], quote.End
+		pos.cur = sqlparse.Cursor{Prefix: string(buf[quote.Start+1 : upTo]), ReplaceFrom: quote.Start}
+		if forward <= end && forward > upTo && buf[forward-1] == '\'' && !slices.ContainsFunc(buf[upTo:forward-1], notInZoneName) {
+			pos.replaceAfter = forward - upTo
+		} else {
+			forward = upTo
+		}
 	default:
 		return nil, false
 	}
-	pos.cur = sqlparse.CursorAt(buf, pre, upTo)
+	if !pos.inZone {
+		pos.cur = sqlparse.CursorAt(buf, pre, upTo)
+	}
 	if pos.replaceCol() < 0 {
 		return nil, false
 	}
@@ -325,6 +351,9 @@ func (c *sqlCompletion) candidates(pos *completionPosition, inv *completionInven
 // every other waits on it.
 func (c *sqlCompletion) sqlItems(pos *completionPosition, inv *completionInventory) []editor.CompletionItem {
 	cur := pos.cur
+	if pos.inZone {
+		return c.zoneNameItems(pos, inv)
+	}
 	if pos.star != nil && !pos.star.Item {
 		return nil // count(*|)
 	}

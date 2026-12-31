@@ -1,6 +1,9 @@
 package sqlparse
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // ddl_names.go is what a statement takes where it names an object no query
 // does: an index, a sequence, a trigger, a role, a database, a tablespace, an
@@ -387,4 +390,14 @@ func OnTable(after []Token) *FromRef {
 		return nil
 	}
 	return r.name()
+}
+
+// OnTableAhead is OnTable with more of the statement ahead of its ON: a
+// trigger's other columns and events.
+func OnTableAhead(after []Token) *FromRef {
+	on := slices.IndexFunc(after, func(t Token) bool { return ddlWord(t) == "on" })
+	if on < 0 {
+		return nil
+	}
+	return OnTable(after[on:])
 }

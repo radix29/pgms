@@ -98,6 +98,9 @@ type DDL struct {
 	Constraints ConstraintUse
 	// Columns are the names of a CREATE TABLE's columns above the cursor.
 	Columns []string
+	// Ahead reports that Table is still to come, past the cursor (OnTableAhead):
+	// a trigger's UPDATE OF, whose Columns are those named already.
+	Ahead bool
 	// RowTypes reports a type place where a relation's row is as usual: SETOF.
 	RowTypes bool
 	// First reports a DDLSignature right after its '('.
@@ -1062,11 +1065,15 @@ func triggerEvents(toks []Token, constraint bool) (d DDL, kinds DDLKind) {
 		case event == "TRUNCATE":
 			kinds &^= DDLView
 		case event == "UPDATE" && r.skip("of"):
+			var named []string
 			for !r.done() && ddlWord(r.toks[r.i]) != "or" {
+				if r.toks[r.i].Kind == TokenIdent {
+					named = append(named, r.toks[r.i].Text)
+				}
 				r.i++
 			}
-			if r.done() && (lastWord(toks) == "of" || toks[len(toks)-1].Kind == TokenComma) {
-				return DDL{}, kinds // a column's name
+			if r.done() && (len(named) == 0 || toks[len(toks)-1].Kind == TokenComma) {
+				return DDL{Place: DDLColumn, Ahead: true, Columns: named}, kinds
 			}
 		case event == "UPDATE" && !instead:
 			next = append([]string{"OF"}, next...)

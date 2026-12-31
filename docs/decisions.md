@@ -271,7 +271,8 @@ completion.
 - Pair marking: brackets, CASE/END, dollar quotes, BEGIN ATOMIC, PL/pgSQL
   blocks; a closer left of the caret wins; nothing pairs across `;` or into or
   out of a body.
-- Only `"` opens completion: `#`, `@`, `$` mean other things.
+- Only `"` opens completion: `#`, `@`, `$` mean other things. A `'…'` literal is
+  completed after `AT TIME ZONE` alone.
 
 ## Completion: one catalog snapshot, the server's search_path, names exact
 
