@@ -3,13 +3,15 @@ package activity
 import (
 	"testing"
 	"time"
+
+	"github.com/radix29/pgmo"
 )
 
 func sampleAt(t time.Time, commits float64) Sample {
-	return Sample{At: t, Databases: DatabaseActivity{CommitsSec: commits}, Detail: &SampleDetail{
-		PerDatabase: []DatabaseActivity{{Database: "app"}},
-		WaitEvents:  []WaitEvent{{Category: WaitIO, Type: "IO", Event: "DataFileRead", Sessions: 1}},
-	}}
+	return Sample{At: t, Databases: DatabaseActivity{CommitsSec: commits},
+		WaitEvents: []WaitEvent{{Category: WaitIO, Type: "IO", Event: "DataFileRead", Sessions: 1}},
+		Processes:  []*pgmo.Session{{PID: 1, Query: "SELECT 1"}},
+		Detail:     &SampleDetail{PerDatabase: []DatabaseActivity{{Database: "app"}}}}
 }
 
 // Retention is time-based: the refresh rate changes how many samples fit, not
@@ -53,6 +55,11 @@ func TestStoreKeepsDetailOnlyForTheNewestSamples(t *testing.T) {
 	}
 	if latest, _ := s.Latest(); latest.Detail == nil {
 		t.Error("the newest sample lost its Detail — a dashboard's current figures draw exactly that one")
+	}
+	for _, sample := range samples {
+		if len(sample.WaitEvents) != 1 || sample.Processes != nil {
+			t.Fatal("a stored sample lost its wait events or keeps the processes' statements")
+		}
 	}
 	if samples[0].Detail != nil {
 		t.Error("the oldest sample still carries its full-fidelity Detail")

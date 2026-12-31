@@ -114,13 +114,10 @@ func waitBars(s activity.Sample) []charts.Bar {
 }
 
 // waitEventBars names the commonest wait events of the newest sample, most
-// first, in their category's colour, from its Detail.
+// first, in their category's colour.
 func waitEventBars(s activity.Sample) []charts.Bar {
-	if s.Detail == nil {
-		return nil
-	}
 	colors := waitColors()
-	events := s.Detail.WaitEvents[:min(len(s.Detail.WaitEvents), maxWaitEvents)]
+	events := s.WaitEvents[:min(len(s.WaitEvents), maxWaitEvents)]
 	return slicex.Map(events, func(e activity.WaitEvent) charts.Bar {
 		return charts.Bar{Label: e.Label(), Value: float64(e.Sessions), Color: colors[e.Category]}
 	})

@@ -13,8 +13,8 @@ import (
 // time means; canvasFor binds it to the canvas, pan-drops-pin included.
 
 // pinTooltip pins the readout for a click at (mx, my), or nil if it missed a
-// plot area or hit a column without a sample. Only History's charts report
-// hits: every Sample bar carries its value.
+// plot area or hit a column without a sample. History's and Waits' charts
+// report hits: every Sample bar carries its value.
 func (am *ActivityMonitor) pinTooltip(mx, my int) *charts.Pin {
 	return charts.PinAt(am.canvas().PlotHits(), am.viewport(), mx, my, am.bucketTime)
 }
@@ -33,10 +33,18 @@ func (am *ActivityMonitor) refreshTooltip() {
 	}
 }
 
+// bucketTimes are the shown view's bucket times, which a pin is identified by.
+func (am *ActivityMonitor) bucketTimes() []string {
+	if am.tab == amTabWaits {
+		return am.waits.Times
+	}
+	return am.history.Times
+}
+
 // bucketTime is one bucket's clock time, or the newest sample's when the view
 // has no per-bucket times.
 func (am *ActivityMonitor) bucketTime(idx int) string {
-	if times := am.history.Times; idx >= 0 && idx < len(times) {
+	if times := am.bucketTimes(); idx >= 0 && idx < len(times) {
 		return times[idx]
 	}
 	return am.act.sampleTime
@@ -46,7 +54,7 @@ func (am *ActivityMonitor) bucketTime(idx int) string {
 // time is the pin's identity because indexes shift with each sample. Searched
 // newest first, so samples sharing a second resolve consistently.
 func (am *ActivityMonitor) bucketIndex(at string) int {
-	for i, ts := range slices.Backward(am.history.Times) {
+	for i, ts := range slices.Backward(am.bucketTimes()) {
 		if ts == at {
 			return i
 		}

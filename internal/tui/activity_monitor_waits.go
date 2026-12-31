@@ -122,22 +122,28 @@ func sessionWaitHint(s *pgmo.Session, byPID map[int]*pgmo.Session, descs waitDes
 	if s == nil || s.WaitEventType == "" {
 		return ""
 	}
-	if s.WaitEventType == "Lock" {
-		if hint := waitHint(s.WaitEvent, s.BlockedBy, byPID); hint != "" {
+	hint := waitExplanation(waitKey{s.WaitEventType, s.WaitEvent}, descs)
+	if hint == "" {
+		return ""
+	}
+	return withBlockers(hint, s.BlockedBy, byPID)
+}
+
+// waitExplanation is what waiting on k means, "" where nothing explains it.
+func waitExplanation(k waitKey, descs waitDescs) string {
+	if k.typ == "Lock" {
+		if hint := waitHint(k.name, nil, nil); hint != "" {
 			return hint
 		}
 	}
 	var parts []string
-	if d := descs[waitKey{s.WaitEventType, s.WaitEvent}]; d != "" {
-		parts = append(parts, s.WaitEvent+": "+strings.TrimSuffix(d, ".")+".")
+	if d := descs[k]; d != "" {
+		parts = append(parts, k.name+": "+strings.TrimSuffix(d, ".")+".")
 	}
-	if t := waitTypes[s.WaitEventType]; t != "" {
+	if t := waitTypes[k.typ]; t != "" {
 		parts = append(parts, t)
 	}
-	if parts == nil {
-		return ""
-	}
-	return withBlockers(strings.Join(parts, " "), s.BlockedBy, byPID)
+	return strings.Join(parts, " ")
 }
 
 // waitHint is the hint for a wait on a heavyweight lock of type event (a

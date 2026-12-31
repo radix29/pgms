@@ -304,6 +304,13 @@ Added as code lands.
   (`SetCellTooltips` on every grid tab, gated per column by
   `CanShowCellTooltip` on Processes: its query alone) need no clearing on a tab switch: hiding a page re-bounds and
   unfocuses its grid, which drops its preview.
+- **Waits is Activity Monitor's one mixed page** (gossms `782af898`): a
+  `ReportRegions` of its chart canvas and two grids. Tab still cycles the
+  monitor's tabs; F6 moves between its panes. Its grids refresh with every
+  sample: one with a hover, menu, drag or block selection keeps its rows until
+  let go (`amWaitsPane.held`), and says so in its status. The grids get room
+  for rows before the charts (`waitsGridRows`), until the user moves the bar.
+  Tests: `activity_monitor_waits_pane_test.go`.
 - **History and Sample are native chart compositions** (gossms `7a06dca`,
   `d969391`): their groups are declared through `containers.ChartSections`.
   Metric order, scales and sample times live in `internal/tui/dashboard`;

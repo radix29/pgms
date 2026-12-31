@@ -399,6 +399,16 @@ completion.
   latency on 15.
 - Checkpoints are counts, not rates. The `dashboard` package is pgms's own.
 
+## Waits tab: gossms's, ranking sessions instead of milliseconds
+
+- PostgreSQL has no cumulative wait times, so an event's figure is the sessions
+  seen on it at the stored samples; every sample counts once, whatever its
+  interval. The titles say "sessions sampled"; no milliseconds are estimated.
+- CPU (working, waiting on nothing) is ranked beside the events: it is part of
+  the load. Its share replaces gossms's signal wait.
+- The working sessions come from the collector's own `pg_stat_activity` read;
+  statements are never stored with the history.
+
 ## Processes and Blocking tabs: gossms's Sessions and Block, over pgmo's reads
 
 - Read on show, R and switch; Auto Refresh off at first. Columns keep

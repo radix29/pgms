@@ -96,7 +96,8 @@ sudo apt-get update && sudo apt-get install pgms
   Explorer, with live progress from `pg_stat_progress_*` and the lock a
   command waits for.
 - **Activity Monitor** over `pg_stat_activity`, locks, blocking, I/O,
-  waits and command progress (`pg_stat_progress_*`), and on PostgreSQL 19 lock
+  waits (the wait events ranked by the sessions sampled on them, and who waits
+  now) and command progress (`pg_stat_progress_*`), and on PostgreSQL 19 lock
   statistics and recovery status, with cancel and terminate; top queries from `pg_stat_statements`;
   the server log, followed as it is written, and the deadlocks it records, each
   as its cycle: who waited for which lock, held by whom, running what.

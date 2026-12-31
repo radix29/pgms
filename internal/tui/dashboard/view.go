@@ -6,7 +6,7 @@ import (
 	"github.com/radix29/tuikit/charts"
 )
 
-// Header is the identification strip both dashboards carry: the server
+// Header is the identification strip the dashboards carry: the server
 // watched, its release, and the moment on screen.
 type Header struct {
 	Instance   string
@@ -80,6 +80,30 @@ type HistoryView struct {
 type BarPanel struct {
 	Bars  []charts.Bar
 	Scale charts.Scale
+}
+
+// WaitsView is what the Waits tab's chart pane draws: the working sessions over
+// the retained history by wait type and by wait event, and how many of them ran
+// on a CPU. The tab's ranked events and working sessions are grids, not part of
+// this view.
+//
+// Every field may be empty, and an empty one blanks only its own panel.
+type WaitsView struct {
+	Header Header
+
+	// Interval and Times describe the plotted buckets, as on HistoryView.
+	Interval time.Duration
+	Times    []string
+
+	// WORKING SESSIONS section.
+	Types     []charts.Series // wait types — stacked
+	TopEvents []charts.Series // the commonest wait events plus the rest — stacked
+	LoadKPIs  []charts.KPI
+
+	// CPU OR WAITING section.
+	Now     BarPanel        // the newest sample by wait type
+	CPU     []charts.Series // CPU's share of the working sessions
+	CPUKPIs []charts.KPI
 }
 
 // SampleView is everything the Sample dashboard draws: the current values,
