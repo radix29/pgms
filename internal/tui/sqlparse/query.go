@@ -42,6 +42,7 @@ type Query struct {
 	insertColumns  []span      // an INSERT's "(a, b)" column list, or each of a MERGE's
 	arms           []mergeArm  // a MERGE's WHEN clauses
 	conflictUpdate span        // from an ON CONFLICT's SET or DO SELECT to RETURNING
+	returning      rowVersions // what RETURNING calls the target's row
 	args           []argSpan   // argument lists of the functions in From
 	joinUsing      []usingSpan // its joins' USING lists
 	joinOn         []onClause  // its joins' ONs
@@ -177,6 +178,11 @@ type Scope struct {
 	// what is out of scope there, plus an ON CONFLICT's "excluded".
 	Refs []FromRef
 
+	// Versions is the target's row before and after the change, as a RETURNING
+	// from PostgreSQL 18 on reads it: "old" and "new", or the names its WITH
+	// gives them. Their columns are named only with the qualifier.
+	Versions []FromRef
+
 	// InsertColumns reports the cursor in an INSERT's column list.
 	InsertColumns bool
 	// TargetColumns reports the cursor where only the target's columns
@@ -211,7 +217,7 @@ func ScopeAt(tokens []Token, upTo int) Scope {
 	}
 	q := f.best
 	before := tokensBefore(tokens, q, upTo)
-	s := Scope{Query: q, CTEs: f.ctes, Clause: CurrentClause(before), Outer: f.outer, Refs: q.refsAt(upTo), Using: q.joinAt(upTo),
+	s := Scope{Query: q, CTEs: f.ctes, Clause: CurrentClause(before), Outer: f.outer, Refs: q.refsAt(upTo), Versions: q.versionsAt(upTo), Using: q.joinAt(upTo),
 		On: q.onAt(before), Output: q.outputAt(before)}
 	if s.Output != nil && len(s.Refs) == 0 {
 		s.Refs = s.Output.Query.From // "(SELECT ... FROM t) ORDER BY |"
@@ -282,7 +288,7 @@ func (f *scopeFinder) visit(q *Query, enclosing []CTE, outer []Scope, depth int)
 		correlated := outer
 		// Set-operation branches and an INSERT's source read nothing of q.
 		if !s.branch {
-			correlated = append([]Scope{{Query: q, CTEs: visible, Refs: q.refsAt(s.Start)}}, outer...)
+			correlated = append([]Scope{{Query: q, CTEs: visible, Refs: q.refsAt(s.Start), Versions: q.versionsAt(s.Start)}}, outer...)
 		}
 		f.visit(s, visible, correlated, depth+1)
 	}
@@ -452,6 +458,7 @@ func (p *queryParser) parseBranch(source bool) *Query {
 				q.conflictUpdate.end = t.Start
 			}
 			q.endArm(t.Start)
+			q.returning = p.parseRowVersions()
 			q.Select = p.parseSelectList(q, true)
 		case "VALUES":
 			p.i++
@@ -828,7 +835,7 @@ func endsSelectList(tokens []Token, i int) bool {
 // end, leaving p.i on the terminator.
 func (p *queryParser) parseSelectList(q *Query, returning bool) []SelectItem {
 	if !returning {
-		p.skipSelectModifiers()
+		p.skipSelectModifiers(q)
 	}
 	var items []SelectItem
 	var item []Token
@@ -879,7 +886,7 @@ func (p *queryParser) parseSelectList(q *Query, returning bool) []SelectItem {
 }
 
 // skipSelectModifiers consumes ALL, DISTINCT and DISTINCT ON (...).
-func (p *queryParser) skipSelectModifiers() {
+func (p *queryParser) skipSelectModifiers(q *Query) {
 	switch {
 	case p.atKeyword("ALL"):
 		p.i++
@@ -887,7 +894,7 @@ func (p *queryParser) skipSelectModifiers() {
 		p.i++
 		if p.atKeyword("ON") && p.i+1 < len(p.toks) && p.toks[p.i+1].Kind == TokenParenOpen {
 			p.i++
-			p.skipParenGroup()
+			p.parseParenGroup(q)
 		}
 	}
 }
@@ -1358,8 +1365,10 @@ func aliasText(t Token) string {
 
 // parseParenGroup walks the group at p.i, leaves p.i past its ')' and returns
 // its span. A group that opens a query is parsed as one and recorded on
-// q.Subqueries; any other group is walked for nested ones.
+// q.Subqueries; any other group is walked for nested ones, and ends ahead of
+// the FROM of the query around it when its ')' is still to be typed.
 func (p *queryParser) parseParenGroup(q *Query) span {
+	open := p.i
 	group := span{p.toks[p.i].Start, openEnd}
 	p.i++ // '('
 	if t, ok := p.cur(); ok && t.Kind == TokenKeyword && queryStarters[t.Text] {
@@ -1381,10 +1390,31 @@ func (p *queryParser) parseParenGroup(q *Query) span {
 		case TokenParenOpen:
 			p.parseParenGroup(q)
 		default:
+			if p.atOuterFrom(open) {
+				group.end = p.toks[p.i].Start
+				return group
+			}
 			p.i++
 		}
 	}
 	return group
+}
+
+// takesFrom are the functions with a FROM among their arguments.
+var takesFrom = map[string]bool{"extract": true, "overlay": true, "substring": true, "trim": true}
+
+// atOuterFrom reports whether p.i is at the FROM of the query around the group
+// opened at toks[open], which the cursor is in: "SELECT lower(na| FROM t". No
+// group has a FROM of its own but a takesFrom call's, which has its ')' too.
+func (p *queryParser) atOuterFrom(open int) bool {
+	if !p.atKeyword("FROM") || p.toks[p.i].Start < p.upTo || p.toks[open].Start >= p.upTo || IsDistinctFrom(p.toks, p.i) {
+		return false
+	}
+	if open == 0 || p.toks[open-1].Quoted || !takesFrom[p.toks[open-1].Text] {
+		return true
+	}
+	_, closed := splitArgs(p.toks[p.i:])
+	return !closed
 }
 
 // skipParenGroup walks the group at p.i without recording anything in it and

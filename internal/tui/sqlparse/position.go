@@ -1,6 +1,9 @@
 package sqlparse
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // position.go answers what a query's names mean at one offset within it: a
 // relation of the statement is not readable everywhere in it. Checked on pg15
@@ -18,7 +21,10 @@ import "math"
 //   - the left of a SET's '=' and an INSERT's column list take the target's
 //     columns alone;
 //   - a join's USING list takes the names both its sides have;
-//   - a join's ON reads its own two sides, not the FROM items before them.
+//   - a join's ON reads its own two sides, not the FROM items before them;
+//   - RETURNING, and a query in it, reads the target's row as "old" and "new" from
+//     18 on, whatever the statement, unless a relation has the name or its
+//     "WITH (OLD AS o)" gives another (pg18, pg19).
 
 // span bounds a parenthesised group by the rune offsets of its '(' and ')',
 // or one part of a statement. The zero span holds nothing.
@@ -121,6 +127,54 @@ func (q *Query) refsBefore(n int) []FromRef {
 		if i != q.Target {
 			refs = append(refs, r)
 		}
+	}
+	return refs
+}
+
+// rowVersions is where a RETURNING starts, 0 without one, and what it calls the
+// target's row before and after the change.
+type rowVersions struct {
+	at       int
+	old, new string
+}
+
+// parseRowVersions reads the "WITH (OLD AS o, NEW AS n)" that may follow the
+// RETURNING just passed.
+func (p *queryParser) parseRowVersions() rowVersions {
+	v := rowVersions{at: p.toks[p.i-1].Start, old: "old", new: "new"}
+	if !p.atKeyword("WITH") || p.i+1 >= len(p.toks) || p.toks[p.i+1].Kind != TokenParenOpen {
+		return v
+	}
+	p.i++
+	names, _ := splitArgs(p.toks[p.i+1:])
+	for _, n := range names {
+		if len(n) != 3 || ddlWord(n[1]) != "as" {
+			continue
+		}
+		switch ddlWord(n[0]) {
+		case "old":
+			v.old = aliasText(n[2])
+		case "new":
+			v.new = aliasText(n[2])
+		}
+	}
+	p.skipParenGroup()
+	return v
+}
+
+// versionsAt is Scope.Versions at off.
+func (q *Query) versionsAt(off int) []FromRef {
+	if q.returning.at == 0 || off <= q.returning.at || q.Target < 0 {
+		return nil
+	}
+	var refs []FromRef
+	for _, name := range []string{q.returning.old, q.returning.new} {
+		if slices.ContainsFunc(q.From, func(r FromRef) bool { return r.RefName() == name }) {
+			continue
+		}
+		ref := q.From[q.Target]
+		ref.Alias, ref.ColumnAliases = name, nil
+		refs = append(refs, ref)
 	}
 	return refs
 }

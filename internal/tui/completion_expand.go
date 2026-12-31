@@ -142,7 +142,7 @@ func qualifiedStarNames(pos *completionPosition, inv *completionInventory, path 
 	for _, s := range append([]sqlparse.Scope{pos.scope}, pos.scope.Outer...) {
 		r := resolver{inv: inv, path: path, ctes: s.CTEs}
 		var found []sqlparse.FromRef
-		for _, ref := range s.Refs {
+		for _, ref := range qualifiers(inv, s) {
 			switch {
 			case len(parts) == 1 && ref.RefName() == parts[0].Text,
 				len(parts) == 2 && ref.Alias == "" && !ref.Call && ref.Name == parts[1].Text && r.schemaOf(ref) == parts[0].Text:

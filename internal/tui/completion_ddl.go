@@ -20,7 +20,7 @@ func (c *sqlCompletion) ddlItems(pos *completionPosition, inv *completionInvento
 	cur := pos.cur
 	var items []editor.CompletionItem
 	if !cur.MemberAccess {
-		items = c.keywordItems(ddlKeywords(inv, d.Keywords), cur.Prefix, false)
+		items = c.keywordItems(ddlKeywords(inv, c.viewTiming(pos, inv, d.Keywords)), cur.Prefix, d.Fixed)
 	}
 	if d.Place == sqlparse.DDLNothing {
 		return items
@@ -85,6 +85,22 @@ func (c *sqlCompletion) ddlItems(pos *completionPosition, inv *completionInvento
 		return append(items, c.constraintItems(pos, inv, path, table, d.Constraints)...)
 	}
 	return items
+}
+
+// viewTiming is words without a trigger's INSTEAD OF when the relation past the
+// cursor is known and no view.
+func (c *sqlCompletion) viewTiming(pos *completionPosition, inv *completionInventory, words []string) []string {
+	if !slices.Contains(words, "INSTEAD OF") || !inv.ready() {
+		return words
+	}
+	table := sqlparse.OnTable(pos.after)
+	if table == nil {
+		return words
+	}
+	if rel := inv.relation(c.searchPath(inv), table.Schema, table.Name); rel == nil || rel.Kind == "view" {
+		return words
+	}
+	return slices.DeleteFunc(slices.Clone(words), func(w string) bool { return w == "INSTEAD OF" })
 }
 
 // ddlColumns is the columns d is about: its table's, or those a CREATE TABLE

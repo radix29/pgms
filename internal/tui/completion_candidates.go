@@ -68,6 +68,7 @@ const (
 	detailValue     = "value"     // a configuration parameter's
 	detailVariable  = "variable"  // its type after a colon
 	detailParameter = "parameter" // its type after a colon
+	detailTimeZone  = "time zone"
 )
 
 func (c *sqlCompletion) icon(t NodeType) rune { return objectIcon(t, c.app.cfg.IconStyle) }

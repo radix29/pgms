@@ -16,7 +16,7 @@ import (
 // what the server would refuse whoever asks is left out.
 
 // bareNameKinds are the kinds outside any schema.
-const bareNameKinds = serverNameKinds | sqlparse.DDLExtension | sqlparse.DDLIndexMethod
+const bareNameKinds = serverNameKinds&^sqlparse.DDLTimeZone | sqlparse.DDLExtension | sqlparse.DDLIndexMethod
 
 // bareNameKind is how one of bareNameKinds is shown.
 var bareNameKind = map[sqlparse.DDLKind]struct {
