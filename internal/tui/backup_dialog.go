@@ -39,10 +39,12 @@ type BackupDialog struct {
 	mode int
 
 	ddDatabase *widgets.DropDown
+	fRole      *widgets.InputField
 	ddFormat   *widgets.DropDown
 	fJobs      *widgets.InputField
 	ddContents *widgets.DropDown
 	ddCompress *widgets.DropDown
+	fLevel     *widgets.InputField
 	fDest      *widgets.InputField
 	btnBrowse  *widgets.Button
 	fSchemas   *widgets.InputField
@@ -50,8 +52,11 @@ type BackupDialog struct {
 	fTables    *widgets.InputField
 	fExTables  *widgets.InputField
 	fExData    *widgets.InputField
+	cbInserts  *widgets.CheckBox
 	cbNoOwner  *widgets.CheckBox
 	cbNoPriv   *widgets.CheckBox
+	cbNoComm   *widgets.CheckBox
+	cbNoTblspc *widgets.CheckBox
 	cbCreate   *widgets.CheckBox
 	cbClean    *widgets.CheckBox
 	cbIfExists *widgets.CheckBox
@@ -111,15 +116,23 @@ const (
 	backupModeProgress
 )
 
-// The dialog's geometry: 24 rows fit an 80×24 terminal, the form's 15 and
-// backupStatusRows of status exactly.
+// The dialog's geometry: 78 columns and 24 rows fit an 80×24 terminal, the
+// form's 15 rows and backupStatusRows of status exactly.
 const (
-	backupDialogW    = 76
+	backupDialogW    = 78
 	backupDialogH    = 24
 	backupStatusRows = 3
 	backupDDWidth    = 26
-	backupLabelW     = 18 // "Exclude schemas: ", the longest label, and a space
-	backupJobsWidth  = 3
+	backupDatabaseW  = 26 // As role shares its line, filling it
+	backupRoleW      = 14
+	backupFormatW    = 24 // Format shares its line with Jobs and INSERTs
+	// Contents, Compress and Level share a line, filling it: any wider and
+	// they stack.
+	backupContentsW = 19
+	backupCompressW = 9
+	backupLevelW    = 2
+	backupLabelW    = 18 // "Exclude schemas: ", the longest label, and a space
+	backupJobsWidth = 3
 )
 
 // backupPatternNote is the line under the schema and table fields.
@@ -129,7 +142,7 @@ const backupPatternNote = `Comma-separated pg_dump patterns: * and ? match, "Quo
 var (
 	backupFormats  = []dump.Format{dump.FormatCustom, dump.FormatDirectory, dump.FormatTar, dump.FormatPlain}
 	backupContents = []dump.Contents{dump.ContentsAll, dump.ContentsSchema, dump.ContentsData,
-		dump.ContentsPreData, dump.ContentsPostData}
+		dump.ContentsPreData, dump.ContentsPostData, dump.ContentsPreDataData, dump.ContentsDataPostData}
 	backupCompressions = []string{dump.CompressDefault, dump.CompressNone, dump.CompressGzip,
 		dump.CompressLZ4, dump.CompressZstd}
 )
@@ -157,6 +170,10 @@ func backupContentsLabel(c dump.Contents) string {
 		return "Pre-data section"
 	case dump.ContentsPostData:
 		return "Post-data section"
+	case dump.ContentsPreDataData:
+		return "Pre-data + data"
+	case dump.ContentsDataPostData:
+		return "Data + post-data"
 	default:
 		return "Schema and data"
 	}
@@ -231,17 +248,20 @@ func (d *BackupDialog) show(sc *db.ServerConn, dbName string) {
 	if dbName != "" {
 		items = []string{dbName}
 	}
-	d.ddDatabase = widgets.NewDropDown(backupLabel("Database:"), nil, 40)
+	d.ddDatabase = widgets.NewDropDown(backupLabel("Database:"), nil, backupDatabaseW)
 	d.databaseChoice = widgets.BindDropDown(d.ddDatabase, items, nil)
-	d.ddFormat = widgets.NewDropDown(backupLabel("Format:"), nil, backupDDWidth)
+	d.fRole = widgets.NewInputField("As role:", backupRoleW, false)
+	d.ddFormat = widgets.NewDropDown(backupLabel("Format:"), nil, backupFormatW)
 	d.formatChoice = widgets.BindDropDown(d.ddFormat, backupFormats, backupFormatLabel)
 	d.fJobs = widgets.NewInputField("Jobs: ", backupJobsWidth, false)
 	d.fJobs.SetInputKind(widgets.InputDigits)
 	d.fJobs.SetValue("1")
-	d.ddContents = widgets.NewDropDown(backupLabel("Contents:"), nil, backupDDWidth)
+	d.ddContents = widgets.NewDropDown(backupLabel("Contents:"), nil, backupContentsW)
 	d.contentsChoice = widgets.BindDropDown(d.ddContents, backupContents, backupContentsLabel)
-	d.ddCompress = widgets.NewDropDown(backupLabel("Compression:"), nil, backupDDWidth)
+	d.ddCompress = widgets.NewDropDown("Compress:", nil, backupCompressW)
 	d.compressChoice = widgets.BindDropDown(d.ddCompress, backupCompressions, backupCompressionLabel)
+	d.fLevel = widgets.NewInputField("Level:", backupLevelW, false)
+	d.fLevel.SetInputKind(widgets.InputDigits)
 	d.btnBrowse = widgets.NewButton("Browse", d.browseDest)
 	// The form narrows a path or pattern field to the width it has.
 	d.fDest = widgets.NewInputField("", backupDialogW, false)
@@ -253,8 +273,11 @@ func (d *BackupDialog) show(sc *db.ServerConn, dbName string) {
 	d.fTables = pattern("Include tables:")
 	d.fExTables = pattern("Exclude tables:")
 	d.fExData = pattern("Exclude data of:")
+	d.cbInserts = widgets.NewCheckBox("INSERTs") // --inserts: no room for the switch beside Jobs
 	d.cbNoOwner = widgets.NewCheckBox("No owner (--no-owner)")
 	d.cbNoPriv = widgets.NewCheckBox("No privileges (--no-privileges)")
+	d.cbNoComm = widgets.NewCheckBox("No comments (--no-comments)")
+	d.cbNoTblspc = widgets.NewCheckBox("No tablespaces (--no-tablespaces)")
 	d.cbCreate = widgets.NewCheckBox("Create (--create)")
 	d.cbClean = widgets.NewCheckBox("Clean (--clean)")
 	d.cbIfExists = widgets.NewCheckBox("If exists (--if-exists)")
@@ -274,16 +297,16 @@ func (d *BackupDialog) show(sc *db.ServerConn, dbName string) {
 func (d *BackupDialog) setFormRows() {
 	rows := []propsheet.Row{
 		serverRow(d.sc),
-		propsheet.NewFieldRow(d.ddDatabase),
-		besideRow(d.ddFormat, 2, d.fJobs),
-		propsheet.NewFieldRow(d.ddContents),
-		propsheet.NewFieldRow(d.ddCompress),
+		besideRow(d.ddDatabase, 2, d.fRole),
+		besideRow(d.ddFormat, 2, d.fJobs, d.cbInserts),
+		besideRow(d.ddContents, 1, d.ddCompress, d.fLevel),
 		propsheet.Note("Destination (on this machine):"),
 		pathRow(d.fDest, d.btnBrowse),
 	}
 	rows = append(rows, fieldRows(d.fSchemas, d.fExSchemas, d.fTables, d.fExTables, d.fExData)...)
 	d.Form.SetRows(append(rows, propsheet.Note(backupPatternNote),
 		besideRow(d.cbNoOwner, 2, d.cbNoPriv),
+		besideRow(d.cbNoComm, 2, d.cbNoTblspc),
 		besideRow(d.cbCreate, 2, d.cbClean, d.cbIfExists))...)
 }
 
@@ -365,10 +388,12 @@ func (d *BackupDialog) autoDest() string {
 }
 
 // applyFormatRules greys what the format cannot take: Jobs outside the
-// directory format (pg_dump runs in parallel there alone), Compression for
-// tar (never compressed; the selection falls back to Default), and what only a
-// plain script holds: an archive's ownership, drops and CREATE DATABASE are
-// chosen when it is restored. --clean needs definitions, --if-exists --clean.
+// directory format (pg_dump runs in parallel there alone), Compress for
+// tar (never compressed; the selection falls back to Default), Level without a
+// method chosen that has levels, and what only a
+// plain script holds: an archive's ownership, tablespaces, drops and CREATE
+// DATABASE are chosen when it is restored. --clean needs definitions,
+// --if-exists --clean, and --inserts rows.
 func (d *BackupDialog) applyFormatRules() {
 	format := d.format()
 	d.fJobs.SetEnabled(format == dump.FormatDirectory)
@@ -377,8 +402,11 @@ func (d *BackupDialog) applyFormatRules() {
 		d.compressChoice.Select(dump.CompressDefault)
 	}
 	d.ddCompress.SetEnabled(!tar)
+	d.fLevel.SetEnabled(dump.MaxCompressionLevel(d.compression()) > 0)
 	plain := format == dump.FormatPlain
+	allowTick(d.cbInserts, d.contents().HasRows())
 	allowTick(d.cbNoOwner, plain)
+	allowTick(d.cbNoTblspc, plain)
 	allowTick(d.cbCreate, plain)
 	allowTick(d.cbClean, plain && d.contents() != dump.ContentsData)
 	allowTick(d.cbIfExists, d.cbClean.Checked())
@@ -492,7 +520,7 @@ func runDump(ctx context.Context, c *dump.Client, sc *db.ServerConn, dbName stri
 	if sc.IsEntra() {
 		return nil, errors.New(entraUnsupportedMessage)
 	}
-	co, err := sc.Options(db.RoleExplorer)
+	co, err := sc.ToolOptions(ctx, db.RoleExplorer)
 	if err != nil {
 		return nil, err
 	}
@@ -502,7 +530,7 @@ func runDump(ctx context.Context, c *dump.Client, sc *db.ServerConn, dbName stri
 // unmatchedExcludes is the exclude patterns' check, on the options runDump
 // connects with.
 func unmatchedExcludes(ctx context.Context, c *dump.Client, sc *db.ServerConn, dbName string, o dump.DumpOptions) ([]string, error) {
-	co, err := sc.Options(db.RoleExplorer)
+	co, err := sc.ToolOptions(ctx, db.RoleExplorer)
 	if err != nil {
 		return nil, err
 	}

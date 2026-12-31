@@ -184,12 +184,17 @@ func TestConnectNewNamedLikeASavedConnectionIsRefused(t *testing.T) {
 	if err := d.newProfileClash("Other", opts.GeneratedName()); err != nil {
 		t.Errorf("a new profile for another database was refused: %v", err)
 	}
-	// Entra is never saved: New's name is not applied, so it cannot refuse a
-	// Connect by pointing at a History row Entra hides.
+	// Another sign-in to the same server is another connection too.
 	d.fDatabase.SetValue("")
-	d.setAuthentication(config.AuthEntraMFA)
-	if opts, _ := d.connectOptions(); opts.Profile != "" {
-		t.Errorf("an Entra New carries the profile %q", opts.Profile)
+	for _, m := range []config.AuthMethod{config.AuthEntraMFA, config.AuthAWSIAM} {
+		d.setAuthentication(m)
+		opts, _ := d.connectOptions()
+		if opts.Profile != "Other" {
+			t.Errorf("%s: a New carries the profile %q, want Other", m.Label(), opts.Profile)
+		}
+		if _, err := d.checkNewProfile(opts); err != nil {
+			t.Errorf("%s: %v", m.Label(), err)
+		}
 	}
 }
 

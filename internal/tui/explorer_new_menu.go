@@ -61,6 +61,8 @@ var newObjectEntries = map[NodeType]newObjectEntry{
 	// tells (mappableRoles).
 	NodeForeignServers: {label: "New Foreign Server...", show: (*App).showNewForeignServerDialog, rights: gate.ForeignServerCreateRights()},
 	NodeUserMappings:   {label: "New User Mapping...", show: (*App).showNewUserMappingDialog, rights: gate.UserMappingCreateRights()},
+	NodePublications:   {label: "New Publication...", show: (*App).showNewPublicationDialog, rights: gate.PublicationCreateRights()},
+	NodeSubscriptions:  {label: "New Subscription...", show: (*App).showNewSubscriptionDialog, rights: gate.SubscriptionCreateRights()},
 	// A relation's folders (P8.7c): the folder carries the relation's owner.
 	NodeIndexes:       {label: "New Index...", show: (*App).showNewIndexDialog, rights: gate.IndexCreateRights()},
 	NodeTriggers:      {label: "New Trigger...", show: (*App).showNewTriggerDialog},

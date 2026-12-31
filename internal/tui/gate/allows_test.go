@@ -585,3 +585,27 @@ func TestSignal(t *testing.T) {
 		t.Errorf("RequiresText = %q", got)
 	}
 }
+
+// A managed service's administrator is offered what some service lets it do in
+// a superuser's place, and never SUPERUSER, LEAKPROOF or another's object.
+func TestManagedAdminRights(t *testing.T) {
+	admin := Facts{Caps: caps(map[string]pgmo.RoleAccess{"rds_superuser": {Privileges: true}, "other": {}}), Version: pgmo.PostgreSQL15}
+	user := Facts{Caps: caps(map[string]pgmo.RoleAccess{"rds_superuser": {}, "other": {}}), Version: pgmo.PostgreSQL15}
+	for name, rights := range map[string][]Right{
+		"tablespace, extension": TablespaceCreateRights(), "event trigger": EventTriggerCreateRights(),
+		"subscription": SubscriptionCreateRights(), "slot": SlotDropRights(),
+		"replication": RoleAttributeRights("REPLICATION", pgmo.PostgreSQL15)[0],
+	} {
+		if !RightsAllow(admin, Target{}, rights...) || RightsAllow(user, Target{}, rights...) {
+			t.Errorf("%s: administrator %v, user %v; want true, false", name,
+				RightsAllow(admin, Target{}, rights...), RightsAllow(user, Target{}, rights...))
+		}
+	}
+	for name, rights := range map[string][]Right{
+		"SUPERUSER": RoleAttributeRights("SUPERUSER", pgmo.PostgreSQL15)[0], "LEAKPROOF": LeakproofRights(), "owner": OwnerRights(),
+	} {
+		if RightsAllow(admin, Target{Owner: "other"}, rights...) {
+			t.Errorf("%s offered to a managed administrator", name)
+		}
+	}
+}

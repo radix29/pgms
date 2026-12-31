@@ -97,7 +97,8 @@ type Target struct {
 	// AllowAdmin ad hoc.
 	Ceiling config.AllowClass
 	// Password says where the password came from: "profile", "env:<VAR>",
-	// "stdin", or "none" — libpq's chain (PGPASSWORD, the service file, the
+	// "stdin", "aws-iam" or "google-iam" (a token made for each connection), or
+	// "none" — libpq's chain (PGPASSWORD, the service file, the
 	// password file) may still supply one (db.PasswordSource).
 	Password string
 	// SavedPasswordDropped is set when the profile had a password the
@@ -106,6 +107,11 @@ type Target struct {
 	// ReadOnly has Open start every session read-only (db.RoleCLIRead).
 	ReadOnly bool
 	Timeout  time.Duration
+}
+
+// passwordFromIAM is Target.Password for the sign-ins making their own token.
+var passwordFromIAM = map[config.AuthMethod]string{
+	config.AuthAWSIAM: "aws-iam", config.AuthGoogleIAM: "google-iam",
 }
 
 // Resolve builds the connection inv asks for: profile (a saved connection
@@ -119,6 +125,19 @@ func Resolve(inv *spec.Invocation, cfg *config.Config, profile string) (*Target,
 		return nil, err
 	}
 	c := t.Conn
+	if c.AuthMethod.IsIAM() {
+		// The token is made for the profile's server and role: sent elsewhere,
+		// another server would hold it.
+		if redirected(base, c) {
+			return nil, usage(t.Profile+" signs in with "+c.AuthMethod.Label()+": its host, port, role, service and TLS cannot be overridden",
+				"Save another profile for the other server or role.")
+		}
+		if name, _ := inv.Values[OptPasswordEnv].(string); name != "" || inv.Values[OptPasswordStdin] == true {
+			return nil, usage(t.Profile+" signs in with "+c.AuthMethod.Label()+", which takes no password", "")
+		}
+		t.Password = passwordFromIAM[c.AuthMethod]
+		return t, nil
+	}
 	if profile != "" && redirected(base, c) {
 		t.SavedPasswordDropped = base.Password != "" || base.PasswordUnreadable()
 		c.Password = ""
@@ -164,9 +183,12 @@ func resolveConn(inv *spec.Invocation, cfg *config.Config, profile string) (*Tar
 		t.Profile = cmp.Or(p.Profile, p.GeneratedName())
 		t.Ceiling = p.Ceiling()
 	}
-	// Runtime-only: a saved connection always uses ordinary authentication,
-	// and the command line cannot run the Entra sign-ins, which prompt.
-	base.AuthMethod = config.AuthPassword
+	// The Entra sign-ins ask a person.
+	if !base.AuthMethod.Ordinary() {
+		return nil, base, output.NewError(output.CodeUnsupported,
+			fmt.Sprintf("%s signs in with %s, which the command line cannot do", t.Profile, base.AuthMethod.Label()),
+			"Use a profile with a password or an IAM sign-in.")
+	}
 
 	c := base
 	given := func(name string) bool { return inv.Given[name] }
@@ -359,7 +381,9 @@ func Classify(err error, timedOut bool, t *Target) *output.Error {
 		switch {
 		case slices.Contains(authFailed, pe.Code):
 			hint := "Check the role and password, and the server's pg_hba.conf."
-			if t != nil && t.Password == "profile" {
+			if t != nil && t.Conn.AuthMethod.IsIAM() {
+				hint = "The server refused the IAM token: check that the role exists for IAM sign-in (RDS: member of rds_iam) and that the cloud identity may connect as it."
+			} else if t != nil && t.Password == "profile" {
 				hint = "The saved password was sent; if it changed, reconnect in the TUI with the new one, or pass --password-env/--password-stdin."
 			}
 			return output.NewError(output.CodeAuthFailed, msg, hint)

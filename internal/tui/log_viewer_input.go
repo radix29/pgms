@@ -38,8 +38,8 @@ func (lv *LogViewer) HandleKey(ev *tcell.EventKey) bool {
 	if lv.GridDetailView.HandleKey(ev) {
 		return true
 	}
-	// F toggles Follow and D the deadlocks alone through their cells' gate, as F5
-	// refreshes; the grid had first refusal.
+	// F toggles Follow, D the deadlocks alone and A the audit records alone
+	// through their cells' gate, as F5 refreshes; the grid had first refusal.
 	if !lv.FieldFocused() && ev.Key() == tcell.KeyRune && ev.Modifiers()&(tcell.ModCtrl|tcell.ModAlt) == 0 {
 		switch core.EvRune(ev) {
 		case 'f', 'F':
@@ -47,6 +47,9 @@ func (lv *LogViewer) HandleKey(ev *tcell.EventKey) bool {
 			return true
 		case 'd', 'D':
 			lv.Tools.RunID(lv.deadlocksID())
+			return true
+		case 'a', 'A':
+			lv.Tools.RunID(lv.auditID())
 			return true
 		}
 	}

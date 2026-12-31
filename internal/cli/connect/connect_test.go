@@ -148,3 +148,27 @@ func TestClassify(t *testing.T) {
 		t.Errorf("hint %q", e.Hint)
 	}
 }
+
+// An IAM profile connects with a token made for its server and role, so neither
+// may be overridden, nor a password given; an Entra one asks a person.
+func TestResolveCloudSignIns(t *testing.T) {
+	cfg := &config.Config{Connections: []config.Connection{
+		{Host: "db1", User: "alice", Profile: "aws", AuthMethod: config.AuthAWSIAM},
+		{Host: "db1", User: "alice", Profile: "entra", AuthMethod: config.AuthEntraMFA},
+	}}
+	tg, err := Resolve(inv(map[string]any{OptDatabase: "other", OptSSLMode: "verify-full"}, ""), cfg, "aws")
+	if err != nil || tg.Password != "aws-iam" || tg.Conn.AuthMethod != config.AuthAWSIAM || tg.Conn.Database != "other" {
+		t.Fatalf("aws: %+v, %v", tg, err)
+	}
+	for _, given := range []map[string]any{
+		{OptServer: "elsewhere"}, {OptUser: "bob"}, {OptSSLMode: "disable"}, {OptPasswordEnv: "PW"}, {OptPasswordStdin: true},
+	} {
+		if _, err := Resolve(inv(given, "pw"), cfg, "aws"); err == nil {
+			t.Errorf("%v: accepted over an IAM profile", given)
+		}
+	}
+	_, err = Resolve(inv(nil, ""), cfg, "entra")
+	if oe, ok := errors.AsType[*output.Error](err); !ok || oe.Code != output.CodeUnsupported {
+		t.Errorf("entra: %v, want %s", err, output.CodeUnsupported)
+	}
+}

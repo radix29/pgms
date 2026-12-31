@@ -309,7 +309,7 @@ func (p *settingsPlace) setName(name string) {
 // settingsForm builds the Settings page over edits, filtered and selected as
 // place says and keeping it up to date, and the apply writing its changes
 // through srv, reloading the configuration if the role may (canReload).
-func settingsForm(srv *pgmo.Server, edits []*settingEdit, place *settingsPlace, canReload bool) (*propsheet.Form, propApply) {
+func settingsForm(srv *pgmo.Server, edits []*settingEdit, place *settingsPlace, canReload, managed bool) (*propsheet.Form, propApply) {
 	term, focus := place.get()
 	section := propsheet.Section("Selected setting")
 	details := []*propsheet.StaticRow{
@@ -447,6 +447,10 @@ func settingsForm(srv *pgmo.Server, edits []*settingEdit, place *settingsPlace, 
 	}
 	switch {
 	case len(edits) > 0 && !slices.ContainsFunc(edits, func(e *settingEdit) bool { return e.st.CanAlterSystem }):
+		if managed {
+			rows = append(rows, propsheet.Note("Read-only: a managed service runs this server. Change its parameters in the service's own console or tools (a parameter group, server parameters or database flags)."))
+			break
+		}
 		rows = append(rows, propsheet.Note("Read-only: this role may ALTER SYSTEM none of these parameters. It needs SUPERUSER, or ALTER SYSTEM granted on a parameter."))
 	case !canReload:
 		rows = append(rows, propsheet.Note("This role may not reload the configuration (EXECUTE on pg_reload_conf): what Apply writes takes effect once another role reloads it, or at a server restart."))
@@ -490,7 +494,8 @@ func pageSettings(sc *db.ServerConn, focus string) propPage {
 			if err != nil {
 				return nil, nil, err
 			}
-			f, apply := settingsForm(sc.Server, settingEdits(settings, files, filesRead), place, canReload)
+			f, apply := settingsForm(sc.Server, settingEdits(settings, files, filesRead), place, canReload,
+				sc.Capabilities().Managed() != pgmo.ManagedNone)
 			return f, apply, nil
 		},
 	}

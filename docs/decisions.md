@@ -14,7 +14,7 @@ Decided with the author. The IDs are stable: code cites them.
 | D1 | Driver | pgx v5 native (`pgxpool`, `pgconn`), not `database/sql` | COPY, interleaved notices, per-statement cancel, `LISTEN/NOTIFY`, OIDs. pgmo's narrow connection interface is what `pgmotest` fakes. |
 | D2 | Minimum server | PostgreSQL 15 | The oldest lab cluster; 14 is past EOL. |
 | D3 | Modules | Separate, with active `replace => ../pgmo`, `../tuikit`, `../gokit` in development, commented out to tag | gossms's workflow. No `go.work`. |
-| D4 | v1 beyond the core | EXPLAIN viewer, backup/restore via `pg_dump`/`pg_restore`, read-only replication, pg_cron jobs, command line | Logical replication writes are P16.3. |
+| D4 | v1 beyond the core | EXPLAIN viewer, backup/restore via `pg_dump`/`pg_restore`, read-only replication, pg_cron jobs, command line | Logical replication writes came after it (P16.3). |
 | D5 | Naming | `pgms` / `pgMS`; `~/.config/pgms/config.json` (`%APPDATA%\pgms`); `application_name` `pgMS`, `pgMS - Query`, `pgMS - Activity Monitor`; `pgmo`, `pgmo/pgsql` (stdlib text layer), `pgmotest` | Mirrors goSSMS/gosmo. |
 | D6 | Reuse | tuikit (UI), gotuipic (`bytea` pictures), shared homebrew-tap and apt repo | |
 | D7 | libpq files | `~/.pgpass` and `~/.pg_service.conf`, plus pgms's AES-256-GCM store | Every PostgreSQL user's habits. |
@@ -29,10 +29,10 @@ Decided with the author. The IDs are stable: code cites them.
 ## Dropped goSSMS features
 
 No PostgreSQL counterpart; do not re-raise without a new feature to point at:
-Windows/Kerberos auth (GSSAPI is P16), named instances, SQL Browser, trace
+Named instances, SQL Browser, trace
 flags, Database Mail, Resource Governor (per-role/database settings instead),
-endpoints, mirroring, certificates and keys, Always Encrypted, TDE, audits
-(`pgaudit` not in the lab), detach/attach, snapshots, change tracking,
+endpoints, mirroring, certificates and keys, Always Encrypted, TDE, audit
+objects (`pgaudit` has settings, not objects), detach/attach, snapshots, change tracking,
 compatibility level, recovery model, files/filegroups (tablespaces), synonyms,
 XML schema collections, CLR (languages, extensions), plan guides, Service
 Broker, Extended Events, deadlock graphs, Live Query Statistics
@@ -193,9 +193,32 @@ legacy formats.
 
 ## Entra sign-in: runtime-only, a server-root connection
 
-Nothing is saved and the token stays in the process, so no client tools. One
-workspace, no token renewal. TLS verify-full; no retry with another audience.
-Persistence is P16.2.
+The token stays in the process, so no client tools. One workspace, no token
+renewal. TLS verify-full; no retry with another audience. The settings (method,
+tenant, client, scope) are saved in history and profiles; no token, account or SDK
+cache is, so each Connect signs in again.
+
+## IAM sign-in: a token per connection, ordinary otherwise, never wide
+
+- AWS through its SDK (SSO, profiles and roles are its work), Google through
+  `x/oauth2`; no cloud command-line tool is run.
+- The token goes to one host over TLS. A blank SSL Mode becomes `require`, not
+  `verify-full`: neither cloud's CA is in the system store, so it would fail for
+  everyone until a CA is given.
+- `x/oauth2` ignores the scope for a person's Google credentials, and that token
+  opens the whole account; pgMS does its own scoped refresh and refuses a token,
+  or a credential type, it cannot limit. The metadata server's is refused too: it
+  may carry the machine's scopes, and the answer does not say (the author, 2026-12-31).
+- The command line takes them through a profile only.
+- A token request has a deadline of its own (`iamTokenTimeout`): the pool detaches
+  a new connection from its caller, and `connect_timeout` starts at the dial.
+
+## Managed services: told from the roles, their administrator offered more
+
+`gate.ManagedAdmin` fails open: which superuser actions a service lets its
+administrator do differs and no catalog says, so what some service allows is
+offered. Never SUPERUSER, LEAKPROOF or another role's objects. The service's own
+roles are system roles (by name); its database is one a superuser owns.
 
 ## The Connection String tab is editable
 
@@ -453,6 +476,19 @@ PostgreSQL keeps no graph, only the 40P01 log entry, so it is a view (D) of the
 log viewer. OIDs are named from today's catalogs, kept beside. English only.
 `monitor deadlocks` has no graph options.
 
+## Audit records: the server log narrowed, as deadlocks are
+
+`pgaudit` has no objects to list: it has settings, which Server Settings and
+the Parameters pages of a database and a role already change, and log entries.
+So it is a view (A) of the log viewer, over `LogEntry.Audit`.
+
+## GSSAPI: the server's choice, no Authentication row
+
+The server names the method, so a connection with no password signs in with the
+user's Kerberos ticket when `pg_hba.conf` says `gss`, as psql does. The provider
+is `pgmo/gssapi`: Go's own Kerberos (no CGO), SSPI on Windows. A service other
+than `postgres` is `krbsrvname` or `krbspn` in the service file.
+
 ## Notifications: a session that only listens
 
 Own session; it does not NOTIFY. Channels are identifiers. A lost session is not
@@ -544,13 +580,22 @@ passwords, so others get `--no-role-passwords`. Staged, 0600.
 `backup_history.json` (0600), not in config.json (which holds passwords).
 Successes only. Matched by system identifier or host:port (the author).
 
-## Replication: read only, a database's folders, a dashboard and a topology
+## Replication: a database's folders, a dashboard and a topology
 
-- v1 is read only (D4). Publications and subscriptions are database folders;
+- Publications and subscriptions are database folders;
   slots are under the server's Replication folder.
 - One cluster-wide Replication Dashboard per connection; Enter drills between a
   consumer and its slot.
 - Members are Properties pages, not folders.
+- Writes (P16.3): New, Properties, Rename and Delete of a publication and a
+  subscription, a subscription's Enable, Disable and refreshes, Delete of a slot.
+  The dashboard and the topology write nothing.
+- Deleting a subscription drops its slot on the publisher, as the server does; a
+  checkbox leaves it, for a publisher that cannot be reached.
+- A stored connection string's password is never read back: changing the string
+  takes typing the password again. Scripts hold a placeholder.
+- Refresh Without Copying Rows is its own item: the server takes no other refresh
+  once two_phase is enabled.
 - Topology (`docs/replication-topology.md`) borrows open connections, connects to
   no discovered endpoint, and leaves unmatched peers unresolved.
 

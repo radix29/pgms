@@ -21,8 +21,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/radix29/pgmo"
+	"github.com/radix29/pgmo/gssapi"
 	"github.com/radix29/pgms/internal/config"
 )
+
+// A server whose pg_hba.conf says gss is signed in to with the user's Kerberos
+// ticket, whatever the connection's password: the server chooses the method.
+func init() { gssapi.Register() }
 
 // connectTimeout bounds one connection attempt per host (dial, TLS, login),
 // as connect_timeout. pgmo's version read after it is bounded by Connect's
@@ -74,7 +79,9 @@ type ServerConn struct {
 	capabilityFields
 	// systemID is the cluster's system identifier, 0 until read
 	// (ProbeSystemID).
-	systemID  atomic.Uint64
+	systemID atomic.Uint64
+	// iam makes an IAM connection's tokens (iam.go); nil for any other.
+	iam       iamTokens
 	entra     *entraOwner
 	entraPool *pgxpool.Config
 	entraRoot bool
@@ -124,11 +131,14 @@ func dial(ctx context.Context, opts config.Connection, co pgmo.ConnectionOptions
 	if opts.UsesSSH() {
 		return dialSSH(ctx, opts, co, role, lost)
 	}
-	srv, err := pgmo.Connect(ctx, co)
+	iam := newIAMTokens(opts)
+	srv, err := pgmo.Connect(ctx, co, pgmo.WithPoolConfig(iam.configure))
 	if err != nil {
 		return nil, err
 	}
-	return newServerConn(ctx, opts, srv, role), nil
+	sc := newServerConn(ctx, opts, srv, role)
+	sc.iam = iam
+	return sc, nil
 }
 
 // newServerConn is Connect's tail over a connected srv; ctx is the
@@ -147,7 +157,7 @@ func newServerConn(ctx context.Context, opts config.Connection, srv *pgmo.Server
 // libpq's chain — the service's entry, PG* variables, the password file —
 // supplies it (D7).
 func ToOptions(opts config.Connection, role Role) (pgmo.ConnectionOptions, error) {
-	if opts.AuthMethod != config.AuthPassword {
+	if !opts.AuthMethod.Ordinary() {
 		return pgmo.ConnectionOptions{}, errors.New("manual server Connect is required for Entra; ordinary connection options are unavailable")
 	}
 	params, err := ParseExtraProperties(opts.ExtraProperties)
@@ -166,6 +176,11 @@ func ToOptions(opts config.Connection, role Role) (pgmo.ConnectionOptions, error
 		ApplicationName: role.ApplicationName(),
 		ConnectTimeout:  connectTimeout,
 		Params:          params,
+	}
+	if opts.AuthMethod.IsIAM() {
+		if err := iamOptions(&co); err != nil {
+			return pgmo.ConnectionOptions{}, err
+		}
 	}
 	if role == RoleCLIRead {
 		readOnly(&co)
@@ -288,7 +303,7 @@ func ParseExtraProperties(s string) (map[string]string, error) {
 // nothing supplies one, and when the options do not resolve (a missing
 // service, an unreadable certificate) — the dial will say why.
 func PasswordSource(opts config.Connection) string {
-	if opts.Password != "" {
+	if opts.Password != "" || opts.AuthMethod != config.AuthPassword {
 		return ""
 	}
 	co, err := ToOptions(opts, RoleExplorer)
@@ -455,6 +470,20 @@ func (sc *ServerConn) Options(role Role) (pgmo.ConnectionOptions, error) {
 		return pgmo.ConnectionOptions{}, ErrToolsDirectOnly
 	}
 	return sc.pinnedOptions(sc.Opts, role)
+}
+
+// ToolOptions is Options with what the sign-in needs, for a client tool about to
+// run: an IAM connection's holds a token made now, which may ask the cloud, so
+// not on the UI goroutine. A token is good for the tool's own connections, made
+// as it starts.
+func (sc *ServerConn) ToolOptions(ctx context.Context, role Role) (pgmo.ConnectionOptions, error) {
+	co, err := sc.Options(role)
+	if err != nil || sc.iam == nil {
+		return co, err
+	}
+	host, port := sc.Endpoint()
+	co.Password, err = sc.iam.token(ctx, iamTarget{host: host, port: port, user: sc.User()})
+	return co, err
 }
 
 // pinnedOptions is ToOptions, pinned to sc's Endpoint while sc is open. A

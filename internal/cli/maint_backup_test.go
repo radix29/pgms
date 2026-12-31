@@ -95,9 +95,20 @@ func TestMaintBackupAndHistory(t *testing.T) {
 		{[]string{"backup", "app", "--to", file, "--allow", "admin", "--confirm", "app"}, 2, nil},
 		{[]string{"backup", "app", "--jobs", "2", "--allow", "admin"}, 2, nil},
 		{[]string{"backup", "app", "--no-owner", "--allow", "admin"}, 2, nil}, // an archive's is the restore's choice
+		{[]string{"backup", "app", "--no-tablespaces", "--allow", "admin"}, 2, nil},
+		{[]string{"backup", "app", "--no-comments", "--allow", "admin", "--dry-run"}, 0, nil},
 		{[]string{"backup", "app", "--format", "plain", "--if-exists", "--allow", "admin"}, 2, nil},
 		{[]string{"backup", "app", "--format", "plain", "--clean", "--if-exists", "--create", "--no-owner", "--no-privileges",
+			"--no-comments", "--no-tablespaces",
 			"--exclude-table-data", "log*", "--contents", "pre-data", "--allow", "admin", "--dry-run"}, 0, nil},
+		{[]string{"backup", "app", "--inserts", "--contents", "data", "--allow", "admin", "--dry-run"}, 0, nil},
+		{[]string{"backup", "app", "--inserts", "--contents", "data+post-data", "--allow", "admin", "--dry-run"}, 0, nil},
+		{[]string{"backup", "app", "--inserts", "--contents", "schema", "--allow", "admin"}, 2, nil},
+		{[]string{"backup", "app", "--compression", "zstd", "--compression-level", "19", "--allow", "admin", "--dry-run"}, 0, nil},
+		{[]string{"backup", "app", "--compression", "gzip", "--compression-level", "10", "--allow", "admin"}, 2, nil},
+		{[]string{"backup", "app", "--compression", "gzip", "--compression-level", "0", "--allow", "admin"}, 2, nil},
+		{[]string{"backup", "app", "--compression-level", "5", "--allow", "admin"}, 2, nil}, // of which method?
+		{[]string{"backup", "app", "--role", " ", "--allow", "admin"}, 2, nil},
 		{[]string{"backup", "nope", "--allow", "admin"}, 8, nil},
 		{[]string{"backup", "app", "--to", file, "--allow", "admin", "--dry-run"}, 0, nil},
 		{[]string{"backup", "app", "--to", file, "--allow", "admin"}, 0, []string{"dump app"}},
@@ -168,7 +179,11 @@ func TestMaintBackupGlobals(t *testing.T) {
 		}
 	}
 	var ran []string
-	_, env := runDumpTool(t, &ran, "backup-history", "--all")
+	exit, env := runDumpTool(t, &ran, "backup-globals", noPasswords, "--no-comments", "--allow", "admin", "--dry-run")
+	if exit != 0 || !strings.Contains(fmt.Sprint(env), " --no-comments ") {
+		t.Errorf("--no-comments: exit %d, %v", exit, env)
+	}
+	_, env = runDumpTool(t, &ran, "backup-history", "--all")
 	if rows := contextSet(t, env, "backups"); len(rows) != 1 || rows[0][0] != nil || rows[0][1] != "globals" || rows[0][3] != "roles only" {
 		t.Errorf("history %v", rows)
 	}

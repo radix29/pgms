@@ -9301,12 +9301,14 @@
             "schema",
             "data",
             "pre-data",
-            "post-data"
+            "post-data",
+            "pre-data+data",
+            "data+post-data"
           ],
           "default": "all",
           "negation": null,
           "env": null,
-          "help": "Definitions and data, or one of them; post-data is indexes, constraints, triggers and rules, pre-data the other definitions"
+          "help": "Definitions and data, or part of them; post-data is indexes, constraints, triggers and rules, pre-data the other definitions"
         },
         {
           "name": "--compression",
@@ -9322,6 +9324,16 @@
           "negation": null,
           "env": null,
           "help": "Compression; default pg_dump's (gzip for custom and directory). lz4 and zstd need pg_dump 16"
+        },
+        {
+          "name": "--compression-level",
+          "short": null,
+          "type": "int",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "Level of --compression, default the method's: gzip 1 to 9, lz4 1 to 12, zstd 1 to 22"
         },
         {
           "name": "--jobs",
@@ -9384,6 +9396,16 @@
           "help": "Leave these tables' rows out (a pg_dump pattern; repeat for more)"
         },
         {
+          "name": "--inserts",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-inserts",
+          "env": null,
+          "help": "Write rows as INSERT commands, not COPY: slower to restore (needs --contents that hold rows)"
+        },
+        {
           "name": "--no-privileges",
           "short": null,
           "type": "bool",
@@ -9394,6 +9416,16 @@
           "help": "Leave GRANT and REVOKE out"
         },
         {
+          "name": "--no-comments",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-no-comments",
+          "env": null,
+          "help": "Leave COMMENT ON out"
+        },
+        {
           "name": "--no-owner",
           "short": null,
           "type": "bool",
@@ -9401,7 +9433,17 @@
           "default": false,
           "negation": "--no-no-owner",
           "env": null,
-          "help": "Leave ownership out (plain format; an archive's is maint restore's choice, as the next three)"
+          "help": "Leave ownership out (plain format; an archive's is maint restore's choice, as the next four)"
+        },
+        {
+          "name": "--no-tablespaces",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-no-tablespaces",
+          "env": null,
+          "help": "Leave tablespaces out: everything goes to the default one (plain format)"
         },
         {
           "name": "--clean",
@@ -9432,6 +9474,16 @@
           "negation": "--no-create",
           "env": null,
           "help": "Create the database and connect to it (plain format)"
+        },
+        {
+          "name": "--role",
+          "short": null,
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "Dump as this role (SET ROLE), its name exact"
         },
         {
           "name": "--init",
@@ -9652,6 +9704,16 @@
           "negation": "--no-no-privileges",
           "env": null,
           "help": "Leave GRANT and REVOKE out (tablespaces, parameters)"
+        },
+        {
+          "name": "--no-comments",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-no-comments",
+          "env": null,
+          "help": "Leave COMMENT ON out (roles, tablespaces)"
         }
       ],
       "examples": [
@@ -10103,12 +10165,14 @@
             "schema",
             "data",
             "pre-data",
-            "post-data"
+            "post-data",
+            "pre-data+data",
+            "data+post-data"
           ],
           "default": "all",
           "negation": null,
           "env": null,
-          "help": "What of the archive to restore; data and post-data need its tables there already"
+          "help": "What of the archive to restore; data, post-data and data+post-data need its tables there already"
         },
         {
           "name": "--disable-triggers",

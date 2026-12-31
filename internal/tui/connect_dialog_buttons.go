@@ -16,7 +16,7 @@ import (
 // field: libpq's defaults (the local socket, the operating-system user) are
 // a connection, as a bare psql is.
 func (d *ConnectDialog) setButtons() {
-	historyEnabled := func() bool { return !d.connecting && !d.usingEntra() && d.history.Selected() >= 0 }
+	historyEnabled := func() bool { return !d.connecting && d.history.Selected() >= 0 }
 	idle := func() bool { return !d.connecting }
 	group := widgets.NewButtonGroup([]widgets.ButtonAction{
 		{ID: connectBtnDelete, Label: "Delete", Enabled: func() bool { return historyEnabled() && !d.newRow(d.history.Selected()) },
@@ -101,14 +101,12 @@ func (d *ConnectDialog) newProfileClash(name, key string) error {
 }
 
 // connectOptions is what Connect dials and, on success, saves: the form, plus
-// in New the profile name Profile... gave it (AddOrUpdate keeps it). Not for
-// Entra, which is never saved: the name would only refuse a Connect by a key
-// History, hidden then, could not offer. Nor for a form naming no server
-// (Profile... is disabled there too): libpq's defaults would take a name
-// given to another connection the row once held.
+// in New the profile name Profile... gave it (AddOrUpdate keeps it). Not for a form
+// naming no server (Profile... is disabled there too): libpq's defaults would
+// take a name given to another connection the row once held.
 func (d *ConnectDialog) connectOptions() (config.Connection, error) {
 	opts, err := d.currentOptions()
-	if err == nil && d.isNew && d.newProfile != "" && !d.usingEntra() && !d.noServerTyped() {
+	if err == nil && d.isNew && d.newProfile != "" && !d.noServerTyped() {
 		opts.Profile, opts.MaxAllow = d.newProfile, d.newAllow
 	}
 	return opts, err

@@ -58,6 +58,11 @@ func (lv *LogViewer) detailLines(row logRow, w int) []string {
 	// The row's own file: with several merged this is the only place a row
 	// names its file at full width.
 	field("File", row.file)
+	if row.audit != nil {
+		for _, f := range auditFields(row.audit) {
+			field(f[0], f[1])
+		}
+	}
 	text := func(label, v string, pos int) {
 		if v == "" {
 			return
@@ -76,6 +81,9 @@ func (lv *LogViewer) detailLines(row logRow, w int) []string {
 		// In place of the texts it is read from: the Detail has the same
 		// without the names, the Hint points a client to this very log.
 		lines = append(lines, deadlockLines(d, w)...)
+	} else if a := row.audit; a != nil {
+		text("Audited statement", a.Statement, 0)
+		text("Parameters", a.Parameters, 0)
 	} else {
 		text("Message", e.Message, 0)
 		text("Detail", e.Detail, 0)

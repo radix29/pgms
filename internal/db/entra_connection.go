@@ -39,6 +39,10 @@ type EntraConfig struct {
 	pool               *pgxpool.Config
 }
 
+// Connection is the validated connection as a saved entry holds it: the target
+// and the sign-in's settings, no password or token.
+func (c *EntraConfig) Connection() config.Connection { return c.connection }
+
 // ConnectTimeout bounds the database phase, including preview compute startup.
 func (c *EntraConfig) ConnectTimeout() time.Duration {
 	if c != nil && c.fabric {
@@ -99,7 +103,10 @@ func ValidateEntra(draft EntraDraft) (*EntraConfig, error) {
 	c = config.Connection{
 		AuthMethod: c.AuthMethod, Host: host, Port: c.Port,
 		Database: c.Database, User: c.User, SSLMode: pgmo.SSLModeVerifyFull,
-		SSLRootCert: c.SSLRootCert,
+		SSLRootCert: c.SSLRootCert, TenantID: tenant, ClientID: client,
+	}
+	if fabric {
+		c.TokenScope = strings.TrimSpace(draft.TokenScope)
 	}
 	cfg := &EntraConfig{connection: c, tenantID: tenant, clientID: client, scope: scope, fabric: fabric}
 	ca := c.SSLRootCert
@@ -266,7 +273,7 @@ func (o *entraOwner) check(ctx context.Context, now time.Time, validity bool) er
 
 // IsEntra also treats unknown runtime markers as nonordinary, failing closed.
 func (sc *ServerConn) IsEntra() bool {
-	return sc != nil && (sc.Opts.AuthMethod != config.AuthPassword || sc.entra != nil)
+	return sc != nil && (!sc.Opts.AuthMethod.Ordinary() || sc.entra != nil)
 }
 
 // WorkspaceKey is a runtime identity for Entra; ordinary connections return "".
@@ -322,7 +329,7 @@ func ConnectEntra(ctx context.Context, cfg *EntraConfig, token *EntraToken, role
 // An ordinary request is Connect, on the server parent is on when only the
 // database differs (pinnedOptions).
 func ConnectChild(ctx context.Context, parent *ServerConn, opts config.Connection, role Role) (*ServerConn, error) {
-	if !parent.IsEntra() && opts.AuthMethod == config.AuthPassword {
+	if !parent.IsEntra() && opts.AuthMethod.Ordinary() {
 		same := opts
 		if parent != nil {
 			same.Database = parent.Opts.Database

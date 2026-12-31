@@ -76,23 +76,42 @@ const (
 	ContentsData                     // --data-only
 	ContentsPreData                  // --section=pre-data: definitions but indexes, constraints, triggers and rules
 	ContentsPostData                 // --section=post-data: those
+	// Two sections at once. The third pair, pre-data and post-data, is
+	// ContentsSchema.
+	ContentsPreDataData  // the tables filled, without what ContentsPostData adds
+	ContentsDataPostData // the rest once ContentsPreData is there
 )
 
 // contentsFlags are the contents' arguments, pg_dump's and pg_restore's alike,
 // by Contents.
-var contentsFlags = [...]string{"", "--schema-only", "--data-only", "--section=pre-data", "--section=post-data"}
+var contentsFlags = [...][]string{
+	ContentsAll:          nil,
+	ContentsSchema:       {"--schema-only"},
+	ContentsData:         {"--data-only"},
+	ContentsPreData:      {"--section=pre-data"},
+	ContentsPostData:     {"--section=post-data"},
+	ContentsPreDataData:  {"--section=pre-data", "--section=data"},
+	ContentsDataPostData: {"--section=data", "--section=post-data"},
+}
 
-// arg is c's argument, "" for everything.
-func (c Contents) arg() (string, error) {
+// args are c's arguments, none for everything.
+func (c Contents) args() ([]string, error) {
 	if c < 0 || int(c) >= len(contentsFlags) {
-		return "", fmt.Errorf("unknown contents %d", c)
+		return nil, fmt.Errorf("unknown contents %d", c)
 	}
 	return contentsFlags[c], nil
 }
 
 // NeedsTables reports whether c restores into tables that must be there
 // already: it holds none itself.
-func (c Contents) NeedsTables() bool { return c == ContentsData || c == ContentsPostData }
+func (c Contents) NeedsTables() bool {
+	return c == ContentsData || c == ContentsPostData || c == ContentsDataPostData
+}
+
+// HasRows reports whether a dump of c holds table rows.
+func (c Contents) HasRows() bool {
+	return c != ContentsSchema && c != ContentsPreData && c != ContentsPostData
+}
 
 // The compression methods (DumpOptions.Compression). The zero value is
 // pg_dump's default: gzip for the custom and directory formats, none for
@@ -104,6 +123,33 @@ const (
 	CompressLZ4     = "lz4"
 	CompressZstd    = "zstd"
 )
+
+// MaxCompressionLevel is the highest level of a compression method, whose
+// lowest is 1; 0 for one that takes no level, CompressDefault among them: its
+// method depends on the format.
+func MaxCompressionLevel(method string) int {
+	switch method {
+	case CompressGzip:
+		return 9
+	case CompressLZ4:
+		return 12
+	case CompressZstd:
+		return 22 // and negative ones, faster than 1, not offered
+	}
+	return 0
+}
+
+// CheckCompressionLevel is why level is not one of method's; nil when it is.
+func CheckCompressionLevel(method string, level int) error {
+	top := MaxCompressionLevel(method)
+	switch {
+	case top == 0:
+		return errors.New("a compression level needs gzip, lz4 or zstd compression")
+	case level < 1 || level > top:
+		return fmt.Errorf("%s's compression level is a number from 1 to %d", method, top)
+	}
+	return nil
+}
 
 // DumpOptions are what Dump passes pg_dump.
 type DumpOptions struct {
@@ -131,17 +177,34 @@ type DumpOptions struct {
 	// The dump is in it, as pg_dump's default, unless a pattern holds a
 	// character past ASCII (encodingArgs).
 	Encoding string
+	// Inserts writes the rows as INSERT commands instead of COPY (--inserts),
+	// in every format: a restore is much slower, but another database system
+	// can read a plain script of them, and one bad row fails alone. It needs
+	// Contents that hold rows.
+	Inserts bool
 	// NoPrivileges leaves out GRANT and REVOKE (--no-privileges).
 	NoPrivileges bool
-	// NoOwner leaves out ownership (--no-owner), Clean drops each object
+	// NoComments leaves out COMMENT ON (--no-comments): of an archive too,
+	// whose restore then has none to put back.
+	NoComments bool
+	// NoOwner leaves out ownership (--no-owner), NoTablespaces the
+	// tablespaces, everything going to the default one of where the script
+	// runs (--no-tablespaces), Clean drops each object
 	// before creating it (--clean), with IF EXISTS when IfExists is set
 	// (--if-exists, which needs Clean), and Create starts the script with
 	// CREATE DATABASE and a connection to it (--create): FormatPlain only.
 	// pg_dump ignores them for an archive, whose restore decides them
 	// (RestoreOptions).
-	NoOwner, Clean, IfExists, Create bool
+	NoOwner, NoTablespaces, Clean, IfExists, Create bool
 	// Compression is one of the Compress constants.
 	Compression string
+	// CompressionLevel is Compression's level (CheckCompressionLevel), 0 for
+	// the method's own default.
+	CompressionLevel int
+	// Role is the role dumped as (--role: SET ROLE once connected), its exact
+	// name; "" is the connected one. It needs to read what is dumped, and the
+	// connected one to be a member of it or a superuser.
+	Role string
 	// Progress, when set, receives each --verbose line without its
 	// "pg_dump: " prefix ("dumping contents of table \"public.t\""), on the
 	// run's own goroutine.
@@ -200,19 +263,19 @@ func (c *Client) dumpArgs(o DumpOptions, path string) ([]string, error) {
 	case o.Jobs > 1:
 		args = append(args, "--jobs="+strconv.Itoa(o.Jobs))
 	}
-	contents, err := o.Contents.arg()
+	contents, err := o.Contents.args()
 	if err != nil {
 		return nil, err
 	}
-	if contents != "" {
-		args = append(args, contents)
-	}
+	args = append(args, contents...)
 	if err := o.CheckSwitches(); err != nil {
 		return nil, err
 	}
 	args = appendFlags(args, []flagArg{
+		{o.Inserts, "--inserts"},
 		{o.Create, "--create"}, {o.Clean, "--clean"}, {o.IfExists, "--if-exists"},
 		{o.NoOwner, "--no-owner"}, {o.NoPrivileges, "--no-privileges"},
+		{o.NoComments, "--no-comments"}, {o.NoTablespaces, "--no-tablespaces"},
 	})
 	comp, err := c.compressArg(o)
 	if err != nil {
@@ -242,7 +305,18 @@ func (c *Client) dumpArgs(o DumpOptions, path string) ([]string, error) {
 			}
 		}
 	}
-	return append(append(args, o.encodingArgs()...), "--verbose"), nil
+	return append(append(args, o.sessionArgs()...), "--verbose"), nil
+}
+
+// sessionArgs are the arguments a pattern's matches depend on: the encoding it
+// is sent in, and the role, whose search path and schema privileges say which
+// tables an unqualified one reaches.
+func (o DumpOptions) sessionArgs() []string {
+	args := o.encodingArgs()
+	if o.Role != "" {
+		args = append(args, "--role="+o.Role)
+	}
+	return args
 }
 
 // encodingArgs is --encoding=UTF8 where a pattern needs it: pg_dump sends the
@@ -264,17 +338,21 @@ func (o DumpOptions) encodingArgs() []string {
 	return nil
 }
 
-// CheckSwitches is why o's plain script switches do not go together, or with
-// its format and contents; nil when they do.
+// CheckSwitches is why o's switches do not go together, or with its format,
+// contents and compression; nil when they do.
 func (o DumpOptions) CheckSwitches() error {
 	switch {
-	case o.Format != FormatPlain && (o.NoOwner || o.Clean || o.IfExists || o.Create):
-		return errors.New("--no-owner, --clean, --if-exists and --create are for the plain format: " +
+	case o.Format != FormatPlain && (o.NoOwner || o.NoTablespaces || o.Clean || o.IfExists || o.Create):
+		return errors.New("--no-owner, --no-tablespaces, --clean, --if-exists and --create are for the plain format: " +
 			"an archive's are chosen when it is restored")
 	case o.IfExists && !o.Clean:
 		return errors.New("--if-exists needs --clean")
 	case o.Clean && o.Contents == ContentsData:
 		return errCleanDataOnly
+	case o.Inserts && !o.Contents.HasRows(): // pg_dump ignores it
+		return errors.New("--inserts is how rows are written, and these contents hold none")
+	case o.CompressionLevel != 0:
+		return CheckCompressionLevel(o.Compression, o.CompressionLevel)
 	}
 	return nil
 }
@@ -327,13 +405,21 @@ func (c *Client) compressArg(o DumpOptions) (string, error) {
 		return "", errors.New("the tar format cannot be compressed")
 	}
 	if c.Major >= 16 {
-		return "--compress=" + o.Compression, nil
+		arg := "--compress=" + o.Compression
+		if o.CompressionLevel != 0 {
+			arg += ":" + strconv.Itoa(o.CompressionLevel)
+		}
+		return arg, nil
 	}
 	switch o.Compression {
 	case CompressNone:
 		return "--compress=0", nil
 	case CompressGzip:
-		return "--compress=6", nil // pg_dump's own gzip default
+		level := o.CompressionLevel
+		if level == 0 {
+			level = 6 // pg_dump's own gzip default
+		}
+		return "--compress=" + strconv.Itoa(level), nil
 	}
 	return "", fmt.Errorf("%s compression needs pg_dump 16 or later (this is %s)", o.Compression, c)
 }

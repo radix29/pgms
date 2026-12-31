@@ -146,9 +146,10 @@ func TestLiveDump(t *testing.T) {
 	dir := t.TempDir()
 	for _, o := range []DumpOptions{
 		{Format: FormatCustom, Path: filepath.Join(dir, "a.dump")},
-		{Format: FormatDirectory, Path: filepath.Join(dir, "d"), Jobs: 2, Compression: CompressLZ4},
+		{Format: FormatDirectory, Path: filepath.Join(dir, "d"), Jobs: 2, Compression: CompressLZ4, CompressionLevel: 3},
+		{Format: FormatCustom, Path: filepath.Join(dir, "z.dump"), Contents: ContentsSchema, Compression: CompressZstd, CompressionLevel: 22},
 		{Format: FormatTar, Path: filepath.Join(dir, "a.tar"), Contents: ContentsSchema},
-		{Format: FormatPlain, Path: filepath.Join(dir, "a.sql.gz"), Compression: CompressGzip,
+		{Format: FormatPlain, Path: filepath.Join(dir, "a.sql.gz"), Compression: CompressGzip, CompressionLevel: 1,
 			Schemas: []string{"public"}, ExcludeTables: []string{"*.nosuch*"}},
 	} {
 		var lines int
@@ -370,6 +371,19 @@ func TestLiveDumpGlobals(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer srv.Pool().Exec(context.Background(), "DROP ROLE "+role)
+	if _, err := srv.Pool().Exec(ctx, "COMMENT ON ROLE "+role+" IS 'probe'"); err != nil {
+		t.Fatal(err)
+	}
+	for _, noComments := range []bool{false, true} {
+		o := GlobalsOptions{Globals: GlobalsRoles, NoComments: noComments, Path: filepath.Join(dir, "c"+strconv.FormatBool(noComments)+".sql")}
+		if _, err := c.DumpGlobals(ctx, co, srv.Version(), o); err != nil {
+			t.Fatalf("%+v: %v", o, err)
+		}
+		b, _ := os.ReadFile(o.Path)
+		if !strings.Contains(string(b), "CREATE ROLE "+role) || strings.Contains(string(b), "COMMENT ON ROLE "+role) == noComments {
+			t.Errorf("%+v: the role or its comment is wrong", o)
+		}
+	}
 	low := co
 	low.ConnString += " options='-c role=" + role + "'"
 	path := filepath.Join(dir, "low.sql")

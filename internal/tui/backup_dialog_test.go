@@ -148,15 +148,50 @@ func TestBackupFormRules(t *testing.T) {
 		t.Errorf("plain zstd: dest %q", d.fDest.Value())
 	}
 
+	// A level, of a method that has them: checked, and unread once greyed.
+	for _, c := range []struct{ method, level, want string }{
+		{dump.CompressZstd, "", "--compress=zstd "},
+		{dump.CompressZstd, "19", "--compress=zstd:19 "},
+		{dump.CompressGzip, "19", "from 1 to 9"},
+		{dump.CompressGzip, "0", "from 1 to 9"},
+		{dump.CompressNone, "19", "--compress=none "},
+		{dump.CompressDefault, "19", "--file="},
+		{dump.CompressZstd, "", "--compress=zstd "},
+	} {
+		compress(c.method)
+		d.fLevel.SetValue(c.level)
+		d.validate()
+		if !strings.Contains(d.status, c.want) || d.statusErr != strings.HasPrefix(c.want, "from") {
+			t.Errorf("%q level %q: %q", c.method, c.level, d.status)
+		}
+		if want := c.method != dump.CompressNone && c.method != dump.CompressDefault; d.fLevel.Enabled() != want {
+			t.Errorf("%q: Level enabled is %v", c.method, !want)
+		}
+	}
+
+	// The role, folded as typed SQL would be.
+	for typed, want := range map[string]string{"App_Owner": " --role=app_owner ", `"App_Owner"`: " --role=App_Owner "} {
+		d.fRole.SetValue(typed)
+		if d.validate(); !strings.Contains(d.status, want) {
+			t.Errorf("role %q: %q", typed, d.status)
+		}
+	}
+	d.fRole.SetValue(" ")
+	if d.validate(); strings.Contains(d.status, "--role") {
+		t.Errorf("blank role: %q", d.status)
+	}
+
 	// What only a plain script holds, reaching pg_dump; gone with the format.
 	d.cbNoOwner.SetChecked(true)
+	d.cbNoComm.SetChecked(true)
+	d.cbNoTblspc.SetChecked(true)
 	d.cbCreate.SetChecked(true)
 	d.cbClean.SetChecked(true)
 	d.syncForm()
 	d.cbIfExists.SetChecked(true)
 	d.fExData.SetValue("log*")
 	d.validate()
-	if !strings.Contains(d.status, " --create --clean --if-exists --no-owner ") || !strings.Contains(d.status, "--exclude-table-data=") {
+	if !strings.Contains(d.status, " --create --clean --if-exists --no-owner --no-comments --no-tablespaces ") || !strings.Contains(d.status, "--exclude-table-data=") {
 		t.Errorf("plain switches: %q", d.status)
 	}
 	d.contentsChoice.Select(dump.ContentsData)
@@ -164,10 +199,31 @@ func TestBackupFormRules(t *testing.T) {
 	if d.cbClean.Enabled() || d.cbIfExists.Checked() || !d.cbNoOwner.Checked() {
 		t.Error("--clean offered for data only")
 	}
+	// Rows as INSERTs: any format, but only where there are rows.
+	d.cbInserts.SetChecked(true)
+	if d.validate(); !strings.Contains(d.status, " --data-only --inserts ") {
+		t.Errorf("--inserts: %q", d.status)
+	}
+	d.contentsChoice.Select(dump.ContentsPreData)
+	d.syncForm()
+	if d.cbInserts.Enabled() || d.cbInserts.Checked() {
+		t.Error("--inserts offered for contents without rows")
+	}
+	d.contentsChoice.Select(dump.ContentsPreDataData)
+	d.syncForm()
+	if d.validate(); !d.cbInserts.Enabled() || !d.cbClean.Enabled() || !strings.Contains(d.status, " --section=pre-data --section=data ") {
+		t.Errorf("two sections: %q", d.status)
+	}
 	d.contentsChoice.Select(dump.ContentsAll)
 	format(dump.FormatCustom)
+	if !d.cbInserts.Enabled() {
+		t.Error("--inserts greyed for an archive")
+	}
 	if d.cbNoOwner.Enabled() || d.cbNoOwner.Checked() || d.cbCreate.Checked() || d.cbClean.Enabled() || !d.cbNoPriv.Enabled() {
 		t.Error("a plain script's switches kept for an archive")
+	}
+	if d.cbNoTblspc.Enabled() || d.cbNoTblspc.Checked() || !d.cbNoComm.Enabled() || !d.cbNoComm.Checked() {
+		t.Error("an archive leaves out comments, not tablespaces")
 	}
 
 	// A destination the user typed survives a change of format.

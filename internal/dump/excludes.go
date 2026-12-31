@@ -53,7 +53,7 @@ func (c *Client) UnmatchedExcludes(ctx context.Context, co pgmo.ConnectionOption
 	co.Database = dbName
 	var unmatched []string
 	for left := o.excludePatterns(); len(left) > 0; {
-		i, err := c.firstUnmatched(ctx, co, left, o.encodingArgs())
+		i, err := c.firstUnmatched(ctx, co, left, o.sessionArgs())
 		if err != nil {
 			return nil, err
 		}
@@ -67,9 +67,9 @@ func (c *Client) UnmatchedExcludes(ctx context.Context, co pgmo.ConnectionOption
 }
 
 // firstUnmatched is the index of the pattern pg_dump says matches nothing, -1
-// when each matches something. encoding is the dump's encodingArgs.
-func (c *Client) firstUnmatched(ctx context.Context, co pgmo.ConnectionOptions, patterns []excludePattern, encoding []string) (int, error) {
-	args := append([]string{"--schema-only", "--strict-names", "--verbose"}, encoding...)
+// when each matches something. session is the dump's sessionArgs.
+func (c *Client) firstUnmatched(ctx context.Context, co pgmo.ConnectionOptions, patterns []excludePattern, session []string) (int, error) {
+	args := append([]string{"--schema-only", "--strict-names", "--verbose"}, session...)
 	for _, p := range patterns {
 		args = append(args, p.flag+p.pattern)
 	}

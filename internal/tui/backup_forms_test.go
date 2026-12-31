@@ -46,8 +46,12 @@ func wantOnScreen(t *testing.T, s *tuikittest.Screen, texts ...string) {
 // status below: nothing is scrolled off.
 func TestBackupFormsFit80x24(t *testing.T) {
 	_, b, _ := backupFixture(t, nil)
-	wantOnScreen(t, showOn(b, 80, 24), "Server:", "Database:", "Jobs:", "Compression:", "Destination (on",
-		"[ Browse ]", "Exclude tables:", "Exclude data of:", "Comma-separated", "(--no-privileges)", "(--if-exists)", "Ready: pg_dump 99.1", "[ Start Backup ]")
+	wantOnScreen(t, showOn(b, 80, 24), "Server:", "Database:", "v]  As role: [              ]", "Jobs:", "[ ] INSERTs", "Compress:", "Level:", "Destination (on",
+		"[ Browse ]", "Exclude tables:", "Exclude data of:", "Comma-separated", "(--no-privileges)", "(--no-tablespaces)", "(--if-exists)", "Ready: pg_dump 99.1", "[ Start Backup ]")
+
+	// The fullest line, beside the longest contents: nothing cut or stacked.
+	b.contentsChoice.Select(dump.ContentsPostData)
+	wantOnScreen(t, showOn(b, 80, 24), "[Post-data section v] Compress: [Default v] Level: [  ]")
 
 	r := newRestoreFixture(t, pgmo.PostgreSQL18, "app").d
 	wantOnScreen(t, showOn(r, 80, 24), "Server:", "Backup file or folder", "[ Browse ]", "[ History ]",
@@ -55,7 +59,7 @@ func TestBackupFormsFit80x24(t *testing.T) {
 
 	_, g, _ := globalsFixture(t, probedConn(t, 180000))
 	wantOnScreen(t, showOn(g, 80, 24), "Server:", "Contents:", "--no-role-passwords", globalsSuperuserNote,
-		"--no-privileges", "[ Browse ]", globalsNote, "Ready: pg_dumpall 99.1", "[ Start Backup ]")
+		"--no-privileges", "--no-comments", "[ Browse ]", globalsNote, "Ready: pg_dumpall 99.1", "[ Start Backup ]")
 }
 
 // Tab walks the enabled fields and the button row as one ring, over what the
@@ -90,12 +94,13 @@ func TestBackupFormsTabRing(t *testing.T) {
 
 	_, b, _ := backupFixture(t, nil)
 	showOn(b, 80, 24)
-	check("Back Up, Jobs greyed", walk(b, b.Form, tcell.KeyTab), b.ddFormat, b.ddContents, b.ddCompress,
-		b.fDest, b.btnBrowse, b.fSchemas, b.fExSchemas, b.fTables, b.fExTables, b.fExData, b.cbNoPriv)
+	check("Back Up, Jobs greyed", walk(b, b.Form, tcell.KeyTab), b.fRole, b.ddFormat, b.cbInserts, b.ddContents, b.ddCompress,
+		b.fDest, b.btnBrowse, b.fSchemas, b.fExSchemas, b.fTables, b.fExTables, b.fExData, b.cbNoPriv, b.cbNoComm)
 	b.formatChoice.Select(dump.FormatDirectory)
+	b.compressChoice.Select(dump.CompressZstd)
 	b.syncForm()
-	check("Back Up, reversed", walk(b, b.Form, tcell.KeyBacktab), b.cbNoPriv, b.fExData, b.fExTables, b.fTables, b.fExSchemas,
-		b.fSchemas, b.btnBrowse, b.fDest, b.ddCompress, b.ddContents, b.fJobs, b.ddFormat, b.ddDatabase)
+	check("Back Up, reversed", walk(b, b.Form, tcell.KeyBacktab), b.cbNoComm, b.cbNoPriv, b.fExData, b.fExTables, b.fTables, b.fExSchemas,
+		b.fSchemas, b.btnBrowse, b.fDest, b.fLevel, b.ddCompress, b.ddContents, b.cbInserts, b.fJobs, b.ddFormat, b.fRole, b.ddDatabase)
 
 	r := newRestoreFixture(t, pgmo.PostgreSQL18, "app").d
 	showOn(r, 80, 24)
@@ -108,7 +113,7 @@ func TestBackupFormsTabRing(t *testing.T) {
 	sc, _ := opFake(t)
 	_, g, _ := globalsFixture(t, sc)
 	showOn(g, 80, 24)
-	check("Globals", walk(g, g.Form, tcell.KeyTab), g.cbNoPasswd, g.cbNoPriv, g.fDest, g.btnBrowse)
+	check("Globals", walk(g, g.Form, tcell.KeyTab), g.cbNoPasswd, g.cbNoPriv, g.cbNoComm, g.fDest, g.btnBrowse)
 }
 
 // A pick made with the keyboard applies the format's rules at once.

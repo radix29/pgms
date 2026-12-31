@@ -343,7 +343,7 @@ an empty list.
 | Command | Answer |
 |---|---|
 | `profile list [--all]` | One row per profile: `name`, `kind` (`profile`, or `recent` with `--all`), `host`, `port`, `database`, `user`, `service`, `max_allow`, `password` (`saved`, `none`, `unreadable` — never the password) |
-| `profile show <name>` | The record: `name`, `kind`, `generatedName`, `host`, `port`, `database`, `user`, `service`, `sslmode`, `sslrootcert`, `extraProperties` (the Custom Properties' keys only: a value may be a secret), `maxAllow`, `password` |
+| `profile show <name>` | The record: `name`, `kind`, `generatedName`, `host`, `port`, `database`, `user`, `service`, `authMethod` (the Connect dialog's label), `sslmode`, `sslrootcert`, `extraProperties` (the Custom Properties' keys only: a value may be a secret), `maxAllow`, `password` |
 | `profile test <name>` | Connects as every command will and reports `profile`, `address` (the host and port the connection resolved to), `inRecovery`, `managedService`, `serverVersion`, `role`, `connectedDatabase`, `passwordSource`, `maxAllow`, `latencyMs` |
 
 ## Connecting
@@ -388,9 +388,12 @@ They are options of the commands that connect, not globals: `pgms version
   environment variable — or one that weakens TLS (`--sslmode` lower than
   saved, another `--sslrootcert`) leaves the saved password out, with a
   warning. The database and a stronger `--sslmode` keep it.
-- **Entra sign-in is refused**: Browser and Device Code prompt a person,
-  and the TUI never saves them; a saved connection always dials with
-  ordinary authentication.
+- **An Entra profile is refused** (`UNSUPPORTED`): Browser and Device Code
+  prompt a person.
+- **An AWS IAM or Google IAM profile** makes its own token (`passwordSource`
+  `aws-iam` or `google-iam`). Its host, port, user, service and TLS cannot be
+  overridden, except by a stronger `--sslmode`, nor a password given
+  (`USAGE_ERROR`). There is no option for either sign-in without a profile.
 - The session's `application_name` is `pgMS - CLI`.
 - **A run held at `read` sends `default_transaction_read_only=on`** (§
   Safety) as a startup parameter. A pooler that refuses startup parameters
@@ -1962,17 +1965,20 @@ command line. No Microsoft Entra sign-in. Gated as § Writing commands.
 
 | Command | Does |
 |---|---|
-| `maint backup <database> [--to <path>] [--format custom\|directory\|tar\|plain] [--contents all\|schema\|data\|pre-data\|post-data] [--compression …] [--jobs n] [--schema\|--exclude-schema\|--table\|--exclude-table\|--exclude-table-data <pattern>]… [--no-privileges] [--no-owner] [--create] [--clean] [--if-exists]` | Dumps the database |
-| `maint backup-globals [--to <path>] [--contents all\|roles\|tablespaces] [--no-role-passwords] [--no-privileges]` | Dumps the cluster's roles and tablespaces |
+| `maint backup <database> [--to <path>] [--format custom\|directory\|tar\|plain] [--contents all\|schema\|data\|pre-data\|post-data\|pre-data+data\|data+post-data] [--compression none\|gzip\|lz4\|zstd] [--compression-level n] [--jobs n] [--schema\|--exclude-schema\|--table\|--exclude-table\|--exclude-table-data <pattern>]… [--inserts] [--no-privileges] [--no-comments] [--no-owner] [--no-tablespaces] [--create] [--clean] [--if-exists] [--role <role>]` | Dumps the database |
+| `maint backup-globals [--to <path>] [--contents all\|roles\|tablespaces] [--no-role-passwords] [--no-privileges] [--no-comments]` | Dumps the cluster's roles and tablespaces |
 | `maint backup-history [<database>\|--all] [--last] [--since <time>] [--top n]` | Reads the local backup history |
 | `maint restore <database> --from <path> [--create] [--clean] [--if-exists] [--single-transaction] [--jobs n] [--contents …] [--disable-triggers] [--role <role>] [--no-owner] [--no-privileges] [--no-comments] [--no-tablespaces]` | Restores an archive |
 
 - `backup` without `--to` writes `<database>_<yyyymmdd_hhmmss>.<ext>` in the
   current directory. An existing file is exit 2 unless `--init --confirm
   <database>`, the one `--confirm` checked before connecting. A directory dump
-  takes an absent or empty folder. `--no-owner`, `--create`, `--clean` and
-  `--if-exists` are for `--format plain` (exit 2): an archive's are
-  `restore`'s. An exclude pattern that matches nothing is a warning, not
+  takes an absent or empty folder. `--no-owner`, `--no-tablespaces`,
+  `--create`, `--clean` and `--if-exists` are for `--format plain` (exit 2): an archive's are
+  `restore`'s. `--inserts` writes the rows as `INSERT` commands, in any format;
+  with `--contents` that hold no rows it is exit 2. `--compression-level` needs a
+  `--compression` method that has levels: gzip 1–9, lz4 1–12, zstd 1–22 (else
+  exit 2). `--role` dumps with that role's privileges (`SET ROLE`). An exclude pattern that matches nothing is a warning, not
   checked on a dry run; an included one fails the dump. Record: `database`, `to`, `format`,
   `contents`, `client`, `dryRun`, then `command` (dry run) or `sizeBytes`,
   `start`, `finish`.
@@ -1999,7 +2005,7 @@ command line. No Microsoft Entra sign-in. Gated as § Writing commands.
   `format`, `sourceDatabase`, `entries`, `createsDatabase`, `client`,
   `dryRun`, and on a dry run `sql` (the `CREATE DATABASE`) and `command`.
   A failed run keeps what was restored, unless `--single-transaction`.
-  `--contents data` and `post-data` need the tables there: not with
+  `--contents data`, `post-data` and `data+post-data` need the tables there: not with
   `--create` (exit 2), and a missing database is `NOT_FOUND`.
   `--disable-triggers` is for `--contents data` (exit 2) and needs a superuser.
 

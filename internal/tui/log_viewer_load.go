@@ -298,7 +298,8 @@ func (t *logTail) rows(entries []*pgmo.LogEntry) []logRow {
 		} else {
 			t.last = at
 		}
-		out = append(out, logRow{entry: e, file: t.file.Name, at: at, deadlock: serverlog.DecodeDeadlock(e)})
+		audit, _ := e.Audit()
+		out = append(out, logRow{entry: e, file: t.file.Name, at: at, deadlock: serverlog.DecodeDeadlock(e), audit: audit})
 	}
 	return out
 }

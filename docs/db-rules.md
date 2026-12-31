@@ -88,6 +88,11 @@ PostgreSQL's rules:
     CREATE on its schema too (`gate.InSchemaRenameRights`), which
     `pg_write_all_data` does not stand in for; a type's, a domain's and a part's
     does not. Offered without it until 2026-12-24.
+  - **A managed service's administrator** (`gate.ManagedAdmin`: `rds_superuser`,
+    `azure_pg_admin`, `cloudsqlsuperuser`) is offered what some service allows it
+    in a superuser's place: CREATE TABLESPACE, any extension, CREATE EVENT
+    TRIGGER, CREATE SUBSCRIPTION, dropping a slot, REPLICATION and BYPASSRLS. A
+    new right that is a superuser's alone needs the question asked.
   - **CREATE** (P8.7b, `gate.*CreateRights`): CREATE SCHEMA and a trusted
     extension need CREATE on the database; any other extension, and CREATE
     TABLESPACE, a superuser; CREATE DATABASE CREATEDB; CREATE ROLE
@@ -100,6 +105,13 @@ PostgreSQL's rules:
     no ACL, so the dialog refuses). OWNER/AUTHORIZATION another role needs
     membership in it (16: SET), the server's to refuse. Nobody joins
     `pg_database_owner` (0A000, `Role.IsDatabaseOwnerRole`).
+  - **Logical replication** (P16.3): **CREATE PUBLICATION** needs CREATE on
+    the database and each table's ownership, all tables or a schema's a
+    superuser; its ALTER, RENAME and DROP the ownership alone. **CREATE
+    SUBSCRIPTION** is a superuser's on 15; from 16 pg_create_subscription and
+    CREATE on the database, and a password in the string. Its **RENAME** needs
+    CREATE on the database too (16). **Dropping a slot** needs the REPLICATION
+    attribute, and a slot no process uses.
   - **ALTER SYSTEM** per parameter is the server's own answer
     (`has_parameter_privilege`, pgmo's `Setting.CanAlterSystem`), read with
     the setting: a row it refuses is read-only.

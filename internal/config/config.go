@@ -155,14 +155,77 @@ func (c *Config) SetTreeStyle(t ColorTheme, s TreeStyle) {
 // otherwise.
 const DefaultPort = 5432
 
-// AuthMethod is runtime-only; saved connections always use ordinary authentication.
+// AuthMethod is how a connection gets the password it signs in with. The values
+// are config.json's: never renumber one.
 type AuthMethod int
 
 const (
-	AuthPassword AuthMethod = iota
-	AuthEntraMFA
-	AuthEntraDeviceCode
+	// AuthPassword is PostgreSQL's own: the server picks the method, and a
+	// password comes from the form or libpq's chain.
+	AuthPassword AuthMethod = 0
+	// AuthEntraMFA and AuthEntraDeviceCode sign a person in to Microsoft Entra.
+	AuthEntraMFA        AuthMethod = 1
+	AuthEntraDeviceCode AuthMethod = 2
+	// AuthAWSIAM and AuthGoogleIAM make a short-lived token for each connection
+	// from the credentials the cloud's own tools use, asking nobody.
+	AuthAWSIAM    AuthMethod = 3
+	AuthGoogleIAM AuthMethod = 4
 )
+
+// authMethods is the table of auth methods in Connect-dialog order: the label,
+// and the tag a saved connection's name carries (GeneratedName).
+var authMethods = []struct {
+	method     AuthMethod
+	label, tag string
+}{
+	{AuthPassword, "PostgreSQL", ""},
+	{AuthEntraMFA, "Microsoft Entra MFA", "Entra MFA"},
+	{AuthEntraDeviceCode, "Microsoft Entra Device Code", "Entra Device Code"},
+	{AuthAWSIAM, "AWS IAM (RDS, Aurora)", "AWS IAM"},
+	{AuthGoogleIAM, "Google IAM (Cloud SQL)", "Google IAM"},
+}
+
+// AllAuthMethods returns the auth methods in display order.
+func AllAuthMethods() []AuthMethod {
+	out := make([]AuthMethod, len(authMethods))
+	for i, info := range authMethods {
+		out[i] = info.method
+	}
+	return out
+}
+
+// Label is m's name in the Connect dialog; "Unknown" for a value from a newer or
+// hand-edited config.json, which nothing dials.
+func (m AuthMethod) Label() string {
+	for _, info := range authMethods {
+		if info.method == m {
+			return info.label
+		}
+	}
+	return "Unknown"
+}
+
+// Tag marks m in a saved connection's name, "" for AuthPassword.
+func (m AuthMethod) Tag() string {
+	for _, info := range authMethods {
+		if info.method == m {
+			return info.tag
+		}
+	}
+	return "Unknown"
+}
+
+// Known reports whether m is a method this build has.
+func (m AuthMethod) Known() bool { return m.Label() != "Unknown" }
+
+// IsIAM reports whether m makes its own token from the machine's cloud
+// credentials.
+func (m AuthMethod) IsIAM() bool { return m == AuthAWSIAM || m == AuthGoogleIAM }
+
+// Ordinary reports whether m connects through db.Connect like any other
+// connection, with nobody to ask: false for Entra, and for a method this build
+// does not know.
+func (m AuthMethod) Ordinary() bool { return m == AuthPassword || m.IsIAM() }
 
 // Connection is one saved server connection, the Connect dialog's fields
 // (P7.5). Password is plaintext in memory; Load and Save encrypt at the JSON
@@ -173,7 +236,7 @@ const (
 // typed in the dialog is parsed into these fields, never stored whole, so a
 // password in it is sealed like any other.
 type Connection struct {
-	AuthMethod AuthMethod `json:"-"`
+	AuthMethod AuthMethod `json:"auth_method,omitempty"`
 	Name       string     `json:"name"`
 	// Host is a host name, an IP address, a Unix-domain socket directory or a
 	// comma-separated list of them, as libpq's host.
@@ -192,6 +255,16 @@ type Connection struct {
 	// ExtraProperties is the Custom Properties tab: runtime parameters as
 	// key=value pairs (pgmo.ConnectionOptions.Params).
 	ExtraProperties string `json:"extra_properties,omitempty"`
+	// TenantID, ClientID and TokenScope are an Entra sign-in's settings, each
+	// optional. No token or account is ever saved.
+	TenantID   string `json:"tenant_id,omitempty"`
+	ClientID   string `json:"client_id,omitempty"`
+	TokenScope string `json:"token_scope,omitempty"`
+	// AWSProfile and AWSRegion are AuthAWSIAM's: the shared-configuration
+	// profile and the server's region, each empty for the default (the AWS
+	// SDK's chain; the region in the host name).
+	AWSProfile string `json:"aws_profile,omitempty"`
+	AWSRegion  string `json:"aws_region,omitempty"`
 	// SSH is the route through an SSH bastion; zero for a direct connection.
 	SSH SSHTunnel `json:"ssh,omitzero"`
 
@@ -255,13 +328,17 @@ func ConnectionName(host string, port int, database, user string) string {
 // service it reads ("db1,5432,app,alice (service prod)"). It is the Connect
 // autocomplete label and the dedup key, so it must distinguish any two
 // connections: the service is part of it because its entry may supply the
-// host, port, database and user the fields leave empty. An SSH connection's
+// host, port, database and user the fields leave empty. An auth method other
+// than PostgreSQL's own adds " (AWS IAM)" and the like. An SSH connection's
 // adds " via user@bastion[:port] (auth)", the route that reaches it and how it
 // signs in, so a password and a key profile on one bastion stay apart.
 func (c Connection) GeneratedName() string {
 	name := ConnectionName(c.Host, c.Port, c.Database, c.User)
 	if c.Service != "" {
 		name += " (service " + c.Service + ")"
+	}
+	if tag := c.AuthMethod.Tag(); tag != "" {
+		name += " (" + tag + ")"
 	}
 	if c.UsesSSH() {
 		name += " via " + c.SSH.Endpoint() + " (" + string(c.SSH.Auth) + ")"
@@ -736,11 +813,14 @@ const MaxSavedConnections = 30
 // name moves nothing. A Profile conn brings replaces the match's and is taken,
 // with its MaxAllow, off any other entry holding it (ignoring case). The entry
 // moves to the end (most recent) and the oldest
-// unnamed entries are trimmed to MaxSavedConnections. Runtime-only authentication
-// methods are ignored without touching history or the original saved profile.
+// unnamed entries are trimmed to MaxSavedConnections. A connection whose method
+// this build does not know is ignored. Only AuthPassword saves a password.
 func (c *Config) AddOrUpdate(conn Connection) {
-	if conn.AuthMethod != AuthPassword {
+	if !conn.AuthMethod.Known() {
 		return
+	}
+	if conn.AuthMethod != AuthPassword {
+		conn.Password, conn.RememberPassword = "", false
 	}
 	conn.Name = conn.GeneratedName()
 	// Remember Password off: the entry is saved without a password, and the

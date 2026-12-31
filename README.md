@@ -32,7 +32,8 @@ sudo apt-get update && sudo apt-get install pgms
 
 - **Connect** to PostgreSQL 15 and later: saved connections with history and
   an encrypted password store, libpq service names, `~/.pgpass`, TLS modes
-  (`sslmode`), connection strings and URIs, and an
+  (`sslmode`), Kerberos (a server that says `gss` gets your `kinit` ticket, or
+  your Windows sign-in), connection strings and URIs, and an
   [SSH tunnel](#ssh-tunnel) through a bastion host.
 - **Color themes**: Dark by default; change it in Tools > Options or on the
   Connect dialog.
@@ -56,9 +57,9 @@ sudo apt-get update && sudo apt-get install pgms
   materialized views, indexes (a B-tree's Fragmentation page: leaf density
   and fragmentation from pgstattuple, a recommendation, and Reindex /
   Reindex Concurrently / Analyze at once), functions, procedures,
-  sequences, extensions, tablespaces, foreign servers, user mappings and server settings,
-  and read-only ones for publications (their tables, column lists, row
-  filters and what they publish) and subscriptions (their tables' and sequences' sync
+  sequences, extensions, tablespaces, foreign servers, user mappings, server settings,
+  publications (their tables, column lists, row filters and what they publish)
+  and subscriptions (their connection, options, and tables' and sequences' sync
   state);
   New, Rename, Move to Schema and Delete on every family that has them
   (CASCADE only when ticked), each gated on what the connected role may do.
@@ -100,7 +101,8 @@ sudo apt-get update && sudo apt-get install pgms
   now) and command progress (`pg_stat_progress_*`), and on PostgreSQL 19 lock
   statistics and recovery status, with cancel and terminate; top queries from `pg_stat_statements`;
   the server log, followed as it is written, and the deadlocks it records, each
-  as its cycle: who waited for which lock, held by whom, running what.
+  as its cycle: who waited for which lock, held by whom, running what; with the `pgaudit` extension, its audit records
+  alone, a column for each field.
 - **Notifications**: what a database's sessions `NOTIFY` on the channels you
   choose, shown as it arrives, filtered and exported.
 - **EXPLAIN viewer**: estimated and actual plans as a graph, a tree, JSON,
@@ -112,8 +114,11 @@ sudo apt-get update && sudo apt-get install pgms
 - **Backup and restore** through `pg_dump`, `pg_restore` and `pg_dumpall`: Back Up
   Database... dumps a database to this machine in any of pg_dump's formats
   (custom, directory with parallel jobs, tar, plain SQL), schema or data
-  only, limited to schemas and tables, compressed with gzip, lz4 or zstd,
-  a plain script with or without owners, drops and CREATE DATABASE,
+  only or by section, limited to schemas and tables, compressed with gzip, lz4 or zstd
+  at a chosen level, as another role,
+  its rows as COPY or INSERT commands,
+  with or without privileges and comments, a plain script with or without
+  owners, tablespaces, drops and CREATE DATABASE,
   as a Background Task whose progress is pg_dump's own;
   Restore Database... reads an archive (custom, directory or tar) with
   `pg_restore --list`, then restores it into an existing database, a new one,
@@ -122,18 +127,21 @@ sudo apt-get update && sudo apt-get install pgms
   owners, privileges, comments or tablespaces;
   Back Up Globals... (a server) writes the cluster's roles and tablespaces,
   which a database's dump leaves out, through `pg_dumpall --globals-only`
-  as an SQL script for psql — with or without role passwords.
+  as an SQL script for psql — with or without role passwords,
+  privileges and comments.
   PostgreSQL keeps no record of these runs, so pgMS keeps its own on this
   machine: View Backup History (a database or a server) lists the backups
   it ran, whichever address reached the server; Restore Database...'s History picks an archive from them, and
   Database Properties shows the last one.
-- **Replication** (read-only): the server's Replication folder lists the
+- **Replication**: the server's Replication folder lists the
   cluster's replication slots, each database its Publications and
   Subscriptions, with their settings in Details; Show Dashboard on any of
   them opens the Replication Dashboard — primary or standby and its WAL
   position, the WAL senders and their lag, the slots and the WAL each holds
   back, the subscription workers and their errors, refreshed every few
   seconds; Enter goes from a sender or a subscription to its slot and back.
+  Create, change and delete publications and subscriptions, enable, disable and
+  refresh a subscription, and delete a slot no process uses.
 - **Replication Topology** (read-only): Tools → Replication Topology opens
   a snapshot of selected registered monitoring sessions across servers.
   See [Replication Topology](docs/replication-topology.md) for views,
@@ -169,6 +177,31 @@ go build -o pgms ./cmd/pgms      # pgms.exe on Windows
 To build against local checkouts of `pgmo`, `tuikit` and `gokit`, see
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
+## AWS and Google IAM sign-in
+
+**AWS IAM (RDS, Aurora)** and **Google IAM (Cloud SQL)** in the Connect dialog's
+Authentication make a short-lived token for every connection from the credentials
+already on the machine. Nothing is asked, and no token is saved. History, profiles, query
+windows, SSH tunnels, `pg_dump` and the command line (through a profile) work as with a
+password.
+
+- **AWS** uses the SDK's own chain: environment, `~/.aws` profiles, `aws sso login`,
+  instance and container roles. AWS Profile and AWS Region are optional; the region is
+  read from an RDS endpoint. Host must be the endpoint itself, not a DNS alias, and the
+  role a member of `rds_iam`.
+- **Google** uses Application Default Credentials (`gcloud auth application-default
+  login`, or a service account's file). The token is limited to the database login;
+  pgMS refuses to send one it cannot limit, so not a Compute Engine, Cloud Run or GKE
+  machine's own from the metadata server.
+- Both need TLS. A blank SSL Mode becomes `require`; prefer `verify-full` with the
+  Amazon CA bundle, or `verify-ca` with the Cloud SQL server CA, as Root Certificate.
+
+Neither has been checked against a live cloud server yet.
+
+On a managed server pgMS lists the service's own roles under System Roles, marks its
+own database `(service)`, and offers its administrator role what some service allows
+without SUPERUSER (extensions, event triggers, replication); the server has the last word.
+
 ## Microsoft Entra sign-in
 
 Server-root Connect offers **Microsoft Entra MFA** (browser) and **Microsoft Entra
@@ -193,8 +226,9 @@ TLS; supply a CA through the existing field when necessary. Conflicting driver o
 trust-store environment settings are rejected before sign-in.
 
 Only one Entra attempt/workspace is supported; ordinary workspaces can coexist.
-Entra credentials and fields are unsaved: no profiles/history, connection strings or
-external tools, including `pg_dump`. The in-process scripting engine remains available.
+A successful sign-in is saved to History with its Tenant ID, Client ID and Token Scope,
+and can be named as a profile; tokens and accounts never are, so each Connect signs in
+again. No connection strings, command line or external tools, including `pg_dump`. The in-process scripting engine remains available.
 There is no token renewal: a physical connection needs at least 60 seconds of token
 lifetime, while expiry alone does not close an established session.
 

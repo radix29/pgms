@@ -39,7 +39,7 @@ func TestLiveSwitches(t *testing.T) {
 		t.Skip(err)
 	}
 	suffix := strconv.FormatInt(time.Now().UnixNano()%1e9, 36)
-	src, parts, data, role := "pgms_test_src_"+suffix, "pgms_test_parts_"+suffix, "pgms_test_data_"+suffix, "pgms_test_Role_"+suffix
+	src, parts, data, pairs, role := "pgms_test_src_"+suffix, "pgms_test_parts_"+suffix, "pgms_test_data_"+suffix, "pgms_test_pairs_"+suffix, "pgms_test_Role_"+suffix
 	exec := func(dbName, sql string) {
 		t.Helper()
 		if _, err := srv.DatabaseQuerier(dbName).Exec(ctx, sql); err != nil {
@@ -52,7 +52,7 @@ func TestLiveSwitches(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	for _, name := range []string{src, parts, data} {
+	for _, name := range []string{src, parts, data, pairs} {
 		if _, err := srv.CreateDatabase(ctx, pgmo.CreateDatabaseRequest{Name: name, Template: "template0"}); err != nil {
 			t.Fatal(err)
 		}
@@ -78,8 +78,8 @@ func TestLiveSwitches(t *testing.T) {
 	plain, archive := filepath.Join(dir, "a.sql"), filepath.Join(dir, "a.dump")
 	for _, o := range []DumpOptions{
 		{Format: FormatPlain, Path: plain, Create: true, Clean: true, IfExists: true, NoOwner: true, NoPrivileges: true,
-			ExcludeTableData: []string{"log*"}},
-		{Path: archive, ExcludeTableData: []string{"logs"}},
+			NoComments: true, NoTablespaces: true, Inserts: true, ExcludeTableData: []string{"log*"}},
+		{Path: archive, Inserts: true, ExcludeTableData: []string{"logs"}},
 	} {
 		if _, err := dumpC.Dump(ctx, co, srv.Version(), src, o); err != nil {
 			t.Fatal(err)
@@ -91,7 +91,8 @@ func TestLiveSwitches(t *testing.T) {
 	}
 	script := string(b)
 	for text, want := range map[string]bool{"DROP DATABASE IF EXISTS " + src: true, "CREATE DATABASE " + src: true,
-		"CREATE TABLE public.logs": true, "OWNER TO": false, "4242424": false} {
+		"CREATE TABLE public.logs": true, "OWNER TO": false, "COMMENT ON": false, "default_tablespace": false, "4242424": false,
+		"INSERT INTO public.b_parent VALUES (50);": true, "COPY public.": false} {
 		if strings.Contains(script, text) != want {
 			t.Errorf("plain script: %q present is %v", text, !want)
 		}
@@ -121,6 +122,37 @@ func TestLiveSwitches(t *testing.T) {
 		}
 		if got := scan(parts, state); got != step.want {
 			t.Errorf("contents %d: %q, want %q", step.c, got, step.want)
+		}
+	}
+
+	// Two sections at once, each beside the third.
+	for _, step := range []struct {
+		c    Contents
+		want string
+	}{{ContentsPreDataData, "c 50 0 0"}, {ContentsPostData, "c 50 0 1"}, {ContentsPreData, "c 0 0 0"}, {ContentsDataPostData, "c 50 0 1"}} {
+		if step.c == ContentsPreData {
+			exec(pairs, "DROP TABLE a_child, b_parent, logs")
+		}
+		if err := restore(pairs, RestoreOptions{Contents: step.c}); err != nil {
+			t.Fatalf("pairs, contents %d: %v", step.c, err)
+		}
+		if _, got, _ := strings.Cut(scan(pairs, state), " "); got != step.want { // past the owner
+			t.Errorf("pairs, contents %d: %q, want %q", step.c, got, step.want)
+		}
+	}
+	for c, want := range map[Contents][3]bool{ContentsPreDataData: {true, true, false}, ContentsDataPostData: {false, true, true}} {
+		path := filepath.Join(dir, "pair"+strconv.Itoa(int(c))+".sql")
+		if _, err := dumpC.Dump(ctx, co, srv.Version(), src, DumpOptions{Format: FormatPlain, Path: path, Contents: c}); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, text := range []string{"CREATE TABLE", "COPY public.", "FOREIGN KEY"} {
+			if strings.Contains(string(b), text) != want[i] {
+				t.Errorf("dump of contents %d: %q present is %v", c, text, !want[i])
+			}
 		}
 	}
 

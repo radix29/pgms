@@ -17,7 +17,8 @@ replication, and says there is no TLS). All clusters:
 - No publication, subscription, slot or standby; tests create their own. Standby
   views are never read live.
 - TLS is on with no CA known to the client: `verify-full` is untestable.
-- No `pgaudit`, `pg_hint_plan`, `pg_partman`; contrib is there.
+- No `pgaudit` or Kerberos (`testing.md` § Private Kerberos and `pgaudit` lab has
+  both, on 18 alone), `pg_hint_plan`, `pg_partman`; contrib is there.
 
 ## Not driven live
 
@@ -28,26 +29,47 @@ replication, and says there is no TLS). All clusters:
 - Replication dashboard note without `pg_read_all_stats`.
 - New Tablespace past the server's refusal; New dialogs on relations other than
   Index and Policy on pg15.
+- Creating and refreshing a subscription as a non-superuser with
+  pg_create_subscription; a slot created on a publisher in another cluster.
 - Query window plans in the TUI on pg15–17; a grown Hash in a live plan.
-- Drag onto the editor (tmux sends no mouse events).
 - Latency charts after an outlier leaves.
-- The TUI on Windows (unit tests pass).
-- The macOS and Windows desktop file pickers.
+- The macOS desktop file picker.
+- On Windows: a real backup or restore (no client tools there), Entra, the SSH
+  tunnel, the Picture Viewer.
 - DML templates on foreign tables: checked as text only.
+
+## GSSAPI sign-in
+
+- SSPI on a Windows machine in a domain: the lab's is in none, where it reports
+  no credentials.
+- Active Directory, a realm found through DNS, a referral to another realm, and
+  a host that is a DNS alias.
+- Through an SSH tunnel; on macOS.
+
+## Managed services
+
+No cloud account in the lab: tokens and roles were checked offline and on a
+private cluster with the roles RDS documents.
+
+- AWS IAM on RDS and Aurora, with SSO and an assumed role; Google IAM on Cloud
+  SQL, with a person's and a service account's credentials.
+- The layout and the administrator's offered actions on RDS, Azure, Cloud SQL and
+  AlloyDB; the roles and databases each really has.
+- `pg_dump` with an IAM token.
 
 ## Entra sign-in
 
-Offline tests pass; Browser is live-tested on Azure and MSIT Fabric.
+Offline tests pass; Browser is live-tested on Azure and MSIT Fabric. Keyboard,
+reverse focus, Escape and resize are driven in tmux for both methods.
 
-- T026/T027: keyboard, reverse focus, Escape and resize in tmux.
 - T028: Device Code with read-only SQL on Azure and Fabric. Fabric refused it by
   device policy (`530033`): do not bypass Conditional Access or count Browser
   success.
 
 ## Release
 
-- Check for Updates against the live release.
-- Installing through APT and real Homebrew, and detecting each.
+- Homebrew on macOS, and both channels on arm64 (APT and Linuxbrew are checked
+  on amd64).
+- An upgrade from one release to the next through APT or Homebrew: only v0.1.0
+  exists.
 - The Store (`AppxManifest.xml`) check.
-- The Linux `.sql` association: checked with `gio mime` only, usually invisible
-  under Linuxbrew (`XDG_DATA_DIRS`).

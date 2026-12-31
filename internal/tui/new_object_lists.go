@@ -12,9 +12,9 @@ import (
 // new_object_lists.go is the list page the P8.7c New dialogs share: the
 // columns of a table, the key columns of an index, the arguments of a
 // routine, the labels of an enum, the attributes of a composite type, the
-// checks of a domain or a table. A propsheet.ListEditor over items that are
-// all new — added by name under the grid, edited in the detail rows below,
-// removed — with Move Up and Move Down where the order is the object's (a
+// checks of a domain or a table; and the tables of a publication, new or
+// existing (itemListSpec.loaded). A propsheet.ListEditor over items added by name under the grid, edited in the detail rows below,
+// removed, with Move Up and Move Down where the order is the object's (a
 // column's place, an enum's sort order).
 
 // readOnlySetter is a detail row that can be locked while no item is
@@ -45,6 +45,10 @@ type itemListSpec[E any] struct {
 	// heading is the grid's section title, detailHeading the detail rows';
 	// note the page's closing note.
 	heading, detailHeading, note string
+	// loaded are the items a Properties page starts from (nil on a New
+	// dialog's), kept as they are for Revert; same reports one unchanged.
+	loaded []*E
+	same   func(a, b *E) bool
 	// ordered adds Move Up and Move Down: the items' order is the object's.
 	ordered bool
 }
@@ -60,7 +64,7 @@ type itemList[E any] struct {
 
 // newItemList builds the page over spec.
 func newItemList[E any](spec itemListSpec[E]) (*itemList[E], *propsheet.Form) {
-	l := &itemList[E]{}
+	l := &itemList[E]{items: cloneItems(spec.loaded)}
 	lock := func(v bool) {
 		for _, r := range spec.detail {
 			if s, ok := r.(readOnlySetter); ok {
@@ -106,8 +110,10 @@ func newItemList[E any](spec itemListSpec[E]) (*itemList[E], *propsheet.Form) {
 			l.items = slices.DeleteFunc(l.items, func(x *E) bool { return x == e })
 			return "", true
 		},
-		Dirty:  func() bool { return len(l.items) > 0 },
-		Revert: func() { l.items = nil },
+		Dirty: func() bool {
+			return len(l.items) != len(spec.loaded) || len(l.items) > 0 && !slices.EqualFunc(l.items, spec.loaded, spec.same)
+		},
+		Revert: func() { l.items = cloneItems(spec.loaded) },
 	})
 	// The grid follows the detail rows as they are edited, not only once the
 	// selection moves (gossms's policy categories do the same).
@@ -148,6 +154,11 @@ func newItemList[E any](spec itemListSpec[E]) (*itemList[E], *propsheet.Form) {
 		rows = append(rows, propsheet.Note(spec.note))
 	}
 	return l, l.list.NewForm(rows...)
+}
+
+// cloneItems is a copy of each item, nil for none.
+func cloneItems[E any](items []*E) []*E {
+	return slicex.Map(items, func(e *E) *E { return new(*e) })
 }
 
 // onDetailEdit runs fn after the user changes any of rows; setting one from

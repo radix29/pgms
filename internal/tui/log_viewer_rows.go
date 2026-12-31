@@ -72,6 +72,9 @@ func (lv *LogViewer) columns() []logColumn {
 	if lv.deadlocks {
 		return lv.deadlockColumns()
 	}
+	if lv.audit {
+		return lv.auditColumns()
+	}
 	cols := []logColumn{logColTime}
 	if lv.multiFile() {
 		cols = append(cols, logColFile)
@@ -132,8 +135,8 @@ func (lv *LogViewer) refreshShown(keep bool) {
 	lv.setStatus(lv.summary())
 }
 
-// filterShown narrows entries to shown: the deadlocks alone when they are asked
-// for, then a case-insensitive substring over
+// filterShown narrows entries to shown: the deadlocks or the audit
+// records alone when they are asked for, then a case-insensitive substring over
 // the severity, SQLSTATE, the messages, statement, role, database,
 // application and process. Empty shows everything.
 func (lv *LogViewer) filterShown() {
@@ -141,10 +144,10 @@ func (lv *LogViewer) filterShown() {
 	needle := strings.ToLower(strings.TrimSpace(lv.filter.Value()))
 	lv.shown = lv.shown[:0]
 	for _, r := range lv.entries {
-		if lv.deadlocks && r.deadlock == nil {
+		if lv.deadlocks && r.deadlock == nil || lv.audit && r.audit == nil {
 			continue
 		}
-		if needle == "" || logEntryMatches(r.entry, needle) || deadlockMatches(r.deadlock, needle) {
+		if needle == "" || logEntryMatches(r.entry, needle) || deadlockMatches(r.deadlock, needle) || auditMatches(r.audit, needle) {
 			lv.shown = append(lv.shown, r)
 		}
 	}
@@ -161,6 +164,8 @@ func (lv *LogViewer) summary() string {
 	switch {
 	case lv.deadlocks:
 		s = lv.deadlockSummary()
+	case lv.audit:
+		s = lv.auditSummary()
 	case len(lv.entries) == 0:
 		s = fmt.Sprintf("%s — no entries", lv.scopeLabel())
 	case len(lv.shown) == len(lv.entries):
@@ -291,6 +296,9 @@ func (lv *LogViewer) showValue(_ int, column, _ string) bool {
 	switch column {
 	case logColStatement.header:
 		sql = r.entry.Statement
+		if lv.audit && r.audit != nil {
+			sql = r.audit.Statement
+		}
 	case logColInternalQuery.header:
 		sql = r.entry.InternalQuery
 	}

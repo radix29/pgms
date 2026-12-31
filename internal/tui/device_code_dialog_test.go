@@ -186,6 +186,74 @@ func TestDeviceCodeDeadlineAndProviderFailureClearThePrompt(t *testing.T) {
 	})
 }
 
+// Cancelling from the Connect dialog, where no prompt reports it, says so once;
+// an attempt that ends by itself never does.
+func TestCancellingEntraSignInReportsItOnce(t *testing.T) {
+	const cancelled = "Microsoft Entra sign-in cancelled"
+	reports := func(a *App) (n int) {
+		for _, line := range a.statusHistoryDialog.Lines() {
+			if strings.Contains(line, cancelled) {
+				n++
+			}
+		}
+		return n
+	}
+	for _, method := range []config.AuthMethod{config.AuthEntraMFA, config.AuthEntraDeviceCode} {
+		for _, prompted := range []bool{false, true} {
+			if prompted && method == config.AuthEntraMFA {
+				continue
+			}
+			for _, k := range []tcell.Key{tcell.KeyEscape, tcell.KeyEnter} {
+				if prompted && k == tcell.KeyEnter {
+					continue // Enter there is Copy Code
+				}
+				synctest.Test(t, func(t *testing.T) {
+					a, connect := entraConnectDialog(t)
+					connect.setAuthentication(method)
+					a.entraDial = func(ctx context.Context, _ *db.EntraConfig, prompt func(db.DeviceCodePrompt), _ func(string)) (*db.ServerConn, error) {
+						if prompted {
+							prompt(testDeviceCode)
+						}
+						<-ctx.Done()
+						return nil, ctx.Err()
+					}
+					opts, _ := connect.currentOptions()
+					connect.startConnect(opts)
+					synctest.Wait()
+					a.drainPending()
+					if prompted {
+						a.deviceCodeDialog().HandleKey(key(k))
+					} else {
+						connect.HandleKey(key(k))
+					}
+					synctest.Wait()
+					a.drainPending()
+					if a.statusText != cancelled || reports(a) != 1 {
+						t.Errorf("%v, prompted %v, key %v: status %q, reported %d times", method, prompted, k, a.statusText, reports(a))
+					}
+					connect.Hide()
+					if reports(a) != 1 {
+						t.Error("hiding the dialog afterwards reported the cancel again")
+					}
+				})
+			}
+		}
+	}
+	synctest.Test(t, func(t *testing.T) {
+		a, connect := entraConnectDialog(t)
+		a.entraDial = func(context.Context, *db.EntraConfig, func(db.DeviceCodePrompt), func(string)) (*db.ServerConn, error) {
+			return nil, errors.New("provider refused")
+		}
+		opts, _ := connect.currentOptions()
+		connect.startConnect(opts)
+		synctest.Wait()
+		a.drainPending()
+		if reports(a) != 0 || !strings.Contains(a.statusText, "provider refused") {
+			t.Errorf("a failed sign-in: status %q, %d cancel reports", a.statusText, reports(a))
+		}
+	})
+}
+
 // Ctrl+C and a right-click's Copy take the code wherever the focus is, as
 // gossms's do; the dialog's text cannot be cut or pasted over, and no message
 // repeats the code.

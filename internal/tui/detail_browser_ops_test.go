@@ -212,7 +212,8 @@ func TestEveryObjectOpNounPluralises(t *testing.T) {
 		"Aggregate": "Aggregates", "Sequence": "Sequences", "Type": "Types", "Domain": "Domains",
 		"Statistics Object": "Statistics Objects", "Extension": "Extensions", "Event Trigger": "Event Triggers",
 		"Foreign Data Wrapper": "Foreign Data Wrappers",
-		"Foreign Server":       "Foreign Servers", "User Mapping": "User Mappings", "Column": "Columns", "Constraint": "Constraints",
+		"Foreign Server":       "Foreign Servers", "User Mapping": "User Mappings",
+		"Publication": "Publications", "Subscription": "Subscriptions", "Replication Slot": "Replication Slots", "Column": "Columns", "Constraint": "Constraints",
 		"Index": "Indexes", "Trigger": "Triggers", "Policy": "Policies", "Rule": "Rules",
 	}
 	for _, op := range objectOps {

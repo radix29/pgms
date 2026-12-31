@@ -71,7 +71,7 @@ func TestLogViewerNoDeadlocks(t *testing.T) {
 	l := newFakeLog()
 	l.add("log/cur.log", logLine(0, 1, "LOG", "x"), true)
 	lv := hostedLogViewer(t, l)
-	lv.setDeadlocks(true)
+	lv.narrow(true, false)
 	if s := lv.Grid.Status(); !strings.Contains(s, "no deadlocks in 1 entries") || !strings.Contains(s, "Select Files") {
 		t.Errorf("status %q", s)
 	}

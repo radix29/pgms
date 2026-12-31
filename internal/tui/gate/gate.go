@@ -30,6 +30,7 @@ const (
 	kindDatabaseOwner
 	kindPredefined
 	kindSignal
+	kindManagedAdmin
 )
 
 // Right is one thing that permits an action. Any one of a set suffices
@@ -66,6 +67,13 @@ var (
 	// SUPERUSER. Every other right is held by a superuser as well, so a set
 	// never needs to list it.
 	Superuser = Right{kind: kindSuperuser}
+
+	// ManagedAdmin is being an administrator of a managed service
+	// (pgmo.Capabilities.ManagedAdmin), which lets it do part of what is
+	// otherwise a superuser's. Which part no catalog says, so an action some
+	// service allows is offered and the server refuses it where it must. It is
+	// never a right to SUPERUSER itself, nor to another role's objects.
+	ManagedAdmin = Right{kind: kindManagedAdmin}
 
 	// CreateDB, CreateRole, Replication and BypassRLS are the connected
 	// role's own attributes. From 16, ALTER ROLE grants CREATEDB,

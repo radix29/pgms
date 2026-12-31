@@ -172,6 +172,12 @@ func (a *App) newExtensionDialog() *NewExtensionDialog { return dialogOf(a, NewN
 func (a *App) newForeignServerDialog() *NewForeignServerDialog {
 	return dialogOf(a, NewNewForeignServerDialog)
 }
+func (a *App) newPublicationDialog() *NewPublicationDialog {
+	return dialogOf(a, NewNewPublicationDialog)
+}
+func (a *App) newSubscriptionDialog() *NewSubscriptionDialog {
+	return dialogOf(a, NewNewSubscriptionDialog)
+}
 func (a *App) newUserMappingDialog() *NewUserMappingDialog {
 	return dialogOf(a, NewNewUserMappingDialog)
 }

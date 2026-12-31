@@ -134,7 +134,7 @@ func (d Deps) maintRestore(ctx context.Context, inv *spec.Invocation) (*output.R
 			connectTo = "postgres"
 		}
 	}
-	co, err := toolConnection(sc)
+	co, err := toolConnection(ctx, sc)
 	if err != nil {
 		return res, err
 	}

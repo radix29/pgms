@@ -46,6 +46,21 @@ bin/pgx pg17 -d otherdb -f - < script.sql
 ```
 Default database is `radu`. Use this when TCP or the password files are unavailable.
 
+## Private Kerberos and `pgaudit` lab
+
+Neither is on the clusters above. `~/.local/pglab-krb/lab.sh` runs its own, with
+no root: PostgreSQL 18 with `pgaudit` on 127.0.0.1:5518 (`gss` over TCP, trust on
+the socket in `run/`) and a Kerberos server (realm `PGLAB.TEST`, principals
+`alice` and `bob`; keys are random, in `run/*.keytab`). `alice` is a superuser.
+
+```bash
+L=~/.local/pglab-krb
+$L/lab.sh start          # stop, psql [args]
+$L/lab.sh kinit alice    # a ticket in run/ccache
+export KRB5_CONFIG=$L/run/krb5.conf KRB5CCNAME=$L/run/ccache
+cd ~/go/pgmo && go test -tags livedb ./gssapi -run Live -livedb 'host=localhost port=5518 user=alice dbname=postgres'
+```
+
 ## Health check
 
 ```bash

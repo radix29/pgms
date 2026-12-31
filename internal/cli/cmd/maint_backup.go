@@ -27,19 +27,21 @@ import (
 // restore is in maint_restore.go.
 
 const (
-	optFormat          = "format"
-	optContents        = "contents"
-	optCompression     = "compression"
-	optJobs            = "jobs"
-	optExcludeSchema   = "exclude-schema"
-	optTable           = "table"
-	optExcludeTable    = "exclude-table"
-	optExcludeTabData  = "exclude-table-data"
-	optInit            = "init"
-	optLast            = "last"
-	defaultHistoryTop  = 50
-	maxDumpJobs        = 128
-	backupFileTimeForm = "20060102_150405"
+	optFormat           = "format"
+	optContents         = "contents"
+	optCompression      = "compression"
+	optCompressionLevel = "compression-level"
+	optJobs             = "jobs"
+	optExcludeSchema    = "exclude-schema"
+	optTable            = "table"
+	optExcludeTable     = "exclude-table"
+	optExcludeTabData   = "exclude-table-data"
+	optInserts          = "inserts"
+	optInit             = "init"
+	optLast             = "last"
+	defaultHistoryTop   = 50
+	maxDumpJobs         = 128
+	backupFileTimeForm  = "20060102_150405"
 )
 
 // DumpTools is pg_dump, pg_restore and pg_dumpall as the maint commands run them;
@@ -74,6 +76,8 @@ var dumpContents = []struct {
 	{"data", "data only", dump.ContentsData},
 	{"pre-data", "pre-data section", dump.ContentsPreData},
 	{"post-data", "post-data section", dump.ContentsPostData},
+	{"pre-data+data", "pre-data + data", dump.ContentsPreDataData},
+	{"data+post-data", "data + post-data", dump.ContentsDataPostData},
 }
 
 // contentsOption is --contents, contentsValue its value.
@@ -122,12 +126,20 @@ func backupRequest(inv *spec.Invocation) (dump.DumpOptions, error) {
 	}
 	o.Contents = contentsValue(inv)
 	flag := func(name string) bool { v, _ := inv.Values[name].(bool); return v }
+	o.Inserts = flag(optInserts)
 	o.NoOwner, o.NoPrivileges = flag(optNoOwner), flag(optNoPrivileges)
+	o.NoComments, o.NoTablespaces = flag(optNoComments), flag(optNoTablespaces)
 	o.Create, o.Clean, o.IfExists = flag(optCreate), flag(optClean), flag(optIfExists)
 	if err := o.CheckSwitches(); err != nil {
 		return o, usageError(err.Error(), "")
 	}
 	o.Compression, _ = inv.Values[optCompression].(string)
+	if inv.Given[optCompressionLevel] {
+		o.CompressionLevel = inv.Values[optCompressionLevel].(int)
+		if err := dump.CheckCompressionLevel(o.Compression, o.CompressionLevel); err != nil {
+			return o, usageError("--"+optCompressionLevel+": "+err.Error(), "")
+		}
+	}
 	var err error
 	if o.Jobs, err = jobsValue(inv); err != nil {
 		return o, err
@@ -146,6 +158,10 @@ func backupRequest(inv *spec.Invocation) (dump.DumpOptions, error) {
 		if slices.ContainsFunc(*f.to, func(p string) bool { return strings.TrimSpace(p) == "" }) {
 			return o, usageError("--"+f.opt+": empty pattern", "")
 		}
+	}
+	o.Role, _ = inv.Values[optRole].(string)
+	if inv.Given[optRole] && strings.TrimSpace(o.Role) == "" {
+		return o, usageError("--role: empty name", "")
 	}
 	if inv.Given[optTo] {
 		if o.Path = inv.Values[optTo].(string); strings.TrimSpace(o.Path) == "" {
@@ -217,12 +233,12 @@ func (d Deps) findTool(ctx context.Context, tool dump.Tool) (*dump.Client, error
 }
 
 // toolConnection is the connection options a client tool connects with.
-func toolConnection(sc *db.ServerConn) (pgmo.ConnectionOptions, error) {
+func toolConnection(ctx context.Context, sc *db.ServerConn) (pgmo.ConnectionOptions, error) {
 	if sc.IsEntra() {
 		return pgmo.ConnectionOptions{}, output.NewError(output.CodeUnsupported,
 			"pg_dump, pg_restore and pg_dumpall are not run over a Microsoft Entra sign-in", "Connect with a password.")
 	}
-	co, err := sc.Options(db.RoleExplorer)
+	co, err := sc.ToolOptions(ctx, db.RoleExplorer)
 	if errors.Is(err, db.ErrToolsDirectOnly) {
 		return co, output.NewError(output.CodeUnsupported, err.Error(), "Connect directly, without the SSH tunnel.")
 	}
@@ -285,7 +301,7 @@ func (d Deps) maintBackup(ctx context.Context, inv *spec.Invocation) (*output.Re
 		return res, usageError(o.Path+" already exists",
 			"Write to another file, or add --init --confirm "+dbase.Name+" to overwrite it.")
 	}
-	co, err := toolConnection(sc)
+	co, err := toolConnection(ctx, sc)
 	if err != nil {
 		return res, err
 	}

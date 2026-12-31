@@ -94,9 +94,11 @@ func TestPublicationTablesReadoutFollowsTheSelection(t *testing.T) {
 			Rows: [][]any{{uint32(1), "s", "a", nil, ""}, {uint32(2), "s", "b", []string{"id", "qty"}, "(qty > 0)"}}}
 	})
 	db.On("pg_publication_namespace", pgmotest.Rows())
-	form, _, err := pagePublicationTables(func(context.Context) (*pgmo.Publication, error) {
-		return f.Server().DatabaseRef("app").PublicationRef("p"), nil
-	}).load(t.Context())
+	form, _, err := pagePublicationTables(&dbconn.ServerConn{Server: f.Server()}, func(context.Context) (*pgmo.Publication, error) {
+		p := f.Server().DatabaseRef("app").PublicationRef("p")
+		p.AllTables = true
+		return p, nil
+	}, "app", "p").load(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +164,7 @@ func TestPrivilegesFilterRepointsThePrivileges(t *testing.T) {
 // Revert puts the shown setting's editors back as well as the grid.
 func TestSettingsFormRevertRestoresTheEditors(t *testing.T) {
 	f := pgmotest.New(t)
-	form, _ := settingsForm(f.Server(), testSettings(f), &settingsPlace{name: "work_mem"}, true)
+	form, _ := settingsForm(f.Server(), testSettings(f), &settingsPlace{name: "work_mem"}, true, false)
 	settingValueRow(t, form).Edit("64MB")
 	selectSetting(form, 1)
 	selectSetting(form, 3) // back: 64MB is now the row's own baseline

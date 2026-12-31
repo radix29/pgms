@@ -106,6 +106,15 @@ checked against the OpenSSH `known_hosts` files and pgMS's own; an unknown
 key is an `*UnknownHostKeyError` the Connect dialog turns into a prompt.
 The route lives in `config.json`, bound into the passwords' AAD.
 
+## IAM sign-in
+
+`internal/db/iam.go`: `config.AuthAWSIAM` and `AuthGoogleIAM` are ordinary connections
+(`AuthMethod.Ordinary`) whose pool has a `BeforeConnect` putting a fresh token in as the
+password, for each physical connection, session and per-database pool. The token never
+enters the options or a preview; `ServerConn.ToolOptions` makes one for a client tool.
+`iamTransport` refuses clear text and a second host, before the dial and again on every
+connection.
+
 ## Minimal Entra workspace
 
 `internal/db/entra.go` owns explicit public-cloud Browser/Device Code acquisition.
@@ -134,7 +143,8 @@ backend request and UI watchdog: two minutes for HorizonDB preview, 30 seconds f
 and rejects stale results. The Device Code callback returns immediately for SDK polling;
 its dialog and cancellation are scoped to the originating attempt.
 
-`config.Connection.AuthMethod` is a nonserialized runtime marker, not a profile format.
+`config.Connection` saves the method, Tenant/Client ID and scope, never a password or
+token; `connectEntra` saves the validated connection once it is up.
 Entra completion/filter keys use workspace identity instead of ordinary coordinates.
 Root Disconnect invalidates ownership before detaching query/monitoring children and
 purging that workspace's cache/filter state; blocking closes run off the UI goroutine.
@@ -158,7 +168,7 @@ pgms/
 ├── scripts/                 # wintest.sh: run go on win11cli over ssh (P15)
 ├── internal/
 │   ├── config/              # saved connections (JSON in the user config dir /pgms/), profiles, AES-256-GCM password store (pgms.key), libpq service/pgpass lookups (D7), the local backup history (backup_history.json, P13.6)
-│   ├── db/                  # pgmo connection wrapper: config.Connection → pgmo.ConnectionOptions, per-role application_name, Custom Properties, the Connect preview, PasswordSource (D7); capability probe cached per connection over a keyed single-flight (flight.go)
+│   ├── db/                  # pgmo connection wrapper: config.Connection → pgmo.ConnectionOptions, per-role application_name, Custom Properties, the Connect preview, PasswordSource (D7); registers pgmo/gssapi, so a server that asks for GSSAPI gets the user's Kerberos ticket; AWS and Google IAM tokens (iam.go); capability probe cached per connection over a keyed single-flight (flight.go)
 │   ├── activity/            # Activity Monitor collection over pgmo's pg_stat_* readings: differencing, wait-event categories, 30-minute store, collectors
 │   ├── dataload/            # rows into a table through COPY: the .csv/.tsv/.jsonl readers, a .csv's delimiter, encoding and header (options.go), an export's SELECT (select.go), the column plan and the file line behind a failure (cli data import, TUI Import Data), column types guessed from a file (sample.go), a table copied to another database or server (copytable.go). No TUI/CLI deps
 │   ├── query/               # script executor: a Session per query tab (pgmo OpenSession), statements sent one by one (extended protocol), result sets, notices, command tags, psql-worded errors, transaction state, cancel; Max fetch rows (stop reading, cancel the statement; inside a transaction block a row-limited portal, portal.go), a RowSink for Results To File, column kinds per type OID (cells stay the server's text); plans on the session itself (plan.go: ExplainEstimated, WithActualPlan — EXPLAIN ANALYZE in a rolled-back block or savepoint — merged into one EXPLAIN JSON document with each statement's Query Text); parse.go: Parse, the syntax check through the protocol's Parse message
@@ -289,7 +299,7 @@ pgms/
 │       ├── explorer_object_ops.go # objectOps: per node type, the noun, pgmo's Drop/Rename/SetSchema, the CASCADE checkbox, warnings, typed/solo
 │       ├── explorer_objects.go # a database's folders and their loaders: one schema.name list per family, its System folder first (pgmo's ObjectFilter.System), extension members marked
 │       ├── explorer_relations.go # a table's, view's, materialized view's and foreign table's folders (Columns, Constraints, Indexes, Triggers, Policies, Partitions, Rules, Statistics, Used by) and their loaders
-│       ├── explorer_replication.go # replication in Object Explorer (P14.3, read only): the server's Replication folder and its slots, a database's Publications and Subscriptions, their Show Dashboard
+│       ├── explorer_replication.go # replication in Object Explorer (P14.3): the server's Replication folder and its slots, a database's Publications and Subscriptions, their Show Dashboard; a subscription's Enable, Disable, Refresh Publications and Refresh Sequences (P16.3)
 │       ├── explorer_reveal.go # a Find Object hit's place in the tree: locateObject reads the nodes it is listed under (a partition through its ancestors, a trigger or column through its relation) and the object as its folder's loader makes it; Reveal walks them as Details drills, reading a stale folder once more and naming a filter that hides it
 │       ├── explorer_cron.go # pg_cron in Object Explorer (P14.5, gossms's Agent node): the server's pg_cron folder where installed, its Jobs and Job History, the jobs' menus (Enable/Disable, View History, Delete Job..., New Job...)
 │       ├── explorer_server.go # cluster-scope loaders: server folders, Databases (Template Databases first), Roles (Login/Group/System), Tablespaces, Settings
@@ -312,6 +322,7 @@ pgms/
 │       ├── latest.go        # latest: alias of tuikit's loop.Latest, the latest-only load lifecycle
 │       ├── log_viewer.go    # Server Log viewer (P11.6, gossms's Log File Viewer): one panel per connection over pgmo's server log — state (format, selected files, follow tail) and construction on tuikit's GridDetailView
 │       ├── log_viewer_deadlocks.go # its deadlock reports (Deadlocks, D): the log narrowed to the deadlocks' entries in columns of their own, and the cycle drawn in the details pane
+│       ├── log_viewer_audit.go    # its audit records (Audit, A): the log narrowed to what the pgaudit extension wrote, a record's fields in columns and in the details pane
 │       ├── log_viewer_draw.go # its draw and the details pane's text (the entry's every field and text)
 │       ├── log_viewer_files.go # its Format and File selectors, the merge checklist (tuikit's staged ChecklistSelector), Export; Tools > Server Log and the server menu's entry (showLogViewerFor)
 │       ├── log_viewer_input.go # its own keys (F5, F for Follow, Esc in the filter) around the composition's, and the flush of a held follow step
@@ -330,10 +341,12 @@ pgms/
 │       ├── new_object_lists.go # itemList: the list page of the P8.7c New dialogs (columns, keys, arguments, labels, attributes, checks) — a ListEditor over new items, detail rows locked with none selected, Move Up/Down where order is the object's
 │       ├── new_object_pages.go # what the New dialogs share: the typed name (FoldIdent, 63 bytes, taken), the Owner picker, the Privileges and Comment pages run after the CREATE
 │       ├── new_policy_dialog.go # New Policy (a table's Policies): name, permissive/restrictive, command, roles, USING/WITH CHECK checked per command, the table's row level security shown — one CREATE POLICY — Comment
+│       ├── new_publication_dialog.go # New Publication (a database's Publications): scope, operations, options, Tables (tables with column lists and row filters, schemas) — one CREATE PUBLICATION — Comment, the owner last; the option rows and Tables page Publication Properties shares
 │       ├── new_role_dialog.go # New Role: General (attributes gated per right, password, expiry), Member Of (IN ROLE, gated), Members (ROLE / ADMIN) — one CREATE ROLE — Comment
 │       ├── new_routine_dialog.go # New Function / New Procedure: General (name, schema, language — USAGE from its ACL, an untrusted one a superuser's — a function's result), Arguments (modes, types, defaults, ordered), Definition (the body, dollar-quoted), a function's Options, Parameters (SET clauses into the CREATE) — one CREATE — Privileges, Comment
 │       ├── new_schema_dialog.go # New Schema: General (name, AUTHORIZATION owner), Privileges, Comment
 │       ├── new_sequence_dialog.go # New Sequence: General (name, schema — refused without CREATE on it — UNLOGGED, every CREATE SEQUENCE option, bounds checked as the server works them out), Privileges, Comment
+│       ├── new_subscription_dialog.go # New Subscription (a database's Subscriptions): the publisher's connection string and password, publications, what the CREATE does at once, the release's options — one CREATE SUBSCRIPTION — Comment, the owner last; the option rows Subscription Properties shares
 │       ├── new_table_dialog.go # New Table: General (name, schema, UNLOGGED, PARTITION BY), Columns (type, NOT NULL, default/identity/generated, Primary key ticks), Constraints (PK, UNIQUE, CHECK, FK, EXCLUDE; rows locked by kind), Storage (tablespace, WITH) — one CREATE TABLE — Privileges, Comment
 │       ├── new_tablespace_dialog.go # New Tablespace: General (name, owner, location), Options (the four planner/I/O parameters), Privileges, Comment
 │       ├── new_trigger_dialog.go # New Trigger (a table's, view's or foreign table's Triggers: timing, events, UPDATE OF, row/statement, WHEN, a function returning trigger and its arguments, constraint trigger, transition tables; TRIGGER on the relation from its ACL) and New Event Trigger (event by version, tags, a function returning event_trigger) — one CREATE — Comment
@@ -390,7 +403,7 @@ pgms/
 │       ├── topology_registrations.go # the registered connections it may sample: the list to choose from, the explicit subset or all, and the choice kept across a reconnect
 │       ├── topology_rows.go # its rows (servers, relationships, slots, workers, errors) and the grid that lists them
 │       ├── topology_tree.go # a cycle-safe hierarchy of the discovered relationships, which the graph's filter walks so that a match keeps its upstream servers
-│       ├── replication_props.go # read-only Publication Properties (General, Tables, Filter Rows, Published Tables) and Subscription Properties (General, Tables with sync state), W11
+│       ├── replication_props.go # Publication Properties (General, Tables, Filter Rows, Published Tables, Comment) and Subscription Properties (General, Options, Tables with sync state, Comment), W11, writes P16.3
 │       ├── restore_dialog.go # Restore Database... (a database, the Databases folder): gossms's dialog over the local pg_restore — archive file, target database, --create/--clean/--if-exists, single transaction, jobs, no-owner/no-privileges; the client found async, the rules that grey what pg_restore refuses
 │       ├── restore_dialog_actions.go # the Restore dialog's Browse (a folder's toc.dat), History (the local backup history), Validate (the pg_restore command line), Analyze (pg_restore --list), Start (planRestore: the archive and the server's databases checked, an existing target typed-confirmed, a missing one created) and the run as a Background Task with a percentage over the archive's entries, and its progress view
 │       ├── restore_dialog_draw.go # the Restore dialog's Draw and Backup Information view (header, entries by kind)
@@ -471,6 +484,8 @@ Direct requires:
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The driver pgmo connects through; `internal/query` uses `pgconn` for notices, command tags and cancel |
 | [github.com/clipperhouse/displaywidth](https://github.com/clipperhouse/displaywidth) | Terminal column width outside tcell (the CLI, and the error caret in `internal/query`) |
 | [github.com/Azure/azure-sdk-for-go/sdk/azidentity](https://github.com/Azure/azure-sdk-for-go) (with `azcore`) | Microsoft Entra Browser and Device Code sign-in |
+| [github.com/aws/aws-sdk-go-v2](https://github.com/aws/aws-sdk-go-v2) (`config`, `feature/rds/auth`) | AWS credentials and the RDS IAM token |
+| [golang.org/x/oauth2](https://pkg.go.dev/golang.org/x/oauth2) (`google`) | Google Application Default Credentials |
 | [github.com/jackc/pgservicefile](https://github.com/jackc/pgservicefile) | libpq service file lookups |
 | [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) | Picture formats beyond the standard library's |
 | [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | Encodings of an imported `.csv` or `.tsv` |

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/radix29/pgmo/pgsql"
 	"github.com/radix29/pgms/internal/config"
 	"github.com/radix29/pgms/internal/db"
 	"github.com/radix29/pgms/internal/dump"
@@ -72,11 +73,17 @@ func (d *BackupDialog) currentOptions() (dump.DumpOptions, error) {
 
 		ExcludeTableData: dump.SplitPatterns(d.fExData.Value()),
 		Encoding:         d.encodings[d.ddDatabase.Value()],
+		Inserts:          d.cbInserts.Checked(),
 		NoOwner:          d.cbNoOwner.Checked(),
 		NoPrivileges:     d.cbNoPriv.Checked(),
+		NoComments:       d.cbNoComm.Checked(),
+		NoTablespaces:    d.cbNoTblspc.Checked(),
 		Create:           d.cbCreate.Checked(),
 		Clean:            d.cbClean.Checked(),
 		IfExists:         d.cbIfExists.Checked(),
+	}
+	if role := strings.TrimSpace(d.fRole.Value()); role != "" {
+		o.Role = pgsql.FoldIdent(role)
 	}
 	if o.Format == dump.FormatDirectory {
 		jobs := strings.TrimSpace(d.fJobs.Value())
@@ -88,6 +95,17 @@ func (d *BackupDialog) currentOptions() (dump.DumpOptions, error) {
 			return o, errors.New("jobs is a number from 1 to 128")
 		}
 		o.Jobs = n
+	}
+	// Blank is the method's default; what a greyed field still holds is not read.
+	if level := strings.TrimSpace(d.fLevel.Value()); level != "" && d.fLevel.Enabled() {
+		n, err := strconv.Atoi(level)
+		if err != nil {
+			n = 0 // no method's level
+		}
+		if err := dump.CheckCompressionLevel(o.Compression, n); err != nil {
+			return o, err
+		}
+		o.CompressionLevel = n
 	}
 	return o, nil
 }

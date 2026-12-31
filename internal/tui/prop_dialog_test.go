@@ -312,9 +312,9 @@ func TestPropertiesMenuItem(t *testing.T) {
 		{nodeData{Type: NodeUserMapping, Table: "sv", DBName: "db"}, "User Mapping Properties", "db",
 			[]string{"General", "Options"}},
 		{nodeData{Type: NodePublication, Name: "pub", DBName: "db"}, "Publication Properties", "db",
-			[]string{"General", "Tables", "Filter Rows", "Published Tables"}},
+			[]string{"General", "Tables", "Filter Rows", "Published Tables", "Comment"}},
 		{nodeData{Type: NodeSubscription, Name: "sub", DBName: "db"}, "Subscription Properties", "db",
-			[]string{"General", "Tables"}},
+			[]string{"General", "Options", "Tables", "Comment"}},
 		{nodeData{Type: NodeSettings}, "Server Settings", "", []string{"Settings", "Configuration Files"}},
 		{nodeData{Type: NodeSetting, Name: "work_mem"}, "Server Settings", "", []string{"Settings", "Configuration Files"}},
 	} {

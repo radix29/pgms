@@ -348,14 +348,16 @@ func restoreArgs(o RestoreOptions) ([]string, error) {
 	case o.DisableTriggers && o.Contents != ContentsData:
 		return nil, errors.New("--disable-triggers is for a data-only restore")
 	}
-	contents, err := o.Contents.arg()
+	contents, err := o.Contents.args()
 	if err != nil {
 		return nil, err
 	}
 	args := appendFlags(nil, []flagArg{
 		{o.Create, "--create"}, {o.Clean, "--clean"}, {o.IfExists, "--if-exists"},
 		{o.SingleTransaction, "--single-transaction"},
-		{contents != "", contents}, {o.DisableTriggers, "--disable-triggers"},
+	})
+	args = appendFlags(append(args, contents...), []flagArg{
+		{o.DisableTriggers, "--disable-triggers"},
 		{o.NoOwner, "--no-owner"}, {o.NoPrivileges, "--no-privileges"},
 		{o.NoComments, "--no-comments"}, {o.NoTablespaces, "--no-tablespaces"},
 		{o.Role != "", "--role=" + o.Role},

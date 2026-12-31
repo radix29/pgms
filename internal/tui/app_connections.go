@@ -14,7 +14,7 @@ import (
 	"github.com/radix29/pgms/internal/db"
 )
 
-const entraUnsupportedMessage = "manual server Connect only for Entra; use server-root Disconnect/Connect; saved profiles, connection strings and external tools are unavailable"
+const entraUnsupportedMessage = "manual server Connect only for Entra; use server-root Disconnect/Connect; connection strings and external tools are unavailable"
 const entraRecoveryMessage = "Sign-in required; disconnect and connect again from the server root, then open a new query tab. Copy SQL manually from old tabs if needed."
 
 type entraConnectAttempt struct {
@@ -56,6 +56,14 @@ func (a *App) connectEntra(parent context.Context, opts config.Connection, cfg *
 		}
 		cancel()
 	}
+	settled := false // finish has the outcome and reports it itself
+	abandon := func() {
+		cancelled := a.entraAttempt == attempt && !settled
+		release()
+		if cancelled {
+			a.setStatus("Microsoft Entra sign-in cancelled")
+		}
+	}
 	finish := func(sc *db.ServerConn, err error) {
 		if a.entraAttempt != attempt {
 			if sc != nil {
@@ -63,6 +71,7 @@ func (a *App) connectEntra(parent context.Context, opts config.Connection, cfg *
 			}
 			return
 		}
+		settled = true
 		if err == nil {
 			err = ctx.Err()
 		}
@@ -90,6 +99,10 @@ func (a *App) connectEntra(parent context.Context, opts config.Connection, cfg *
 			}
 			return
 		}
+		// As validated, so the live connection finds the entry's profile name.
+		saved := cfg.Connection()
+		saved.Profile, saved.MaxAllow = opts.Profile, opts.MaxAllow
+		a.rememberConnection(saved)
 		a.connections = append(a.connections, sc)
 		a.explorer.ExpandNode(a.addServerRoot(sc))
 		a.setStatus("Opened Object Explorer connection to " + sc.Label())
@@ -133,11 +146,10 @@ func (a *App) connectEntra(parent context.Context, opts config.Connection, cfg *
 				if a.entraAttempt != attempt {
 					return
 				}
-				release()
+				abandon()
 				if done != nil {
 					done(context.Canceled)
 				}
-				a.setStatus("Microsoft Entra sign-in cancelled")
 			}, attempt)
 		})
 	}
@@ -174,7 +186,7 @@ func (a *App) connectEntra(parent context.Context, opts config.Connection, cfg *
 			sc, err := dial(ctx, cfg, prompt, reportPhase)
 			a.postAndWake(func() { finish(sc, err) })
 		})
-	return release
+	return abandon
 }
 
 // Connection management: gossms's app_connections.go at 765e0891e2a3, the
@@ -273,9 +285,6 @@ func unnamed(opts config.Connection) config.Connection {
 // History pane (auto-named, most recent first, capped at
 // config.MaxSavedConnections).
 func (a *App) rememberConnection(opts config.Connection) {
-	if opts.AuthMethod != config.AuthPassword {
-		return
-	}
 	a.cfg.AddOrUpdate(opts)
 	a.saveConfig(func(err error) {
 		if err != nil {

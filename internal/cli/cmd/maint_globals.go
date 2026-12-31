@@ -48,6 +48,7 @@ func globalsCommand(d Deps) *spec.Command {
 				Help: "Roles and tablespaces, or one of them"},
 			spec.Option{Name: optNoRolePasswords, Type: spec.TypeBool, Help: "Leave the password hashes out"},
 			spec.Option{Name: optNoPrivileges, Type: spec.TypeBool, Help: "Leave GRANT and REVOKE out (tablespaces, parameters)"},
+			spec.Option{Name: optNoComments, Type: spec.TypeBool, Help: "Leave COMMENT ON out (roles, tablespaces)"},
 		),
 		Class: spec.ClassAdmin,
 		Run:   d.maintBackupGlobals,
@@ -59,7 +60,8 @@ func globalsCommand(d Deps) *spec.Command {
 }
 
 func (d Deps) maintBackupGlobals(ctx context.Context, inv *spec.Invocation) (*output.Result, error) {
-	o := dump.GlobalsOptions{NoRolePasswords: inv.Values[optNoRolePasswords].(bool), NoPrivileges: inv.Values[optNoPrivileges].(bool)}
+	o := dump.GlobalsOptions{NoRolePasswords: inv.Values[optNoRolePasswords].(bool), NoPrivileges: inv.Values[optNoPrivileges].(bool),
+		NoComments: inv.Values[optNoComments].(bool)}
 	contents, history := inv.Values[optContents].(string), ""
 	for _, c := range globalsContents {
 		if c.name == contents {
@@ -99,7 +101,7 @@ func (d Deps) maintBackupGlobals(ctx context.Context, inv *spec.Invocation) (*ou
 	if exists {
 		return res, usageError(o.Path+" already exists", "Write to another file.")
 	}
-	co, err := toolConnection(sc)
+	co, err := toolConnection(ctx, sc)
 	if err != nil {
 		return res, err
 	}

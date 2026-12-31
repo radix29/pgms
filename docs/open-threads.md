@@ -8,21 +8,11 @@ accepted limitation to `decisions.md` § Accepted limitations.
 
 v0.1.0 is released (2026-12-29). Next, in order:
 
-- [ ] W107 Drive the TUI on Windows.
-- [ ] W108 Entra terminal checks T026/T027 (`unverified.md` § Entra sign-in).
-- [ ] W111 On real installs, check APT and Homebrew, Check for Updates and the
-  Linux `.sql` association (`unverified.md` § Release).
 - [ ] W112 Entra Device Code on Azure and Fabric, T028; not a blocker without an
   approved configuration.
 - [ ] W113 Drive the rest of `unverified.md` § Not driven live.
-- [ ] W119 P16.3 [both]: GSSAPI, `pgaudit`, logical replication writes (need a
-  lab that has them).
-- [ ] W120 P16.2 [both]: managed PostgreSQL (AWS IAM, Cloud SQL, service
-  detection, non-superuser layouts, Entra persistence).
 
 ## Known bugs
-
-None recorded.
 
 ## Could be built
 
@@ -33,6 +23,9 @@ Not planned; each waits until wanted.
 - Store packaging: Microsoft Store (its job is commented out in `release.yml`;
   `msstore.yml` and MSIX are not ported), macOS `.app`/Cask.
 - `.sql` association on macOS and Windows.
+- `.sql` association under Linuxbrew: brew's `share` is not on the desktop
+  session's `XDG_DATA_DIRS`, and brew writes no `mimeinfo.cache`
+  (`update-desktop-database`), without which pgMS is not offered for `.sql`.
 
 ### Connect dialog and status bar
 
@@ -138,12 +131,14 @@ Not planned; each waits until wanted.
 
 ### Backup, restore and replication
 
-- Backup: compression level, `--role`, `--inserts`, `--no-comments`,
-  `--no-tablespaces`, more than one `--section`.
 - Selective restore.
-- Globals: restore, `--no-comments`.
+- Globals: restore.
 - History: pruning.
-- Replication: a WAL Senders or Subscriptions folder, history, writes (W119).
+- Replication: a WAL Senders or Subscriptions folder, history; New Replication
+  Slot; ALTER SUBSCRIPTION … SKIP; a subscription through a foreign server and
+  its dead-tuple retention (19); a publication's EXCEPT tables, and its change to
+  all tables or sequences (19). pgmo writes all but the slot.
+- Script Publication as (pgmo's `ScriptPublication`).
 
 ### Command line
 

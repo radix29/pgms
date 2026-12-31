@@ -90,7 +90,7 @@ func (d *ConnectDialog) Draw(s tcell.Screen) {
 		first, second := "Tenant/Client ID blank: Microsoft SDK defaults.", "Development sign-in; production: registered app."
 		if strings.TrimSpace(d.fClient.Value()) != "" {
 			first = "Registered app; tenant required for single-tenant."
-			second = "pgMS does not save sign-in settings or tokens."
+			second = "Settings are saved on success; tokens never."
 		}
 		for i, line := range []string{first, second} {
 			if i < d.fExtraProps.Bounds().H { // a short terminal's section has one row
