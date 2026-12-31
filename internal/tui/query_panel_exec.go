@@ -134,14 +134,62 @@ func (p *QueryPanel) Reconnect() {
 		old := p.conn
 		p.closeConnection()
 		p.app.connectForQueryPanel(p, old, p.database, func() {
-			gone := "temporary tables, settings and transaction"
-			if len(p.pins) > 0 {
-				gone = "temporary tables, transaction and settings but those set in the title bar"
-			}
 			p.app.setStatus(fmt.Sprintf("Reconnected to %s — new session (PID %d); the previous session's %s are gone",
-				connectTarget(old.Opts), p.pid, gone))
+				connectTarget(old.Opts), p.pid, p.sessionGone()))
 		})
 	})
+}
+
+// sessionGone names what a new session lacks of the one before it.
+func (p *QueryPanel) sessionGone() string {
+	if len(p.pins) > 0 {
+		return "temporary tables, prepared statements, transaction and settings but those set in the title bar"
+	}
+	return "temporary tables, prepared statements, settings and transaction"
+}
+
+// autoReconnects reports whether a lost session is dialled anew at once:
+// Options asks for it, and the login is not Entra's, which signs in again
+// from the server root.
+func (p *QueryPanel) autoReconnects() bool {
+	return p.app.cfg.AutoReconnect && p.conn != nil && !p.conn.IsEntra()
+}
+
+// reconnectLost is Options' AutoReconnect for a lost session (gossms
+// 363ee613): it dials a new session at once, as Reconnect does, with nothing
+// run again on it. res is the lost run's result, nil outside a run, and its
+// Messages say how the dial went while it is still the one the panel shows;
+// the status bar says so either way. A failed dial leaves the panel
+// disconnected. open is redialQuerySession, but for tests.
+func (p *QueryPanel) reconnectLost(res *query.Result, open openSessionFunc) {
+	old := p.conn
+	shown := func() bool { return res != nil && p.result == res }
+	note := func(m query.Message) {
+		if !shown() {
+			return
+		}
+		res.Messages = append(res.Messages, m)
+		if p.onMessagesTab() {
+			p.setMessages(res.Messages)
+		}
+	}
+	p.app.connectForQueryPanelUsing(p, old, p.database,
+		func(err error) bool {
+			if err != nil {
+				note(query.Message{Text: "Reconnecting failed: " + errorLine(err.Error()) +
+					"; use Query > Reconnect to try again.", IsError: true})
+			}
+			// Without the run's Messages the dial's own Connection Error alert says
+			// so, unless it would replace one still being read (a COMMIT's "check
+			// the data"): the status bar then does.
+			return err == nil || !shown() && !p.app.alertDialog().Visible()
+		},
+		func() {
+			note(query.Message{Text: fmt.Sprintf("Reconnected to %s with a new session (PID %d) in database %s. The previous session's %s are gone.",
+				connectTarget(old.Opts), p.pid, p.database, p.sessionGone())})
+			p.app.setStatus(fmt.Sprintf("Reconnected — new session (PID %d); the previous session's %s are gone",
+				p.pid, p.sessionGone()))
+		}, open)
 }
 
 // Close cancels a run in flight and ends the panel's session and
@@ -220,7 +268,7 @@ func (p *QueryPanel) endTransaction(commit bool, then func()) {
 				}
 			}
 			if err != nil && (commit || then == nil) {
-				p.endTransactionFailed(sess, commit, state.Tx, lost, err)
+				p.endTransactionFailed(sess, commit, then == nil, state.Tx, lost, err)
 				return
 			}
 			done := "Rolled back"
@@ -237,7 +285,9 @@ func (p *QueryPanel) endTransaction(commit bool, then func()) {
 
 // endTransactionFailed reports a COMMIT or ROLLBACK on sess that failed with
 // err and left the window open; tx is the state the server reported after it.
-func (p *QueryPanel) endTransactionFailed(sess *query.Session, commit bool, tx query.TxStatus, lost bool, err error) {
+// menu is the Query menu's Commit or Rollback, the only one whose lost session
+// is dialled anew: a close, quit or reconnect ends it anyway.
+func (p *QueryPanel) endTransactionFailed(sess *query.Session, commit, menu bool, tx query.TxStatus, lost bool, err error) {
 	title, noun, past := "Rollback Failed", "Rollback", "rolled back"
 	if commit {
 		title, noun, past = "Commit Failed", "Commit", "committed"
@@ -258,13 +308,21 @@ func (p *QueryPanel) endTransactionFailed(sess *query.Session, commit bool, tx q
 			fmt.Sprintf("The transaction in %s had failed, so COMMIT rolled it back: nothing it did was kept.\n\nThe window was left open.", p.Title()))
 	case lost:
 		p.closeConnection()
-		p.app.setStatus(p.lostConnectionGuidance())
+		redial := menu && p.autoReconnects()
+		if redial {
+			p.reconnectLost(nil, redialQuerySession)
+		} else {
+			p.app.setStatus(p.lostConnectionGuidance())
+		}
 		fate := "and the server rolled the transaction back."
 		if errors.Is(err, query.ErrCommitUnknown) {
 			title, fate = "Commit Not Confirmed", "so the transaction may have been committed or rolled back: check the data."
 		}
 		next := "The window was left open; use Query > Reconnect to start a new session."
-		if p.conn != nil && p.conn.IsEntra() {
+		switch {
+		case redial:
+			next = "A new session is being opened in the window (if that fails, use Query > Reconnect); the old one's temporary tables, prepared statements and settings are gone."
+		case p.conn != nil && p.conn.IsEntra():
 			next = entraRecoveryMessage
 		}
 		alert("The connection to the server was lost, " + fate + " " + next)
@@ -491,6 +549,9 @@ func (p *QueryPanel) launch(what, status string, prog *query.Progress,
 			lost := p.noteSessionState(sess, res)
 			finish(res, cancelled)
 			switch {
+			case lost && p.autoReconnects():
+				// p.result, not res: a What-If run installs a copy.
+				p.reconnectLost(p.result, redialQuerySession)
 			case lost:
 				p.app.setStatus(p.lostConnectionGuidance())
 			case !hadTx && p.tx == query.TxActive && !p.manualCommit:
@@ -503,10 +564,10 @@ func (p *QueryPanel) launch(what, status string, prog *query.Progress,
 	})
 }
 
-// sessionLostMessage closes the Messages of a run that lost its session. The
-// statement in flight, a COMMIT too, may have ended unheard.
+// sessionLostMessage starts the Messages line of a run that lost its session;
+// lostSessionGuidance ends it with the way on. The statement in flight, a COMMIT too, may have ended unheard.
 const sessionLostMessage = "The connection to the server was lost; the statement that was running may have finished. This session's temporary tables, " +
-	"settings and any open transaction are gone; use Query > Reconnect to start a new session."
+	"prepared statements, settings and any open transaction are gone; "
 
 func (p *QueryPanel) lostConnectionGuidance() string {
 	if p.conn != nil && p.conn.IsEntra() {
@@ -519,13 +580,17 @@ func (p *QueryPanel) lostSessionGuidance() string {
 	if p.conn != nil && p.conn.IsEntra() {
 		return "The connection was lost and the server rolled back any open transaction. " + entraRecoveryMessage
 	}
-	return sessionLostMessage
+	if p.autoReconnects() {
+		return sessionLostMessage + "reconnecting with a new session (nothing is run again)..."
+	}
+	return sessionLostMessage + "use Query > Reconnect to start a new session."
 }
 
 // noteSessionState takes in what a finished run on sess says about it,
 // reporting whether the session was lost. A lost session takes the panel's
 // connection with it, so the panel shows as disconnected and Reconnect is
-// the way on, never a silent re-dial.
+// the way on, never a silent re-dial. Options' AutoReconnect dials at once
+// instead (reconnectLost), saying so.
 func (p *QueryPanel) noteSessionState(sess *query.Session, res *query.Result) (lost bool) {
 	if p.session != sess {
 		return false // replaced while the run was in flight

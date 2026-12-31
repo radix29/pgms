@@ -469,6 +469,7 @@ func TestSaveCarriesUnnamedFields(t *testing.T) {
 		IndentWidth:          2,
 		MaxFetchRows:         7,
 		ExportKeepFormulas:   true,
+		AutoReconnect:        true,
 		PictureASCII:         true,
 	}
 	if err := cfg.Save(); err != nil {
@@ -476,7 +477,7 @@ func TestSaveCarriesUnnamedFields(t *testing.T) {
 	}
 	got := Load()
 	if got.IconStyle != IconStylePortable || got.Theme != ThemeLight || got.MaxCellLength != 123 || got.MaxTextColumnLength != 512 ||
-		!got.IntelliSenseDisabled || !got.MarkUnknownTables || !got.ConfirmDestructive || !got.BuiltInFileDialog || got.IndentWidth != 2 || got.MaxFetchRows != 7 || !got.ExportKeepFormulas || !got.PictureASCII {
+		!got.IntelliSenseDisabled || !got.MarkUnknownTables || !got.ConfirmDestructive || !got.BuiltInFileDialog || got.IndentWidth != 2 || got.MaxFetchRows != 7 || !got.ExportKeepFormulas || !got.AutoReconnect || !got.PictureASCII {
 		t.Errorf("round-tripped config = %+v, want every field preserved", got)
 	}
 }

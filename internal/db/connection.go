@@ -104,13 +104,25 @@ func Connect(ctx context.Context, opts config.Connection, role Role) (*ServerCon
 	if err != nil {
 		return nil, err
 	}
-	return dial(ctx, opts, co, role)
+	return dial(ctx, opts, co, role, nil)
 }
 
-// dial is Connect once opts have become co.
-func dial(ctx context.Context, opts config.Connection, co pgmo.ConnectionOptions, role Role) (*ServerConn, error) {
+// Redial is Connect for a connection dialled without the user asking, in place
+// of lost, which is closed: an SSH password the bastion refused since, for this
+// connection or another through it, is not sent again.
+func Redial(ctx context.Context, lost *ServerConn, opts config.Connection, role Role) (*ServerConn, error) {
+	co, err := ToOptions(opts, role)
+	if err != nil {
+		return nil, err
+	}
+	return dial(ctx, opts, co, role, lost.tunnel)
+}
+
+// dial is Connect once opts have become co; lost is Redial's old tunnel, nil
+// for a connect the user asked for.
+func dial(ctx context.Context, opts config.Connection, co pgmo.ConnectionOptions, role Role, lost *sshTunnel) (*ServerConn, error) {
 	if opts.UsesSSH() {
-		return dialSSH(ctx, opts, co, role)
+		return dialSSH(ctx, opts, co, role, lost)
 	}
 	srv, err := pgmo.Connect(ctx, co)
 	if err != nil {

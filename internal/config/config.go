@@ -329,6 +329,12 @@ type Config struct {
 	// formula neutralization (export.RecordWriter.NeutralizeFormulas) for CSV
 	// and TSV. Inverted so the zero value keeps the protection on.
 	ExportKeepFormulas bool `json:"export_keep_formulas,omitempty"`
+	// AutoReconnect makes a query window that finds its session lost, after a
+	// run or the Query menu's Commit/Rollback, dial a new session at once, in
+	// the same database. Nothing is run again, and Messages (or the alert) says
+	// the old session's state is gone; close and quit never redial. Off by
+	// default: Query > Reconnect.
+	AutoReconnect bool `json:"auto_reconnect,omitempty"`
 	// PictureASCII renders pictures in result cells as ASCII art instead of
 	// block sextants (U+1FB00), for a terminal font that lacks those glyphs.
 	// The picture panel's Mode switch sets it.
