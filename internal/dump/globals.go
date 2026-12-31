@@ -42,6 +42,9 @@ type GlobalsOptions struct {
 	// NoPrivileges leaves out GRANT and REVOKE (--no-privileges): the
 	// privileges on tablespaces and configuration parameters.
 	NoPrivileges bool
+	// NoComments leaves out COMMENT ON (--no-comments): the comments on
+	// roles and tablespaces.
+	NoComments bool
 	// Progress, when set, receives what pg_dumpall is dumping ("roles",
 	// "tablespaces") each time that changes, read from its --verbose
 	// queries, on the run's own goroutine.
@@ -64,6 +67,9 @@ func globalsArgs(o GlobalsOptions, path string) ([]string, error) {
 	}
 	if o.NoPrivileges {
 		args = append(args, "--no-privileges")
+	}
+	if o.NoComments {
+		args = append(args, "--no-comments")
 	}
 	return append(args, "--verbose"), nil
 }

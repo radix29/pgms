@@ -171,7 +171,11 @@ func TestMaintBackupGlobals(t *testing.T) {
 		}
 	}
 	var ran []string
-	_, env := runDumpTool(t, &ran, "backup-history", "--all")
+	exit, env := runDumpTool(t, &ran, "backup-globals", noPasswords, "--no-comments", "--allow", "admin", "--dry-run")
+	if exit != 0 || !strings.Contains(fmt.Sprint(env), " --no-comments ") {
+		t.Errorf("--no-comments: exit %d, %v", exit, env)
+	}
+	_, env = runDumpTool(t, &ran, "backup-history", "--all")
 	if rows := contextSet(t, env, "backups"); len(rows) != 1 || rows[0][0] != nil || rows[0][1] != "globals" || rows[0][3] != "roles only" {
 		t.Errorf("history %v", rows)
 	}

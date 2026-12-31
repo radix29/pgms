@@ -9672,6 +9672,16 @@
           "negation": "--no-no-privileges",
           "env": null,
           "help": "Leave GRANT and REVOKE out (tablespaces, parameters)"
+        },
+        {
+          "name": "--no-comments",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-no-comments",
+          "env": null,
+          "help": "Leave COMMENT ON out (roles, tablespaces)"
         }
       ],
       "examples": [

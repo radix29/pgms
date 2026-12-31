@@ -141,7 +141,7 @@ Not planned; each waits until wanted.
 - Backup: compression level, `--role`, `--inserts`, more than one
   `--section`.
 - Selective restore.
-- Globals: restore, `--no-comments`.
+- Globals: restore.
 - History: pruning.
 - Replication: a WAL Senders or Subscriptions folder, history, writes (W119).
 

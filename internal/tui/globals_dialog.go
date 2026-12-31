@@ -37,6 +37,7 @@ type GlobalsDialog struct {
 	contentsChoice *widgets.DropDownBinding[dump.Globals]
 	cbNoPasswd     *widgets.CheckBox
 	cbNoPriv       *widgets.CheckBox
+	cbNoComm       *widgets.CheckBox
 	fDest          *widgets.InputField
 	btnBrowse      *widgets.Button
 	status         string
@@ -70,7 +71,7 @@ type GlobalsDialog struct {
 // The dialog's geometry.
 const (
 	globalsDialogW = 76
-	globalsDialogH = 21
+	globalsDialogH = 22
 )
 
 // globalsContents are the Contents dropdown's choices, in the order listed.
@@ -164,6 +165,7 @@ func (d *GlobalsDialog) show(sc *db.ServerConn) {
 	d.contentsChoice = widgets.BindDropDown(d.ddContents, globalsContents, globalsLabel)
 	d.cbNoPasswd = widgets.NewCheckBox("Without role passwords (--no-role-passwords)")
 	d.cbNoPriv = widgets.NewCheckBox("Without privileges (--no-privileges)")
+	d.cbNoComm = widgets.NewCheckBox("Without comments (--no-comments)")
 	d.btnBrowse = widgets.NewButton("Browse", d.browseDest)
 	d.fDest = widgets.NewInputField("", globalsDialogW, false)
 
@@ -195,6 +197,7 @@ func (d *GlobalsDialog) setFormRows() {
 	}
 	d.Form.SetRows(append(rows,
 		propsheet.NewFieldRow(d.cbNoPriv),
+		propsheet.NewFieldRow(d.cbNoComm),
 		propsheet.Note(""),
 		propsheet.Note("Destination (on this machine):"),
 		pathRow(d.fDest, d.btnBrowse),
@@ -305,6 +308,7 @@ func (d *GlobalsDialog) currentOptions() dump.GlobalsOptions {
 		Globals:         g,
 		NoRolePasswords: d.cbNoPasswd.Checked() && g != dump.GlobalsTablespaces,
 		NoPrivileges:    d.cbNoPriv.Checked(),
+		NoComments:      d.cbNoComm.Checked(),
 	}
 }
 

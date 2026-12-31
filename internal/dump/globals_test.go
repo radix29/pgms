@@ -17,8 +17,8 @@ func TestGlobalsArgs(t *testing.T) {
 		want []string
 	}{
 		{GlobalsOptions{Path: "g.sql"}, []string{"--globals-only", "--file=s", "--verbose"}},
-		{GlobalsOptions{Path: "g.sql", Globals: GlobalsRoles, NoRolePasswords: true, NoPrivileges: true},
-			[]string{"--roles-only", "--file=s", "--no-role-passwords", "--no-privileges", "--verbose"}},
+		{GlobalsOptions{Path: "g.sql", Globals: GlobalsRoles, NoRolePasswords: true, NoPrivileges: true, NoComments: true},
+			[]string{"--roles-only", "--file=s", "--no-role-passwords", "--no-privileges", "--no-comments", "--verbose"}},
 		// Tablespaces have no passwords to leave out.
 		{GlobalsOptions{Path: "g.sql", Globals: GlobalsTablespaces, NoRolePasswords: true},
 			[]string{"--tablespaces-only", "--file=s", "--verbose"}},

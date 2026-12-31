@@ -55,7 +55,7 @@ func TestBackupFormsFit80x24(t *testing.T) {
 
 	_, g, _ := globalsFixture(t, probedConn(t, 180000))
 	wantOnScreen(t, showOn(g, 80, 24), "Server:", "Contents:", "--no-role-passwords", globalsSuperuserNote,
-		"--no-privileges", "[ Browse ]", globalsNote, "Ready: pg_dumpall 99.1", "[ Start Backup ]")
+		"--no-privileges", "--no-comments", "[ Browse ]", globalsNote, "Ready: pg_dumpall 99.1", "[ Start Backup ]")
 }
 
 // Tab walks the enabled fields and the button row as one ring, over what the
@@ -108,7 +108,7 @@ func TestBackupFormsTabRing(t *testing.T) {
 	sc, _ := opFake(t)
 	_, g, _ := globalsFixture(t, sc)
 	showOn(g, 80, 24)
-	check("Globals", walk(g, g.Form, tcell.KeyTab), g.cbNoPasswd, g.cbNoPriv, g.fDest, g.btnBrowse)
+	check("Globals", walk(g, g.Form, tcell.KeyTab), g.cbNoPasswd, g.cbNoPriv, g.cbNoComm, g.fDest, g.btnBrowse)
 }
 
 // A pick made with the keyboard applies the format's rules at once.

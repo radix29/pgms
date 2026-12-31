@@ -107,11 +107,12 @@ func TestGlobalsValidate(t *testing.T) {
 	d.contentsChoice.Select(dump.GlobalsRoles)
 	d.cbNoPasswd.SetChecked(true)
 	d.cbNoPriv.SetChecked(true)
+	d.cbNoComm.SetChecked(true)
 	d.validate()
 	if d.statusErr || !strings.HasPrefix(d.status, backupValidPrefix+"/fake/pg_dumpall "+shellQuoted("--dbname=")) {
 		t.Fatalf("status %q", d.status)
 	}
-	for _, want := range []string{"--roles-only", "--no-role-passwords", "--no-privileges", "--verbose"} {
+	for _, want := range []string{"--roles-only", "--no-role-passwords", "--no-privileges", "--no-comments", "--verbose"} {
 		if !strings.Contains(d.status, want) {
 			t.Errorf("missing %s: %s", want, d.status)
 		}

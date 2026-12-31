@@ -123,7 +123,8 @@ sudo apt-get update && sudo apt-get install pgms
   owners, privileges, comments or tablespaces;
   Back Up Globals... (a server) writes the cluster's roles and tablespaces,
   which a database's dump leaves out, through `pg_dumpall --globals-only`
-  as an SQL script for psql — with or without role passwords.
+  as an SQL script for psql — with or without role passwords,
+  privileges and comments.
   PostgreSQL keeps no record of these runs, so pgMS keeps its own on this
   machine: View Backup History (a database or a server) lists the backups
   it ran, whichever address reached the server; Restore Database...'s History picks an archive from them, and
