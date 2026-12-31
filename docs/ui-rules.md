@@ -398,7 +398,8 @@ Added as code lands.
   `SetInner(true)`; a hand-drawn scrollbar uses `StyleScrollThumb`, a view
   with no panel ground `StyleContent`, a heading of our own
   `StyleTitleWeight`. `StyleActiveBorder` is a window frame's: a selected
-  tile takes only its foreground. Iterate all six palettes in a style test.
+  tile takes only its foreground. A dialog that opens others over itself
+  calls `SetContainer(true)` (a `PropertySheet` does already). Iterate all six palettes in a style test.
   Tests: `theme_roles_test.go`, `TestPlanDrawsInTheHostRoles`.
 - **Midnight Commander's look in Details is the palette's, never a theme
   name check** (gossms `8032d32`, `a894673`). `GridShowParentRow` draws

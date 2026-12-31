@@ -112,6 +112,7 @@ func NewRestoreDialog(app *App) *RestoreDialog {
 	d.StatusRows = restoreStatusRows
 	d.StatusFrame = func() widgets.StateFrame { return formStatus(d.status, d.statusErr) }
 	d.OnCancel = d.Hide
+	d.SetContainer(true)
 	d.setMode(restoreModeForm)
 	return d
 }

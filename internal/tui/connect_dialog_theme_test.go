@@ -138,3 +138,56 @@ func TestConnectThemeOverlayBlocksConnStrMenu(t *testing.T) {
 		t.Fatal("a right-click did not open the editor's menu once the list closed")
 	}
 }
+
+// Under Norton, Connect to Server, a container, is grounded in NC's menu cyan
+// with its text boxes in the editor's blue; Connection Profile, opened from
+// it, stays a grey dialog.
+func TestConnectDialogNortonGround(t *testing.T) {
+	saved := *theme.Active()
+	t.Cleanup(func() { theme.SetPalette(saved) })
+	a, d := newConnectApp(t)
+	theme.SetPalette(theme.Norton)
+	s := tuikittest.NewScreen(140, 40)
+	ground := func(x, y int) tcell.Color { return s.StyleAt(x, y).GetBackground() }
+	d.Show()
+	a.modals.Sync()
+	a.modals.Draw(s)
+	in := d.InnerRect()
+	if got := ground(in.X, in.Y+1); got != theme.Norton.ContainerDialogBg {
+		t.Errorf("Connect ground = %v, want %v", got, theme.Norton.ContainerDialogBg)
+	}
+	if x, y, ok := s.Find("Connect to Server"); !ok {
+		t.Error("Connect title not drawn")
+	} else if st := s.StyleAt(x, y); st.GetForeground() != theme.Norton.ContainerDialogBg || st.GetBackground() != theme.Norton.ContainerDialogTitleBg {
+		t.Errorf("Connect title = %v on %v, want %v on %v", st.GetForeground(), st.GetBackground(),
+			theme.Norton.ContainerDialogBg, theme.Norton.ContainerDialogTitleBg)
+	}
+	if r := d.fExtraProps.Bounds(); ground(r.X, r.Y) != theme.Norton.EditorBg {
+		t.Errorf("Custom Properties ground = %v, want %v", ground(r.X, r.Y), theme.Norton.EditorBg)
+	}
+	p := a.profileDialog()
+	p.ShowProfile(config.Connection{Host: "x"}, func(string, config.AllowClass) error { return nil })
+	a.modals.Sync()
+	a.modals.Draw(s)
+	if pin := p.InnerRect(); ground(pin.X, pin.Y) != theme.Norton.DialogBg {
+		t.Errorf("Connection Profile ground = %v, want %v", ground(pin.X, pin.Y), theme.Norton.DialogBg)
+	}
+}
+
+// The dialogs that open others over themselves are containers; one that opens
+// none is not.
+func TestDialogsHostingOthersAreContainers(t *testing.T) {
+	a := newFrameApp(140, 40)
+	for name, c := range map[string]struct{ got, want bool }{
+		"Connect":         {a.connectDialog().Container(), true},
+		"Back Up":         {a.backupDialog().Container(), true},
+		"Back Up Globals": {a.globalsDialog().Container(), true},
+		"Restore":         {a.restoreDialog().Container(), true},
+		"Import Data":     {a.importDataDialog().Container(), true},
+		"What-If Index":   {a.whatIfDialog().Container(), false},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s: container %v, want %v", name, c.got, c.want)
+		}
+	}
+}
