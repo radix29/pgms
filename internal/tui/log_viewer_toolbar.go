@@ -18,12 +18,13 @@ const (
 	logToolRefresh
 	logToolFollow
 	logToolDeadlocks
+	logToolAudit
 	logToolRotate
 	logToolExport
 )
 
-// logIDRefresh is the Refresh cell's ID, which F5 runs. F and D run the Follow
-// and Deadlocks cells by followID and deadlocksID.
+// logIDRefresh is the Refresh cell's ID, which F5 runs. F, D and A run the
+// Follow, Deadlocks and Audit cells by followID, deadlocksID and auditID.
 const logIDRefresh = "refresh"
 
 // followID is the Follow cell's ID now. Follow stops itself (a failed step, a
@@ -33,6 +34,9 @@ func (lv *LogViewer) followID() string { return fmt.Sprintf("follow:%t", lv.foll
 
 // deadlocksID is the Deadlocks cell's ID now.
 func (lv *LogViewer) deadlocksID() string { return fmt.Sprintf("deadlocks:%t", lv.deadlocks) }
+
+// auditID is the Audit cell's ID now.
+func (lv *LogViewer) auditID() string { return fmt.Sprintf("audit:%t", lv.audit) }
 
 // buildTools defines the toolbar: the two selectors, then the buttons, in
 // logTool* order. refreshToolLabels rebuilds labels every draw.
@@ -44,7 +48,8 @@ func (lv *LogViewer) buildTools() {
 		{LiveID: func() string { return "file:" + lv.formatLabel() }, Action: lv.showLogFileMenu},
 		{ID: logIDRefresh, Label: "Refresh", Action: lv.Refresh},
 		{LiveID: lv.followID, Action: func() { lv.setFollow(!lv.follow) }},
-		{LiveID: lv.deadlocksID, Action: func() { lv.setDeadlocks(!lv.deadlocks) }},
+		{LiveID: lv.deadlocksID, Action: func() { lv.narrow(!lv.deadlocks, false) }},
+		{LiveID: lv.auditID, Action: func() { lv.narrow(false, !lv.audit) }},
 		// The ID lets an open More item name the live refusal (ToolCell.ID).
 		{ID: "rotate", Label: "Rotate...", Action: lv.rotate},
 		{Label: "Export...", Action: lv.export},
@@ -86,7 +91,7 @@ func (lv *LogViewer) toolReason(i int) string {
 }
 
 // refreshToolLabels updates the selectors' labels from the current selection
-// and the Follow and Deadlocks cells' from their state.
+// and the Follow, Deadlocks and Audit cells' from their state.
 func (lv *LogViewer) refreshToolLabels() {
 	lv.Tools.Cells[logToolFormat].Label = "Format: " + lv.formatLabel() + " ▾"
 	lv.Tools.Cells[logToolFile].Label = "File: " + lv.selectionLabel() + " ▾"
@@ -100,6 +105,11 @@ func (lv *LogViewer) refreshToolLabels() {
 		deadlocks = "Deadlocks: On"
 	}
 	lv.Tools.Cells[logToolDeadlocks].Label = deadlocks
+	audit := "Audit: Off"
+	if lv.audit {
+		audit = "Audit: On"
+	}
+	lv.Tools.Cells[logToolAudit].Label = audit
 }
 
 // formatLabel names the format on screen, "…" before the first read chose

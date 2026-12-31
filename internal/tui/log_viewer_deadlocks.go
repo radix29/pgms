@@ -76,12 +76,12 @@ func (lv *LogViewer) deadlockColumns() []logColumn {
 	return cols
 }
 
-// setDeadlocks narrows the grid to the deadlocks, or widens it again, the
-// cursor kept on its entry where both show it: what led up to a deadlock is
-// around it in the log.
-func (lv *LogViewer) setDeadlocks(on bool) {
+// narrow shows the deadlocks alone, the audit records alone, or with neither
+// the whole log, the cursor kept on its entry where both show it: what led up
+// to a deadlock is around it in the log.
+func (lv *LogViewer) narrow(deadlocks, audit bool) {
 	was, had := lv.selectedLogRow()
-	lv.deadlocks = on
+	lv.deadlocks, lv.audit = deadlocks, audit
 	lv.applyFilter()
 	if !had {
 		return

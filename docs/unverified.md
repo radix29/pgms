@@ -17,7 +17,8 @@ replication, and says there is no TLS). All clusters:
 - No publication, subscription, slot or standby; tests create their own. Standby
   views are never read live.
 - TLS is on with no CA known to the client: `verify-full` is untestable.
-- No `pgaudit`, `pg_hint_plan`, `pg_partman`; contrib is there.
+- No `pgaudit` or Kerberos (`testing.md` § Private Kerberos and `pgaudit` lab has
+  both, on 18 alone), `pg_hint_plan`, `pg_partman`; contrib is there.
 
 ## Not driven live
 
@@ -36,6 +37,14 @@ replication, and says there is no TLS). All clusters:
 - On Windows: a real backup or restore (no client tools there), Entra, the SSH
   tunnel, the Picture Viewer.
 - DML templates on foreign tables: checked as text only.
+
+## GSSAPI sign-in
+
+- SSPI on a Windows machine in a domain: the lab's is in none, where it reports
+  no credentials.
+- Active Directory, a realm found through DNS, a referral to another realm, and
+  a host that is a DNS alias.
+- Through an SSH tunnel; on macOS.
 
 ## Entra sign-in
 

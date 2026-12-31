@@ -35,7 +35,7 @@ func TestToolbarKeysNameTheirCommand(t *testing.T) {
 	for _, c := range []struct {
 		key   *tcell.EventKey
 		label string
-	}{{f5, "Refresh"}, {char("f"), "Follow:"}, {char("d"), "Deadlocks:"}} {
+	}{{f5, "Refresh"}, {char("f"), "Follow:"}, {char("d"), "Deadlocks:"}, {char("a"), "Audit:"}} {
 		t.Run("log viewer "+c.label, func(t *testing.T) {
 			lv := NewLogViewer(newTestApp(), nil)
 			check(t, &lv.Tools, c.label, func() { lv.HandleKey(c.key) })

@@ -158,7 +158,7 @@ pgms/
 ├── scripts/                 # wintest.sh: run go on win11cli over ssh (P15)
 ├── internal/
 │   ├── config/              # saved connections (JSON in the user config dir /pgms/), profiles, AES-256-GCM password store (pgms.key), libpq service/pgpass lookups (D7), the local backup history (backup_history.json, P13.6)
-│   ├── db/                  # pgmo connection wrapper: config.Connection → pgmo.ConnectionOptions, per-role application_name, Custom Properties, the Connect preview, PasswordSource (D7); capability probe cached per connection over a keyed single-flight (flight.go)
+│   ├── db/                  # pgmo connection wrapper: config.Connection → pgmo.ConnectionOptions, per-role application_name, Custom Properties, the Connect preview, PasswordSource (D7); registers pgmo/gssapi, so a server that asks for GSSAPI gets the user's Kerberos ticket; capability probe cached per connection over a keyed single-flight (flight.go)
 │   ├── activity/            # Activity Monitor collection over pgmo's pg_stat_* readings: differencing, wait-event categories, 30-minute store, collectors
 │   ├── dataload/            # rows into a table through COPY: the .csv/.tsv/.jsonl readers, a .csv's delimiter, encoding and header (options.go), an export's SELECT (select.go), the column plan and the file line behind a failure (cli data import, TUI Import Data), column types guessed from a file (sample.go), a table copied to another database or server (copytable.go). No TUI/CLI deps
 │   ├── query/               # script executor: a Session per query tab (pgmo OpenSession), statements sent one by one (extended protocol), result sets, notices, command tags, psql-worded errors, transaction state, cancel; Max fetch rows (stop reading, cancel the statement; inside a transaction block a row-limited portal, portal.go), a RowSink for Results To File, column kinds per type OID (cells stay the server's text); plans on the session itself (plan.go: ExplainEstimated, WithActualPlan — EXPLAIN ANALYZE in a rolled-back block or savepoint — merged into one EXPLAIN JSON document with each statement's Query Text); parse.go: Parse, the syntax check through the protocol's Parse message
@@ -312,6 +312,7 @@ pgms/
 │       ├── latest.go        # latest: alias of tuikit's loop.Latest, the latest-only load lifecycle
 │       ├── log_viewer.go    # Server Log viewer (P11.6, gossms's Log File Viewer): one panel per connection over pgmo's server log — state (format, selected files, follow tail) and construction on tuikit's GridDetailView
 │       ├── log_viewer_deadlocks.go # its deadlock reports (Deadlocks, D): the log narrowed to the deadlocks' entries in columns of their own, and the cycle drawn in the details pane
+│       ├── log_viewer_audit.go    # its audit records (Audit, A): the log narrowed to what the pgaudit extension wrote, a record's fields in columns and in the details pane
 │       ├── log_viewer_draw.go # its draw and the details pane's text (the entry's every field and text)
 │       ├── log_viewer_files.go # its Format and File selectors, the merge checklist (tuikit's staged ChecklistSelector), Export; Tools > Server Log and the server menu's entry (showLogViewerFor)
 │       ├── log_viewer_input.go # its own keys (F5, F for Follow, Esc in the filter) around the composition's, and the flush of a held follow step

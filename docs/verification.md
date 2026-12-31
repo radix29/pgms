@@ -153,5 +153,5 @@ database in the conninfo (`-d 'service=pg19 dbname=x'`), or the run goes to
 ## What the lab cannot prove
 
 `unverified.md` § Environment lists what the clusters have and lack (no standby,
-no `pgaudit`, no known CA). What they cannot raise is verified against
+no known CA). What they cannot raise is verified against
 `pgmotest` fakes only, and is listed in `unverified.md` § Not driven live.

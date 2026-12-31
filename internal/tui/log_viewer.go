@@ -65,6 +65,8 @@ type logRow struct {
 	at    time.Time
 	// deadlock is the entry decoded when it is a deadlock's, else nil.
 	deadlock *serverlog.Deadlock
+	// audit is the pgaudit record the entry holds, else nil.
+	audit *pgmo.AuditRecord
 }
 
 // logFileError is one selected file that could not be read. A merged read
@@ -146,6 +148,9 @@ type LogViewer struct {
 	// deadlocks shows the deadlocks' entries alone, in columns of their own
 	// (log_viewer_deadlocks.go).
 	deadlocks bool
+	// audit shows the pgaudit records alone (log_viewer_audit.go); at most
+	// one of the two is on.
+	audit bool
 
 	// read guards the in-flight read or follow step: a superseded result
 	// applies only if still the most recent, and Close cancels it.

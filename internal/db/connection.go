@@ -21,8 +21,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/radix29/pgmo"
+	"github.com/radix29/pgmo/gssapi"
 	"github.com/radix29/pgms/internal/config"
 )
+
+// A server whose pg_hba.conf says gss is signed in to with the user's Kerberos
+// ticket, whatever the connection's password: the server chooses the method.
+func init() { gssapi.Register() }
 
 // connectTimeout bounds one connection attempt per host (dial, TLS, login),
 // as connect_timeout. pgmo's version read after it is bounded by Connect's

@@ -607,6 +607,8 @@ var helpLines = []string{
 	"              details show the cycle: each process, the lock it waited",
 	"              for, who blocked it and its query. The log is the only",
 	"              record of a deadlock; File reads older ones",
+	"  A           Audit on / off: the records of the pgaudit extension alone",
+	"              (who read or changed what, as pgaudit.log says)",
 	"  Tab         Move focus: grid -> Filter -> out of the panel",
 	"  Alt+Up/Down Scroll the details pane; Ctrl+Up/Down resize the panes",
 	"  Toolbar     Format (stderr, csvlog, jsonlog), File (one, or Select",

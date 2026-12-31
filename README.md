@@ -32,7 +32,8 @@ sudo apt-get update && sudo apt-get install pgms
 
 - **Connect** to PostgreSQL 15 and later: saved connections with history and
   an encrypted password store, libpq service names, `~/.pgpass`, TLS modes
-  (`sslmode`), connection strings and URIs, and an
+  (`sslmode`), Kerberos (a server that says `gss` gets your `kinit` ticket, or
+  your Windows sign-in), connection strings and URIs, and an
   [SSH tunnel](#ssh-tunnel) through a bastion host.
 - **Color themes**: Dark by default; change it in Tools > Options or on the
   Connect dialog.
@@ -100,7 +101,8 @@ sudo apt-get update && sudo apt-get install pgms
   now) and command progress (`pg_stat_progress_*`), and on PostgreSQL 19 lock
   statistics and recovery status, with cancel and terminate; top queries from `pg_stat_statements`;
   the server log, followed as it is written, and the deadlocks it records, each
-  as its cycle: who waited for which lock, held by whom, running what.
+  as its cycle: who waited for which lock, held by whom, running what; with the `pgaudit` extension, its audit records
+  alone, a column for each field.
 - **Notifications**: what a database's sessions `NOTIFY` on the channels you
   choose, shown as it arrives, filtered and exported.
 - **EXPLAIN viewer**: estimated and actual plans as a graph, a tree, JSON,

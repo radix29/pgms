@@ -29,10 +29,10 @@ Decided with the author. The IDs are stable: code cites them.
 ## Dropped goSSMS features
 
 No PostgreSQL counterpart; do not re-raise without a new feature to point at:
-Windows/Kerberos auth (GSSAPI is P16), named instances, SQL Browser, trace
+Named instances, SQL Browser, trace
 flags, Database Mail, Resource Governor (per-role/database settings instead),
-endpoints, mirroring, certificates and keys, Always Encrypted, TDE, audits
-(`pgaudit` not in the lab), detach/attach, snapshots, change tracking,
+endpoints, mirroring, certificates and keys, Always Encrypted, TDE, audit
+objects (`pgaudit` has settings, not objects), detach/attach, snapshots, change tracking,
 compatibility level, recovery model, files/filegroups (tablespaces), synonyms,
 XML schema collections, CLR (languages, extensions), plan guides, Service
 Broker, Extended Events, deadlock graphs, Live Query Statistics
@@ -452,6 +452,19 @@ databases are named through that database's pool.
 PostgreSQL keeps no graph, only the 40P01 log entry, so it is a view (D) of the
 log viewer. OIDs are named from today's catalogs, kept beside. English only.
 `monitor deadlocks` has no graph options.
+
+## Audit records: the server log narrowed, as deadlocks are
+
+`pgaudit` has no objects to list: it has settings, which Server Settings and
+the Parameters pages of a database and a role already change, and log entries.
+So it is a view (A) of the log viewer, over `LogEntry.Audit`.
+
+## GSSAPI: the server's choice, no Authentication row
+
+The server names the method, so a connection with no password signs in with the
+user's Kerberos ticket when `pg_hba.conf` says `gss`, as psql does. The provider
+is `pgmo/gssapi`: Go's own Kerberos (no CGO), SSPI on Windows. A service other
+than `postgres` is `krbsrvname` or `krbspn` in the service file.
 
 ## Notifications: a session that only listens
 
