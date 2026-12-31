@@ -74,6 +74,8 @@ func (d *BackupDialog) currentOptions() (dump.DumpOptions, error) {
 		Encoding:         d.encodings[d.ddDatabase.Value()],
 		NoOwner:          d.cbNoOwner.Checked(),
 		NoPrivileges:     d.cbNoPriv.Checked(),
+		NoComments:       d.cbNoComm.Checked(),
+		NoTablespaces:    d.cbNoTblspc.Checked(),
 		Create:           d.cbCreate.Checked(),
 		Clean:            d.cbClean.Checked(),
 		IfExists:         d.cbIfExists.Checked(),

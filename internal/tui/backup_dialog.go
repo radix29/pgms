@@ -52,6 +52,8 @@ type BackupDialog struct {
 	fExData    *widgets.InputField
 	cbNoOwner  *widgets.CheckBox
 	cbNoPriv   *widgets.CheckBox
+	cbNoComm   *widgets.CheckBox
+	cbNoTblspc *widgets.CheckBox
 	cbCreate   *widgets.CheckBox
 	cbClean    *widgets.CheckBox
 	cbIfExists *widgets.CheckBox
@@ -118,8 +120,11 @@ const (
 	backupDialogH    = 24
 	backupStatusRows = 3
 	backupDDWidth    = 26
-	backupLabelW     = 18 // "Exclude schemas: ", the longest label, and a space
-	backupJobsWidth  = 3
+	// Contents and Compression share a line, stacked if too wide for it.
+	backupContentsW = 21
+	backupCompressW = 12
+	backupLabelW    = 18 // "Exclude schemas: ", the longest label, and a space
+	backupJobsWidth = 3
 )
 
 // backupPatternNote is the line under the schema and table fields.
@@ -238,9 +243,9 @@ func (d *BackupDialog) show(sc *db.ServerConn, dbName string) {
 	d.fJobs = widgets.NewInputField("Jobs: ", backupJobsWidth, false)
 	d.fJobs.SetInputKind(widgets.InputDigits)
 	d.fJobs.SetValue("1")
-	d.ddContents = widgets.NewDropDown(backupLabel("Contents:"), nil, backupDDWidth)
+	d.ddContents = widgets.NewDropDown(backupLabel("Contents:"), nil, backupContentsW)
 	d.contentsChoice = widgets.BindDropDown(d.ddContents, backupContents, backupContentsLabel)
-	d.ddCompress = widgets.NewDropDown(backupLabel("Compression:"), nil, backupDDWidth)
+	d.ddCompress = widgets.NewDropDown("Compression: ", nil, backupCompressW)
 	d.compressChoice = widgets.BindDropDown(d.ddCompress, backupCompressions, backupCompressionLabel)
 	d.btnBrowse = widgets.NewButton("Browse", d.browseDest)
 	// The form narrows a path or pattern field to the width it has.
@@ -255,6 +260,8 @@ func (d *BackupDialog) show(sc *db.ServerConn, dbName string) {
 	d.fExData = pattern("Exclude data of:")
 	d.cbNoOwner = widgets.NewCheckBox("No owner (--no-owner)")
 	d.cbNoPriv = widgets.NewCheckBox("No privileges (--no-privileges)")
+	d.cbNoComm = widgets.NewCheckBox("No comments (--no-comments)")
+	d.cbNoTblspc = widgets.NewCheckBox("No tablespaces (--no-tablespaces)")
 	d.cbCreate = widgets.NewCheckBox("Create (--create)")
 	d.cbClean = widgets.NewCheckBox("Clean (--clean)")
 	d.cbIfExists = widgets.NewCheckBox("If exists (--if-exists)")
@@ -276,14 +283,14 @@ func (d *BackupDialog) setFormRows() {
 		serverRow(d.sc),
 		propsheet.NewFieldRow(d.ddDatabase),
 		besideRow(d.ddFormat, 2, d.fJobs),
-		propsheet.NewFieldRow(d.ddContents),
-		propsheet.NewFieldRow(d.ddCompress),
+		besideRow(d.ddContents, 2, d.ddCompress),
 		propsheet.Note("Destination (on this machine):"),
 		pathRow(d.fDest, d.btnBrowse),
 	}
 	rows = append(rows, fieldRows(d.fSchemas, d.fExSchemas, d.fTables, d.fExTables, d.fExData)...)
 	d.Form.SetRows(append(rows, propsheet.Note(backupPatternNote),
 		besideRow(d.cbNoOwner, 2, d.cbNoPriv),
+		besideRow(d.cbNoComm, 2, d.cbNoTblspc),
 		besideRow(d.cbCreate, 2, d.cbClean, d.cbIfExists))...)
 }
 
@@ -367,8 +374,8 @@ func (d *BackupDialog) autoDest() string {
 // applyFormatRules greys what the format cannot take: Jobs outside the
 // directory format (pg_dump runs in parallel there alone), Compression for
 // tar (never compressed; the selection falls back to Default), and what only a
-// plain script holds: an archive's ownership, drops and CREATE DATABASE are
-// chosen when it is restored. --clean needs definitions, --if-exists --clean.
+// plain script holds: an archive's ownership, tablespaces, drops and CREATE
+// DATABASE are chosen when it is restored. --clean needs definitions, --if-exists --clean.
 func (d *BackupDialog) applyFormatRules() {
 	format := d.format()
 	d.fJobs.SetEnabled(format == dump.FormatDirectory)
@@ -379,6 +386,7 @@ func (d *BackupDialog) applyFormatRules() {
 	d.ddCompress.SetEnabled(!tar)
 	plain := format == dump.FormatPlain
 	allowTick(d.cbNoOwner, plain)
+	allowTick(d.cbNoTblspc, plain)
 	allowTick(d.cbCreate, plain)
 	allowTick(d.cbClean, plain && d.contents() != dump.ContentsData)
 	allowTick(d.cbIfExists, d.cbClean.Checked())

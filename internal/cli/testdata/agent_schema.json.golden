@@ -9394,6 +9394,16 @@
           "help": "Leave GRANT and REVOKE out"
         },
         {
+          "name": "--no-comments",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-no-comments",
+          "env": null,
+          "help": "Leave COMMENT ON out"
+        },
+        {
           "name": "--no-owner",
           "short": null,
           "type": "bool",
@@ -9401,7 +9411,17 @@
           "default": false,
           "negation": "--no-no-owner",
           "env": null,
-          "help": "Leave ownership out (plain format; an archive's is maint restore's choice, as the next three)"
+          "help": "Leave ownership out (plain format; an archive's is maint restore's choice, as the next four)"
+        },
+        {
+          "name": "--no-tablespaces",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-no-tablespaces",
+          "env": null,
+          "help": "Leave tablespaces out: everything goes to the default one (plain format)"
         },
         {
           "name": "--clean",

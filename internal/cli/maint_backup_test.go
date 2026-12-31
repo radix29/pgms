@@ -95,8 +95,11 @@ func TestMaintBackupAndHistory(t *testing.T) {
 		{[]string{"backup", "app", "--to", file, "--allow", "admin", "--confirm", "app"}, 2, nil},
 		{[]string{"backup", "app", "--jobs", "2", "--allow", "admin"}, 2, nil},
 		{[]string{"backup", "app", "--no-owner", "--allow", "admin"}, 2, nil}, // an archive's is the restore's choice
+		{[]string{"backup", "app", "--no-tablespaces", "--allow", "admin"}, 2, nil},
+		{[]string{"backup", "app", "--no-comments", "--allow", "admin", "--dry-run"}, 0, nil},
 		{[]string{"backup", "app", "--format", "plain", "--if-exists", "--allow", "admin"}, 2, nil},
 		{[]string{"backup", "app", "--format", "plain", "--clean", "--if-exists", "--create", "--no-owner", "--no-privileges",
+			"--no-comments", "--no-tablespaces",
 			"--exclude-table-data", "log*", "--contents", "pre-data", "--allow", "admin", "--dry-run"}, 0, nil},
 		{[]string{"backup", "nope", "--allow", "admin"}, 8, nil},
 		{[]string{"backup", "app", "--to", file, "--allow", "admin", "--dry-run"}, 0, nil},

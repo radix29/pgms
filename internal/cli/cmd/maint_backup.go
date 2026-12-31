@@ -123,6 +123,7 @@ func backupRequest(inv *spec.Invocation) (dump.DumpOptions, error) {
 	o.Contents = contentsValue(inv)
 	flag := func(name string) bool { v, _ := inv.Values[name].(bool); return v }
 	o.NoOwner, o.NoPrivileges = flag(optNoOwner), flag(optNoPrivileges)
+	o.NoComments, o.NoTablespaces = flag(optNoComments), flag(optNoTablespaces)
 	o.Create, o.Clean, o.IfExists = flag(optCreate), flag(optClean), flag(optIfExists)
 	if err := o.CheckSwitches(); err != nil {
 		return o, usageError(err.Error(), "")

@@ -1962,7 +1962,7 @@ command line. No Microsoft Entra sign-in. Gated as § Writing commands.
 
 | Command | Does |
 |---|---|
-| `maint backup <database> [--to <path>] [--format custom\|directory\|tar\|plain] [--contents all\|schema\|data\|pre-data\|post-data] [--compression …] [--jobs n] [--schema\|--exclude-schema\|--table\|--exclude-table\|--exclude-table-data <pattern>]… [--no-privileges] [--no-owner] [--create] [--clean] [--if-exists]` | Dumps the database |
+| `maint backup <database> [--to <path>] [--format custom\|directory\|tar\|plain] [--contents all\|schema\|data\|pre-data\|post-data] [--compression …] [--jobs n] [--schema\|--exclude-schema\|--table\|--exclude-table\|--exclude-table-data <pattern>]… [--no-privileges] [--no-comments] [--no-owner] [--no-tablespaces] [--create] [--clean] [--if-exists]` | Dumps the database |
 | `maint backup-globals [--to <path>] [--contents all\|roles\|tablespaces] [--no-role-passwords] [--no-privileges]` | Dumps the cluster's roles and tablespaces |
 | `maint backup-history [<database>\|--all] [--last] [--since <time>] [--top n]` | Reads the local backup history |
 | `maint restore <database> --from <path> [--create] [--clean] [--if-exists] [--single-transaction] [--jobs n] [--contents …] [--disable-triggers] [--role <role>] [--no-owner] [--no-privileges] [--no-comments] [--no-tablespaces]` | Restores an archive |
@@ -1970,8 +1970,8 @@ command line. No Microsoft Entra sign-in. Gated as § Writing commands.
 - `backup` without `--to` writes `<database>_<yyyymmdd_hhmmss>.<ext>` in the
   current directory. An existing file is exit 2 unless `--init --confirm
   <database>`, the one `--confirm` checked before connecting. A directory dump
-  takes an absent or empty folder. `--no-owner`, `--create`, `--clean` and
-  `--if-exists` are for `--format plain` (exit 2): an archive's are
+  takes an absent or empty folder. `--no-owner`, `--no-tablespaces`,
+  `--create`, `--clean` and `--if-exists` are for `--format plain` (exit 2): an archive's are
   `restore`'s. An exclude pattern that matches nothing is a warning, not
   checked on a dry run; an included one fails the dump. Record: `database`, `to`, `format`,
   `contents`, `client`, `dryRun`, then `command` (dry run) or `sizeBytes`,

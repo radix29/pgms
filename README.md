@@ -113,7 +113,8 @@ sudo apt-get update && sudo apt-get install pgms
   Database... dumps a database to this machine in any of pg_dump's formats
   (custom, directory with parallel jobs, tar, plain SQL), schema or data
   only, limited to schemas and tables, compressed with gzip, lz4 or zstd,
-  a plain script with or without owners, drops and CREATE DATABASE,
+  with or without privileges and comments, a plain script with or without
+  owners, tablespaces, drops and CREATE DATABASE,
   as a Background Task whose progress is pg_dump's own;
   Restore Database... reads an archive (custom, directory or tar) with
   `pg_restore --list`, then restores it into an existing database, a new one,

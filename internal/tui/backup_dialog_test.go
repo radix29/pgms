@@ -150,13 +150,15 @@ func TestBackupFormRules(t *testing.T) {
 
 	// What only a plain script holds, reaching pg_dump; gone with the format.
 	d.cbNoOwner.SetChecked(true)
+	d.cbNoComm.SetChecked(true)
+	d.cbNoTblspc.SetChecked(true)
 	d.cbCreate.SetChecked(true)
 	d.cbClean.SetChecked(true)
 	d.syncForm()
 	d.cbIfExists.SetChecked(true)
 	d.fExData.SetValue("log*")
 	d.validate()
-	if !strings.Contains(d.status, " --create --clean --if-exists --no-owner ") || !strings.Contains(d.status, "--exclude-table-data=") {
+	if !strings.Contains(d.status, " --create --clean --if-exists --no-owner --no-comments --no-tablespaces ") || !strings.Contains(d.status, "--exclude-table-data=") {
 		t.Errorf("plain switches: %q", d.status)
 	}
 	d.contentsChoice.Select(dump.ContentsData)
@@ -168,6 +170,9 @@ func TestBackupFormRules(t *testing.T) {
 	format(dump.FormatCustom)
 	if d.cbNoOwner.Enabled() || d.cbNoOwner.Checked() || d.cbCreate.Checked() || d.cbClean.Enabled() || !d.cbNoPriv.Enabled() {
 		t.Error("a plain script's switches kept for an archive")
+	}
+	if d.cbNoTblspc.Enabled() || d.cbNoTblspc.Checked() || !d.cbNoComm.Enabled() || !d.cbNoComm.Checked() {
+		t.Error("an archive leaves out comments, not tablespaces")
 	}
 
 	// A destination the user typed survives a change of format.

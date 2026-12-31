@@ -133,13 +133,18 @@ type DumpOptions struct {
 	Encoding string
 	// NoPrivileges leaves out GRANT and REVOKE (--no-privileges).
 	NoPrivileges bool
-	// NoOwner leaves out ownership (--no-owner), Clean drops each object
+	// NoComments leaves out COMMENT ON (--no-comments): of an archive too,
+	// whose restore then has none to put back.
+	NoComments bool
+	// NoOwner leaves out ownership (--no-owner), NoTablespaces the
+	// tablespaces, everything going to the default one of where the script
+	// runs (--no-tablespaces), Clean drops each object
 	// before creating it (--clean), with IF EXISTS when IfExists is set
 	// (--if-exists, which needs Clean), and Create starts the script with
 	// CREATE DATABASE and a connection to it (--create): FormatPlain only.
 	// pg_dump ignores them for an archive, whose restore decides them
 	// (RestoreOptions).
-	NoOwner, Clean, IfExists, Create bool
+	NoOwner, NoTablespaces, Clean, IfExists, Create bool
 	// Compression is one of the Compress constants.
 	Compression string
 	// Progress, when set, receives each --verbose line without its
@@ -213,6 +218,7 @@ func (c *Client) dumpArgs(o DumpOptions, path string) ([]string, error) {
 	args = appendFlags(args, []flagArg{
 		{o.Create, "--create"}, {o.Clean, "--clean"}, {o.IfExists, "--if-exists"},
 		{o.NoOwner, "--no-owner"}, {o.NoPrivileges, "--no-privileges"},
+		{o.NoComments, "--no-comments"}, {o.NoTablespaces, "--no-tablespaces"},
 	})
 	comp, err := c.compressArg(o)
 	if err != nil {
@@ -268,8 +274,8 @@ func (o DumpOptions) encodingArgs() []string {
 // its format and contents; nil when they do.
 func (o DumpOptions) CheckSwitches() error {
 	switch {
-	case o.Format != FormatPlain && (o.NoOwner || o.Clean || o.IfExists || o.Create):
-		return errors.New("--no-owner, --clean, --if-exists and --create are for the plain format: " +
+	case o.Format != FormatPlain && (o.NoOwner || o.NoTablespaces || o.Clean || o.IfExists || o.Create):
+		return errors.New("--no-owner, --no-tablespaces, --clean, --if-exists and --create are for the plain format: " +
 			"an archive's are chosen when it is restored")
 	case o.IfExists && !o.Clean:
 		return errors.New("--if-exists needs --clean")
