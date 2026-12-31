@@ -193,6 +193,9 @@ PostgreSQL's rules:
   `ServerConn` with `db.ConnectChild`, and take a client tool's options from
   `ServerConn.Options`, never `ToOptions(sc.Opts, …)`. Only a new Connect, or
   a query tab's Reconnect, resolves the hosts again.
+- A dial the user did not ask for, in place of a lost connection, is
+  `db.Redial`, never `db.Connect`: it does not resend an SSH password the
+  bastion refused.
 - A statement's notices arrive in order with its results: the tab's session
   comes from pgmo's `Server.OpenSession` (its `SessionHandlers`), never
   from a pool (a pool's connections cannot route notices to one tab).

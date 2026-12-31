@@ -307,6 +307,9 @@ completion.
   severity.
 - Transaction state is pgconn's `TxStatus`, never inferred. Cancel is a cancel
   request; the session survives.
+- A lost session is never replaced silently. Options' automatic reconnect (off by
+  default) dials once, runs nothing again and says what is gone; a close or quit
+  never dials, nor does an Entra tab.
 - `COPY … STDIN/STDOUT` and psql meta-commands are refused before sending (no
   file mapping).
 

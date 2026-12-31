@@ -356,7 +356,7 @@ pgms/
 │       ├── query_panel.go   # QueryPanel (P9.4): editor over results behind a splitter, its connection/session/transaction-state fields, Results To Grid/Text/File mode, Dirty/Text, layout, focus
 │       ├── query_panel_draw.go # the connection bar's data (a controls.HeaderBar: server | user (pid), the database as its action; the open-transaction mark tranMark, its badge), the results status line (the grid's own row, the TabGroup's footer under the other pages) and its Max fetch rows alert; the panel's label and hover preview in the tab drop-down (ListTitle, ListPreview)
 │       ├── query_panel_destructive.go # confirmDestructive: the question before a run (option, off by default) over safety.Destructive
-│       ├── query_panel_exec.go # Execute/Execute Selection on the session in the background, Cancel (cancel request), Reconnect, Close, endTransaction, setResult
+│       ├── query_panel_exec.go # Execute/Execute Selection on the session in the background, Cancel (cancel request), Reconnect, reconnectLost (Options' automatic one), Close, endTransaction, setResult
 │       ├── query_panel_input.go # keys (F5, Ctrl+Enter, Ctrl+R, Ctrl+PgUp/PgDn, splitter) and mouse routing with drag zones: connection bar, editor, splitter, or the results TabGroup (which owns capture inside the results area)
 │       ├── query_panel_export.go # Results To File (the destination asked first, rows streamed to CSV through a temp file committed only by a clean run) and Export Results (the set on screen, in the order shown, to CSV/TSV/JSON/XML; gokit export, kinds by type OID)
 │       ├── query_panel_copy_as.go # Copy As (the results grid's cell menu; pgMS's own): the selected rows as INSERT statements, an IN (...) list or a Markdown table

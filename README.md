@@ -67,7 +67,8 @@ sudo apt-get update && sudo apt-get install pgms
   (an option, off by default), session controls in the title row (database,
   `search_path`, `statement_timeout`, Autocommit off; the active tab's
   database marked in Object Explorer, Use Database on a database node
-  to move it there), Find and Replace, Go to Line, Word Wrap, Format Document, results to
+  to move it there), a new session by itself after a lost connection (an option,
+  off by default), Find and Replace, Go to Line, Word Wrap, Format Document, results to
   grid, text or file, notices and errors with SQLSTATE, optionally each result
   column's type, Copy As `INSERT` statements, an `IN (...)` list or a Markdown
   table, and Show Value: JSON and XML as an expandable tree or as text, arrays and
