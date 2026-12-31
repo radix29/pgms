@@ -207,8 +207,11 @@ cache is, so each Connect signs in again.
   everyone until a CA is given.
 - `x/oauth2` ignores the scope for a person's Google credentials, and that token
   opens the whole account; pgMS does its own scoped refresh and refuses a token,
-  or a credential type, it cannot limit.
+  or a credential type, it cannot limit. The metadata server's is refused too: it
+  may carry the machine's scopes, and the answer does not say (the author, 2026-12-31).
 - The command line takes them through a profile only.
+- A token request has a deadline of its own (`iamTokenTimeout`): the pool detaches
+  a new connection from its caller, and `connect_timeout` starts at the dial.
 
 ## Managed services: told from the roles, their administrator offered more
 

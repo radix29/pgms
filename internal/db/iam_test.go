@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/radix29/pgmo"
@@ -203,5 +205,123 @@ func TestToolOptionsHoldAToken(t *testing.T) {
 	}
 	if co, err := sc.ToolOptions(t.Context(), RoleExplorer); err != nil || co.Password != "token" || co.SSLMode != pgmo.SSLModeRequire {
 		t.Errorf("ToolOptions: password %q, sslmode %q, %v", co.Password, co.SSLMode, err)
+	}
+}
+
+// A token request that never answers ends by itself: the pool detaches a new
+// connection from the request that wanted it, so ctx may have no end. Nor does
+// it hold up another connection's request past that one's own ctx.
+func TestIAMTokenRequestEnds(t *testing.T) {
+	old := iamTokenTimeout
+	iamTokenTimeout = 50 * time.Millisecond
+	defer func() { iamTokenTimeout = old }()
+	stuck := iamTokens(func(ctx context.Context, _ iamTarget) (string, error) {
+		<-ctx.Done()
+		return "", ctx.Err()
+	})
+	ended := make(chan error, 1)
+	go func() {
+		_, err := stuck.token(context.Background(), iamTarget{})
+		ended <- err
+	}()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "token") {
+			t.Errorf("a stuck request: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a stuck token request never ended")
+	}
+}
+
+func TestGoogleTokensWaitIsCancellable(t *testing.T) {
+	arrived, release := make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		close(arrived)
+		<-release
+	}))
+	defer srv.Close()
+	defer close(release)
+	old := googleTokenURL
+	googleTokenURL = srv.URL
+	defer func() { googleTokenURL = old }()
+	file := filepath.Join(t.TempDir(), "adc.json")
+	if err := os.WriteFile(file, []byte(`{"type":"authorized_user","client_id":"c","client_secret":"s","refresh_token":"r"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", file)
+	tokens := googleTokens()
+	first, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); _, _ = tokens(first, iamTarget{}) }()
+	<-arrived
+	second, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	waited := make(chan error, 1)
+	go func() { _, err := tokens(second, iamTarget{}); waited <- err }()
+	select {
+	case err := <-waited:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("waiting behind another request: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("a cancelled request still waits for another's")
+	}
+	stop()
+	<-done
+}
+
+// A profile that assumes a role calls STS, which needs a region: the server's,
+// when neither the profile nor the environment has one.
+func TestAWSAssumedRoleTakesTheServersRegion(t *testing.T) {
+	var asked string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "text/xml")
+		_, _ = w.Write([]byte(`<AssumeRoleResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><AssumeRoleResult><Credentials>` +
+			`<AccessKeyId>ASIAEXAMPLE</AccessKeyId><SecretAccessKey>nonfunctional</SecretAccessKey><SessionToken>t</SessionToken>` +
+			`<Expiration>2099-01-01T00:00:00Z</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>`))
+	}))
+	defer srv.Close()
+	file := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(file, []byte("[profile base]\naws_access_key_id = AKIDEXAMPLE\naws_secret_access_key = nonfunctional\n"+
+		"[profile app]\nrole_arn = arn:aws:iam::123456789012:role/app\nsource_profile = base\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{
+		"AWS_ACCESS_KEY_ID": "", "AWS_SECRET_ACCESS_KEY": "", "AWS_SESSION_TOKEN": "", "AWS_PROFILE": "", "AWS_REGION": "",
+		"AWS_DEFAULT_REGION": "", "AWS_EC2_METADATA_DISABLED": "true", "AWS_CONFIG_FILE": file,
+		"AWS_SHARED_CREDENTIALS_FILE": file + ".none", "AWS_ENDPOINT_URL_STS": srv.URL,
+	} {
+		t.Setenv(k, v)
+	}
+	token, err := awsTokens("app", "")(t.Context(), iamTarget{host: "db.abc.eu-west-1.rds.amazonaws.com", port: 5432, user: "u"})
+	if err != nil || !strings.Contains(token, "ASIAEXAMPLE") || !strings.Contains(asked, "/eu-west-1/sts/") {
+		t.Errorf("token %q, STS asked as %q: %v", token, asked, err)
+	}
+}
+
+// A machine's own credentials are refused, before a token is asked for.
+func TestGoogleMetadataTokenIsRefused(t *testing.T) {
+	var asked atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/token") {
+			asked.Store(true)
+		}
+		w.Header().Set("Metadata-Flavor", "Google")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"wide","expires_in":3600,"token_type":"Bearer"}`))
+	}))
+	defer srv.Close()
+	home := t.TempDir() // no gcloud credentials there
+	for k, v := range map[string]string{
+		"GCE_METADATA_HOST": strings.TrimPrefix(srv.URL, "http://"), "GOOGLE_APPLICATION_CREDENTIALS": "",
+		"HOME": home, "APPDATA": home,
+	} {
+		t.Setenv(k, v)
+	}
+	token, err := googleTokens()(t.Context(), iamTarget{})
+	if token != "" || err == nil || !strings.Contains(err.Error(), "cannot be limited") || asked.Load() {
+		t.Errorf("token %q, asked for %v: %v", token, asked.Load(), err)
 	}
 }

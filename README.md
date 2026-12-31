@@ -190,8 +190,9 @@ password.
   read from an RDS endpoint. Host must be the endpoint itself, not a DNS alias, and the
   role a member of `rds_iam`.
 - **Google** uses Application Default Credentials (`gcloud auth application-default
-  login`, a service account, the metadata server). The token is limited to the database
-  login; pgMS refuses to send one it cannot limit.
+  login`, or a service account's file). The token is limited to the database login;
+  pgMS refuses to send one it cannot limit, so not a Compute Engine, Cloud Run or GKE
+  machine's own from the metadata server.
 - Both need TLS. A blank SSL Mode becomes `require`; prefer `verify-full` with the
   Amazon CA bundle, or `verify-ca` with the Cloud SQL server CA, as Root Certificate.
 

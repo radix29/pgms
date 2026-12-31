@@ -56,8 +56,6 @@ private cluster with the roles RDS documents.
 - The layout and the administrator's offered actions on RDS, Azure, Cloud SQL and
   AlloyDB; the roles and databases each really has.
 - `pg_dump` with an IAM token.
-- Whether Compute Engine's metadata server limits a token to the scope asked for:
-  its answer names no scope, so `googleToken` sends it unchecked.
 
 ## Entra sign-in
 

@@ -147,7 +147,7 @@ func (lv *LogViewer) filterShown() {
 		if lv.deadlocks && r.deadlock == nil || lv.audit && r.audit == nil {
 			continue
 		}
-		if needle == "" || logEntryMatches(r.entry, needle) || deadlockMatches(r.deadlock, needle) {
+		if needle == "" || logEntryMatches(r.entry, needle) || deadlockMatches(r.deadlock, needle) || auditMatches(r.audit, needle) {
 			lv.shown = append(lv.shown, r)
 		}
 	}

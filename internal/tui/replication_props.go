@@ -396,6 +396,10 @@ func pageSubscriptionGeneral(sc *db.ServerConn, find func(context.Context) (*pgm
 				if err != nil {
 					return err
 				}
+				if pubs.Dirty() && len(names) == 0 {
+					// Before the connection is written: the two are one Apply.
+					return errors.New("name at least one publication (Publications)")
+				}
 				conninfo, password, reconnect, err := conn.changed()
 				if err != nil {
 					return err

@@ -691,11 +691,16 @@ func (d *ConnectDialog) fabricDraft() bool {
 
 // offerAuthMethods lists Authentication's methods: every one, or for a query
 // window's own connection, which cannot sign in to Entra, the others. The form's
-// method stays selected.
+// method stays selected; one this build does not know (a newer config.json's)
+// is shown on a last row of its own, or the list would still read, and
+// syncAuthentication then dial, the method before it.
 func (d *ConnectDialog) offerAuthMethods() {
 	methods := slices.Clone(connectAuthMethods)
 	if d.target != nil {
 		methods = slices.DeleteFunc(methods, func(m config.AuthMethod) bool { return !m.Ordinary() })
+	}
+	if !d.auth.Known() {
+		methods = append(methods, d.auth)
 	}
 	d.authChoice.SetValues(methods)
 	d.authChoice.Select(d.auth)
@@ -725,7 +730,7 @@ func (d *ConnectDialog) setAuthentication(method config.AuthMethod) {
 		d.cbRemember.SetChecked(false)
 	}
 	d.auth = method
-	d.authChoice.Select(method)
+	d.offerAuthMethods()
 	if d.usingEntra() {
 		d.connStrBuilt = ""
 		d.setConnStrErr("")

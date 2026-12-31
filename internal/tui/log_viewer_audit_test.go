@@ -49,6 +49,12 @@ func TestLogViewerAudit(t *testing.T) {
 	if s := lv.Grid.Status(); !strings.Contains(s, "1 of 2 audit records") {
 		t.Errorf("filtered: %q", s)
 	}
+	// As shown, not with the quotes doubled as the message has them.
+	lv.filter.SetValue(`1,"x"`)
+	lv.applyFilter()
+	if len(lv.shown) != 1 {
+		t.Errorf("a quoted text matches %d records, want 1", len(lv.shown))
+	}
 	lv.filter.SetValue("")
 	key("a")
 	if len(lv.shown) != 4 {

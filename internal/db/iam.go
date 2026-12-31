@@ -18,9 +18,9 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -44,6 +44,24 @@ type iamTarget struct {
 // that needs none. Safe from any goroutine.
 type iamTokens func(ctx context.Context, t iamTarget) (string, error)
 
+// iamTokenTimeout bounds one token request, sign-in helpers and all; a variable
+// for tests.
+var iamTokenTimeout = connectTimeout
+
+// token is t's token within iamTokenTimeout. The pool detaches a new
+// connection's ctx from the request that wanted it, and connect_timeout starts
+// at the dial, so without a bound of its own a request that hangs would hang
+// for good.
+func (tokens iamTokens) token(ctx context.Context, t iamTarget) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, iamTokenTimeout)
+	defer cancel()
+	token, err := tokens(ctx, t)
+	if err != nil && ctx.Err() != nil {
+		return "", fmt.Errorf("the cloud sign-in gave no token in time: %w", ctx.Err())
+	}
+	return token, err
+}
+
 // newIAMTokens is opts' tokens. A variable for tests, which have no cloud.
 var newIAMTokens = func(opts config.Connection) iamTokens {
 	switch opts.AuthMethod {
@@ -64,7 +82,7 @@ func (tokens iamTokens) configure(cfg *pgxpool.Config) {
 		if err := iamTransport(&cc.Config); err != nil {
 			return err
 		}
-		token, err := tokens(ctx, iamTarget{host: cc.Host, port: int(cc.Port), user: cc.User})
+		token, err := tokens.token(ctx, iamTarget{host: cc.Host, port: int(cc.Port), user: cc.User})
 		if err != nil {
 			return err
 		}
@@ -134,14 +152,16 @@ func awsTokens(profile, region string) iamTokens {
 		load = append(load, awsconfig.WithSharedConfigProfile(profile))
 	}
 	return func(ctx context.Context, t iamTarget) (string, error) {
-		// Loaded each time: `aws sso login` or a new profile then counts at once.
-		cfg, err := awsconfig.LoadDefaultConfig(ctx, load...)
-		if err != nil {
-			return "", fmt.Errorf("the AWS configuration could not be read: %w", err)
-		}
 		where := region
 		if where == "" {
 			where = rdsRegion(t.host)
+		}
+		// Loaded each time: `aws sso login` or a new profile then counts at once.
+		// The server's region is the default for assuming a role too, which asks
+		// STS in one: China's and GovCloud's have no other to fall back on.
+		cfg, err := awsconfig.LoadDefaultConfig(ctx, append(slices.Clone(load), awsconfig.WithDefaultRegion(where))...)
+		if err != nil {
+			return "", fmt.Errorf("the AWS configuration could not be read: %w", err)
 		}
 		if where == "" {
 			where = cfg.Region
@@ -188,12 +208,17 @@ var googleTokenURL = google.Endpoint.TokenURL
 // googleTokens are Cloud SQL login tokens from the Application Default
 // Credentials, each used until it nears its expiry (an hour).
 func googleTokens() iamTokens {
-	var mu sync.Mutex
+	// A lock whose wait ends with ctx: a sync.Mutex's would outlast a Cancel.
+	lock := make(chan struct{}, 1)
 	var token string
 	var expires time.Time
 	return func(ctx context.Context, _ iamTarget) (string, error) {
-		mu.Lock()
-		defer mu.Unlock()
+		select {
+		case lock <- struct{}{}:
+			defer func() { <-lock }()
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
 		if token != "" && time.Until(expires) > 5*time.Minute {
 			return token, nil
 		}
@@ -217,10 +242,14 @@ func googleToken(ctx context.Context) (string, time.Time, error) {
 		ClientSecret string `json:"client_secret"`
 		RefreshToken string `json:"refresh_token"`
 	}
-	if len(creds.JSON) > 0 { // none from the metadata server
-		if err := json.Unmarshal(creds.JSON, &file); err != nil {
-			return "", time.Time{}, errors.New("the credentials file is not JSON")
-		}
+	// A machine's own credentials, from the metadata server: it may ignore the
+	// scope asked for and give the machine's, and its answer does not say which.
+	if len(creds.JSON) == 0 {
+		return "", time.Time{}, errors.New("the token of a Google Cloud machine's own service account cannot be limited to the database login; " +
+			"use a credentials file (GOOGLE_APPLICATION_CREDENTIALS) or gcloud auth application-default login")
+	}
+	if err := json.Unmarshal(creds.JSON, &file); err != nil {
+		return "", time.Time{}, errors.New("the credentials file is not JSON")
 	}
 	// oauth2 drops the scope for a person's credentials, and the token would then
 	// open the whole Google Cloud account to the database server it is sent to.

@@ -1009,3 +1009,21 @@ func TestEntraHostCaseIsOneConnection(t *testing.T) {
 		t.Error("a New for a saved connection would rename its profile")
 	}
 }
+
+// A saved method this build does not know is dialled as nothing else: the list
+// shows it, so the next key does not turn the form into PostgreSQL's.
+func TestConnectUnknownAuthMethod(t *testing.T) {
+	_, d := newConnectApp(t)
+	d.Show()
+	defer d.Hide()
+	unknown := config.AuthMethod(99)
+	d.PreFill(&config.Connection{Host: "db", User: "u", Database: "d", AuthMethod: unknown})
+	d.syncAuthentication()
+	if m, ok := d.authChoice.Selected(); !ok || m != unknown || d.auth != unknown {
+		t.Fatalf("the form became %s (listed %s)", d.auth.Label(), m.Label())
+	}
+	d.PreFill(&config.Connection{Host: "db"})
+	if d.authChoice.Select(unknown) {
+		t.Error("the unknown method is still offered")
+	}
+}

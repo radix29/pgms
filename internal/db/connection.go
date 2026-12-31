@@ -482,7 +482,7 @@ func (sc *ServerConn) ToolOptions(ctx context.Context, role Role) (pgmo.Connecti
 		return co, err
 	}
 	host, port := sc.Endpoint()
-	co.Password, err = sc.iam(ctx, iamTarget{host: host, port: port, user: sc.User()})
+	co.Password, err = sc.iam.token(ctx, iamTarget{host: host, port: port, user: sc.User()})
 	return co, err
 }
 

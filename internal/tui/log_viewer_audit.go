@@ -91,3 +91,10 @@ func auditFields(a *pgmo.AuditRecord) [][2]string {
 		{"Rows", auditRows(a)},
 	}
 }
+
+// auditMatches is the filter over a record's texts as shown: the message has
+// them as CSV, its quotes doubled.
+func auditMatches(a *pgmo.AuditRecord, needle string) bool {
+	return a != nil && slices.ContainsFunc([]string{a.ObjectName, a.Statement, a.Parameters},
+		func(s string) bool { return strings.Contains(strings.ToLower(s), needle) })
+}
