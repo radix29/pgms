@@ -1,14 +1,19 @@
 package tui
 
 import (
+	"context"
+	"fmt"
+
 	"github.com/radix29/pgmo"
+	"github.com/radix29/pgmo/pgsql"
 	"github.com/radix29/pgms/internal/db"
+	"github.com/radix29/pgms/internal/tui/gate"
 	"github.com/radix29/tuikit/controls"
 )
 
-// explorer_replication.go is replication in Object Explorer (P14.3), read
-// only like gossms's explorer_replication.go (docs/decisions.md §
-// Replication: read only). The server's Replication folder, after Settings
+// explorer_replication.go is replication in Object Explorer (P14.3), and a
+// subscription's Enable, Disable and Refresh (P16.3; New, Properties, Rename
+// and Delete are the other objects' own: docs/decisions.md § Replication). The server's Replication folder, after Settings
 // as gossms hangs its after Server Objects, holds Replication Slots, one
 // leaf per slot of the cluster, physical and logical. A database's
 // Publications and Subscriptions folders list its logical replication: a
@@ -39,6 +44,10 @@ func loadReplicationSlotsChildren(l loaderCtx, _ *explorerNode) ([]*explorerNode
 			// A slot whose WAL is gone can never be used again: dimmed, as an
 			// invalid index is.
 			n.data.Disabled = replicationSlotLost(s)
+			if s.Active {
+				// The server refuses it (55006) whoever asks.
+				n.data.NoDelete = fmt.Sprintf("in use by process %d", s.ActivePID)
+			}
 			n.detail = replicationSlotDetail(s, retention)
 			return n
 		})
@@ -101,15 +110,104 @@ var replicationDashboardTypes = map[NodeType]bool{
 	NodeSubscription:     true,
 }
 
-// replicationMenuItems is a replication node's Show Dashboard, or nil. Not
-// permission-gated: every view the dashboard reads is readable by PUBLIC,
+// replicationMenuItems is a replication node's Show Dashboard, under a
+// subscription's own items, or nil. The dashboard is not permission-gated: every view the dashboard reads is readable by PUBLIC,
 // and what pg_read_all_stats withholds the dashboard says it withheld.
 func (a *App) replicationMenuItems(node *explorerNode) []controls.MenuItem {
 	if !replicationDashboardTypes[node.data.Type] {
 		return nil
 	}
 	sc := resolveConn(node)
-	return []controls.MenuItem{showReplicationDashboardItem(a, sc)}
+	return append(a.subscriptionMenuItems(sc, node), showReplicationDashboardItem(a, sc))
+}
+
+// subscriptionMenuItems is a subscription's Enable or Disable and its
+// refreshes, a divider after them, or nil for another node. The refreshes
+// need a running subscription, so a disabled one's are withheld.
+func (a *App) subscriptionMenuItems(sc *db.ServerConn, node *explorerNode) []controls.MenuItem {
+	d := node.data
+	if d.Type != NodeSubscription {
+		return nil
+	}
+	item := func(label string, act subscriptionAction) controls.MenuItem {
+		it := controls.MenuItem{Label: label, Action: func() { a.runSubscriptionAction(sc, d, act) }}
+		if act.running && d.Disabled {
+			it.Enabled = func() bool { return false }
+			it.Note = "disabled"
+			return it
+		}
+		return gate.Item(it, sc, gate.Target{Owner: d.Owner}, gate.OwnerRights()...)
+	}
+	toggle := item("Disable Subscription", disableSubscription)
+	if d.Disabled {
+		toggle = item("Enable Subscription", enableSubscription)
+	}
+	items := []controls.MenuItem{toggle, item("Refresh Publications", refreshSubscription),
+		item("Refresh Without Copying Rows", refreshSubscriptionNoCopy)}
+	if gate.FactsOf(sc).Version >= pgmo.PostgreSQL19 {
+		items = append(items, item("Refresh Sequences", refreshSubscriptionSequences))
+	}
+	return append(items, controls.MenuItem{Divider: true})
+}
+
+// subscriptionAction is one statement of a subscription's menu: doing and
+// done as the messages say them, before and after its name; running for one
+// the server refuses of a disabled subscription; relists for one that changes
+// how the folder lists it.
+type subscriptionAction struct {
+	title, doing, done string
+	running, relists   bool
+	run                func(ctx context.Context, s *pgmo.Subscription) error
+}
+
+var (
+	enableSubscription = subscriptionAction{title: "Enable Subscription", doing: "Enabling", done: "enabled", relists: true,
+		run: func(ctx context.Context, s *pgmo.Subscription) error { return s.Enable(ctx) }}
+	disableSubscription = subscriptionAction{title: "Disable Subscription", doing: "Disabling", done: "disabled", relists: true,
+		run: func(ctx context.Context, s *pgmo.Subscription) error { return s.Disable(ctx) }}
+	refreshSubscription = subscriptionAction{title: "Refresh Publications", doing: "Refreshing the publications of", done: "refreshed", running: true,
+		run: func(ctx context.Context, s *pgmo.Subscription) error {
+			return s.RefreshPublication(ctx, pgmo.SubscriptionRefresh{})
+		}}
+	// The only refresh the server takes with two_phase enabled.
+	refreshSubscriptionNoCopy = subscriptionAction{title: "Refresh Without Copying Rows", doing: "Refreshing the publications of", done: "refreshed", running: true,
+		run: func(ctx context.Context, s *pgmo.Subscription) error {
+			return s.RefreshPublication(ctx, pgmo.SubscriptionRefresh{NoCopy: true})
+		}}
+	refreshSubscriptionSequences = subscriptionAction{title: "Refresh Sequences", doing: "Refreshing the sequences of", done: "refreshed", running: true,
+		run: func(ctx context.Context, s *pgmo.Subscription) error { return s.RefreshSequences(ctx) }}
+)
+
+// runSubscriptionAction runs act on the subscription d behind the progress
+// dialog, unconfirmed as pg_cron's Enable Job is: each is undone by another.
+// A refresh waits on the publisher, so it can be cancelled.
+func (a *App) runSubscriptionAction(sc *db.ServerConn, d nodeData, act subscriptionAction) {
+	if !a.requireConn(sc) || !gate.Allows(sc, gate.Target{Owner: d.Owner}, gate.OwnerRights()...) {
+		return
+	}
+	s, name := dbOf(sc, d).SubscriptionRef(d.Name), pgsql.QuoteIdent(d.Name)
+	a.runWithProgress(progressJob{
+		title:   act.title,
+		message: fmt.Sprintf("%s subscription %s...", act.doing, name),
+		what:    "changing a subscription",
+		sc:      sc,
+	}, func(ctx context.Context, _ progressReport) error {
+		return act.run(ctx, s)
+	}, func(err error, cancelled bool) {
+		switch {
+		case cancelled:
+			a.setStatus(fmt.Sprintf("%s subscription %s cancelled", act.doing, name))
+		case err != nil:
+			a.setStatus(fmt.Sprintf("%s failed: %v", act.title, displayError(err)))
+			return
+		default:
+			a.setStatus(fmt.Sprintf("Subscription %s %s", name, act.done))
+		}
+		// After a cancel too: it may have arrived once the change committed.
+		if act.relists {
+			a.explorer.ReloadFolders(sc, folderOf(d.DBName, NodeSubscriptions))
+		}
+	})
 }
 
 // showReplicationDashboardItem is the menus' Show Dashboard, SSMS's label

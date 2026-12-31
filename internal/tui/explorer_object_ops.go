@@ -241,6 +241,38 @@ var objectOps = map[NodeType]objectOp{
 		},
 	},
 
+	// Logical replication (P16.3). A subscription's checkbox is not CASCADE,
+	// which it has none of, but the drop that leaves the publisher alone.
+	NodePublication: {
+		noun:    "Publication",
+		warning: "Its subscribers stop receiving its changes, and their workers fail until they no longer name it.",
+		drop: func(ctx context.Context, sc *db.ServerConn, n nodeData, _ bool) error {
+			return dbOf(sc, n).PublicationRef(n.Name).Drop(ctx, pgmo.DropOptions{})
+		},
+		renameWarning: "Its subscribers name it by its old name still, and their workers fail until they are changed. Continue?",
+		rename: func(ctx context.Context, sc *db.ServerConn, n nodeData, newName string) error {
+			return dbOf(sc, n).PublicationRef(n.Name).Rename(ctx, newName)
+		},
+	},
+	NodeSubscription: {
+		noun:         "Subscription",
+		warning:      "The replicated rows stay. Its slot on the publisher is dropped too, which takes the publisher to answer.",
+		cascadeLabel: "Leave its slot on the publisher (one that cannot be reached)",
+		drop: func(ctx context.Context, sc *db.ServerConn, n nodeData, keepSlot bool) error {
+			return dbOf(sc, n).SubscriptionRef(n.Name).Drop(ctx, pgmo.DropSubscriptionOptions{KeepSlot: keepSlot})
+		},
+		rename: func(ctx context.Context, sc *db.ServerConn, n nodeData, newName string) error {
+			return dbOf(sc, n).SubscriptionRef(n.Name).Rename(ctx, newName)
+		},
+	},
+	NodeReplicationSlot: {
+		noun:    "Replication Slot",
+		warning: "The standby or subscription that uses it cannot continue from where it stopped.",
+		drop: func(ctx context.Context, sc *db.ServerConn, n nodeData, _ bool) error {
+			return sc.Server.DropReplicationSlot(ctx, n.Name)
+		},
+	},
+
 	// A relation's parts: named on their relation (nodeData.Table). A
 	// column's rename is ALTER TABLE's on every relation kind; its drop a
 	// table's or foreign table's alone (objectOpFor).

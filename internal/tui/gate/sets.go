@@ -104,6 +104,28 @@ func ForeignServerCreateRights() []Right {
 	return []Right{PrivilegeOn(pgmo.PrivilegeUsage, "the foreign data wrapper")}
 }
 
+// PublicationCreateRights are what permits CREATE PUBLICATION: CREATE on the
+// database (Target.Database). Each table published takes its ownership too,
+// all tables or a schema's a superuser: the server's to refuse.
+func PublicationCreateRights() []Right { return []Right{DatabaseCreate} }
+
+// SubscriptionCreateRights are what permits CREATE SUBSCRIPTION: from 16
+// pg_create_subscription (and CREATE on the database, the server's to
+// refuse); before, where no such role is defined, a superuser.
+func SubscriptionCreateRights() []Right {
+	return []Right{{kind: kindPredefined, attr: "pg_create_subscription"}}
+}
+
+// SubscriptionRenameRights are the groups ALTER SUBSCRIPTION … RENAME TO
+// needs, both passing (AllowsAll): its ownership and, from 16, CREATE on its
+// database; before, only a superuser owns one. A publication's rename and
+// either's DROP need the ownership alone.
+func SubscriptionRenameRights() [][]Right { return [][]Right{{Ownership}, {DatabaseCreate}} }
+
+// SlotDropRights are what permits pg_drop_replication_slot: the REPLICATION
+// attribute.
+func SlotDropRights() []Right { return []Right{Replication} }
+
 // UserMappingCreateRights are what permits CREATE USER MAPPING for some role
 // or other: the foreign server's ownership, or USAGE on it (Target.Grants) for
 // one's own. UserMappingRights says for which.

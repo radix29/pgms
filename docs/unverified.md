@@ -28,6 +28,8 @@ replication, and says there is no TLS). All clusters:
 - Replication dashboard note without `pg_read_all_stats`.
 - New Tablespace past the server's refusal; New dialogs on relations other than
   Index and Policy on pg15.
+- Creating and refreshing a subscription as a non-superuser with
+  pg_create_subscription; a slot created on a publisher in another cluster.
 - Query window plans in the TUI on pg15–17; a grown Hash in a live plan.
 - Latency charts after an outlier leaves.
 - The macOS desktop file picker.
@@ -46,8 +48,8 @@ reverse focus, Escape and resize are driven in tmux for both methods.
 
 ## Release
 
-- Check for Updates against the live release.
-- Installing through APT and real Homebrew, and detecting each.
+- Homebrew on macOS, and both channels on arm64 (APT and Linuxbrew are checked
+  on amd64).
+- An upgrade from one release to the next through APT or Homebrew: only v0.1.0
+  exists.
 - The Store (`AppxManifest.xml`) check.
-- The Linux `.sql` association: checked with `gio mime` only, usually invisible
-  under Linuxbrew (`XDG_DATA_DIRS`).

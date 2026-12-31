@@ -14,7 +14,7 @@ Decided with the author. The IDs are stable: code cites them.
 | D1 | Driver | pgx v5 native (`pgxpool`, `pgconn`), not `database/sql` | COPY, interleaved notices, per-statement cancel, `LISTEN/NOTIFY`, OIDs. pgmo's narrow connection interface is what `pgmotest` fakes. |
 | D2 | Minimum server | PostgreSQL 15 | The oldest lab cluster; 14 is past EOL. |
 | D3 | Modules | Separate, with active `replace => ../pgmo`, `../tuikit`, `../gokit` in development, commented out to tag | gossms's workflow. No `go.work`. |
-| D4 | v1 beyond the core | EXPLAIN viewer, backup/restore via `pg_dump`/`pg_restore`, read-only replication, pg_cron jobs, command line | Logical replication writes are P16.3. |
+| D4 | v1 beyond the core | EXPLAIN viewer, backup/restore via `pg_dump`/`pg_restore`, read-only replication, pg_cron jobs, command line | Logical replication writes came after it (P16.3). |
 | D5 | Naming | `pgms` / `pgMS`; `~/.config/pgms/config.json` (`%APPDATA%\pgms`); `application_name` `pgMS`, `pgMS - Query`, `pgMS - Activity Monitor`; `pgmo`, `pgmo/pgsql` (stdlib text layer), `pgmotest` | Mirrors goSSMS/gosmo. |
 | D6 | Reuse | tuikit (UI), gotuipic (`bytea` pictures), shared homebrew-tap and apt repo | |
 | D7 | libpq files | `~/.pgpass` and `~/.pg_service.conf`, plus pgms's AES-256-GCM store | Every PostgreSQL user's habits. |
@@ -544,13 +544,22 @@ passwords, so others get `--no-role-passwords`. Staged, 0600.
 `backup_history.json` (0600), not in config.json (which holds passwords).
 Successes only. Matched by system identifier or host:port (the author).
 
-## Replication: read only, a database's folders, a dashboard and a topology
+## Replication: a database's folders, a dashboard and a topology
 
-- v1 is read only (D4). Publications and subscriptions are database folders;
+- Publications and subscriptions are database folders;
   slots are under the server's Replication folder.
 - One cluster-wide Replication Dashboard per connection; Enter drills between a
   consumer and its slot.
 - Members are Properties pages, not folders.
+- Writes (P16.3): New, Properties, Rename and Delete of a publication and a
+  subscription, a subscription's Enable, Disable and refreshes, Delete of a slot.
+  The dashboard and the topology write nothing.
+- Deleting a subscription drops its slot on the publisher, as the server does; a
+  checkbox leaves it, for a publisher that cannot be reached.
+- A stored connection string's password is never read back: changing the string
+  takes typing the password again. Scripts hold a placeholder.
+- Refresh Without Copying Rows is its own item: the server takes no other refresh
+  once two_phase is enabled.
 - Topology (`docs/replication-topology.md`) borrows open connections, connects to
   no discovered endpoint, and leaves unmatched peers unresolved.
 

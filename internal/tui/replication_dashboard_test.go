@@ -592,7 +592,8 @@ func TestRDTab(t *testing.T) {
 	}
 }
 
-// Every replication node offers Show Dashboard; nothing else does.
+// Every replication node offers Show Dashboard, a subscription its own items
+// above it; nothing else does.
 func TestReplicationMenuItems(t *testing.T) {
 	a := newTestApp()
 	sc := addTestConn(a, "srv")
@@ -602,6 +603,9 @@ func TestReplicationMenuItems(t *testing.T) {
 		want := []string(nil)
 		if replicationDashboardTypes[nt] {
 			want = []string{"Show Dashboard"}
+		}
+		if nt == NodeSubscription {
+			want = []string{"Disable Subscription", "Refresh Publications", "Refresh Without Copying Rows", "-", "Show Dashboard"}
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s offers %v, want %v", nodeTypeName(nt), got, want)

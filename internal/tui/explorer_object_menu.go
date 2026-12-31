@@ -186,6 +186,10 @@ func objectGate(n nodeData, act objectAction) (gate.Target, [][]gate.Right) {
 	case n.Type == NodeUserMapping:
 		t.Role, t.Grants = n.Name, n.Grants
 		return t, gate.UserMappingRights()
+	case n.Type == NodeSubscription && act == actionRename:
+		return t, gate.SubscriptionRenameRights()
+	case n.Type == NodeReplicationSlot:
+		return t, [][]gate.Right{gate.SlotDropRights()}
 	case n.Type == NodeSchema && act == actionRename:
 		return t, gate.SchemaRenameRights()
 	case n.Type == NodeDatabase && act == actionRename:

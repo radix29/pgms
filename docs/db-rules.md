@@ -100,6 +100,13 @@ PostgreSQL's rules:
     no ACL, so the dialog refuses). OWNER/AUTHORIZATION another role needs
     membership in it (16: SET), the server's to refuse. Nobody joins
     `pg_database_owner` (0A000, `Role.IsDatabaseOwnerRole`).
+  - **Logical replication** (P16.3): **CREATE PUBLICATION** needs CREATE on
+    the database and each table's ownership, all tables or a schema's a
+    superuser; its ALTER, RENAME and DROP the ownership alone. **CREATE
+    SUBSCRIPTION** is a superuser's on 15; from 16 pg_create_subscription and
+    CREATE on the database, and a password in the string. Its **RENAME** needs
+    CREATE on the database too (16). **Dropping a slot** needs the REPLICATION
+    attribute, and a slot no process uses.
   - **ALTER SYSTEM** per parameter is the server's own answer
     (`has_parameter_privilege`, pgmo's `Setting.CanAlterSystem`), read with
     the setting: a row it refuses is read-only.

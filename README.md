@@ -56,9 +56,9 @@ sudo apt-get update && sudo apt-get install pgms
   materialized views, indexes (a B-tree's Fragmentation page: leaf density
   and fragmentation from pgstattuple, a recommendation, and Reindex /
   Reindex Concurrently / Analyze at once), functions, procedures,
-  sequences, extensions, tablespaces, foreign servers, user mappings and server settings,
-  and read-only ones for publications (their tables, column lists, row
-  filters and what they publish) and subscriptions (their tables' and sequences' sync
+  sequences, extensions, tablespaces, foreign servers, user mappings, server settings,
+  publications (their tables, column lists, row filters and what they publish)
+  and subscriptions (their connection, options, and tables' and sequences' sync
   state);
   New, Rename, Move to Schema and Delete on every family that has them
   (CASCADE only when ticked), each gated on what the connected role may do.
@@ -131,13 +131,15 @@ sudo apt-get update && sudo apt-get install pgms
   machine: View Backup History (a database or a server) lists the backups
   it ran, whichever address reached the server; Restore Database...'s History picks an archive from them, and
   Database Properties shows the last one.
-- **Replication** (read-only): the server's Replication folder lists the
+- **Replication**: the server's Replication folder lists the
   cluster's replication slots, each database its Publications and
   Subscriptions, with their settings in Details; Show Dashboard on any of
   them opens the Replication Dashboard — primary or standby and its WAL
   position, the WAL senders and their lag, the slots and the WAL each holds
   back, the subscription workers and their errors, refreshed every few
   seconds; Enter goes from a sender or a subscription to its slot and back.
+  Create, change and delete publications and subscriptions, enable, disable and
+  refresh a subscription, and delete a slot no process uses.
 - **Replication Topology** (read-only): Tools → Replication Topology opens
   a snapshot of selected registered monitoring sessions across servers.
   See [Replication Topology](docs/replication-topology.md) for views,

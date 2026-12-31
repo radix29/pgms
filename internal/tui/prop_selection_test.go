@@ -94,9 +94,11 @@ func TestPublicationTablesReadoutFollowsTheSelection(t *testing.T) {
 			Rows: [][]any{{uint32(1), "s", "a", nil, ""}, {uint32(2), "s", "b", []string{"id", "qty"}, "(qty > 0)"}}}
 	})
 	db.On("pg_publication_namespace", pgmotest.Rows())
-	form, _, err := pagePublicationTables(func(context.Context) (*pgmo.Publication, error) {
-		return f.Server().DatabaseRef("app").PublicationRef("p"), nil
-	}).load(t.Context())
+	form, _, err := pagePublicationTables(&dbconn.ServerConn{Server: f.Server()}, func(context.Context) (*pgmo.Publication, error) {
+		p := f.Server().DatabaseRef("app").PublicationRef("p")
+		p.AllTables = true
+		return p, nil
+	}, "app", "p").load(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

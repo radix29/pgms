@@ -145,7 +145,8 @@ func TestObjectOpsMenuItemsPerNodeType(t *testing.T) {
 		NodeSchema: pair, NodeTable: all, NodeView: all, NodeMaterializedView: all, NodeForeignTable: all,
 		NodeFunction: all, NodeProcedure: all, NodeAggregate: all, NodeSequence: all, NodeDataType: all,
 		NodeDomain: all, NodeStatistic: all, NodeExtension: {"Delete..."}, NodeEventTrigger: pair,
-		NodeForeignDataWrapper: pair, NodeForeignServer: pair, NodeUserMapping: {"Delete..."}, NodeColumn: pair, NodeConstraint: pair, NodeIndex: pair,
+		NodeForeignDataWrapper: pair, NodeForeignServer: pair, NodeUserMapping: {"Delete..."},
+		NodePublication: pair, NodeSubscription: pair, NodeReplicationSlot: {"Delete..."}, NodeColumn: pair, NodeConstraint: pair, NodeIndex: pair,
 		NodeTrigger: pair, NodePolicy: pair, NodeRule: pair,
 	}
 	for nt := range nodeTypeCount {
@@ -421,6 +422,8 @@ func TestObjectOpsStatements(t *testing.T) {
 		{obj(NodeForeignServer, "", "S v"), `DROP SERVER "S v" CASCADE`, `ALTER SERVER "S v" RENAME TO "N n"`, ""},
 		{nodeData{Type: NodeUserMapping, DBName: "app", Name: "User", Table: "sv"}, `DROP USER MAPPING FOR "User" SERVER sv`, "", ""},
 		{nodeData{Type: NodeUserMapping, DBName: "app", Table: "sv"}, `DROP USER MAPPING FOR PUBLIC SERVER sv`, "", ""},
+		{obj(NodePublication, "", "P"), `DROP PUBLICATION "P"`, `ALTER PUBLICATION "P" RENAME TO "N n"`, ""},
+		{obj(NodeSubscription, "", "S"), `DROP SUBSCRIPTION "S"`, `ALTER SUBSCRIPTION "S" RENAME TO "N n"`, ""},
 		{part(NodeColumn, "c", "T", NodeTable), `ALTER TABLE app."T" DROP COLUMN c CASCADE`, `ALTER TABLE app."T" RENAME COLUMN c TO "N n"`, ""},
 		{part(NodeConstraint, "k", "t", NodeForeignTable), `ALTER TABLE app.t DROP CONSTRAINT k CASCADE`, `ALTER TABLE app.t RENAME CONSTRAINT k TO "N n"`, ""},
 		{part(NodeIndex, "i", "t", NodeTable), `DROP INDEX app.i CASCADE`, `ALTER INDEX app.i RENAME TO "N n"`, ""},

@@ -85,9 +85,10 @@ func TestPropertiesApplyReloadsTheFolderListingTheObject(t *testing.T) {
 		{pages: "userMappingPropPages", open: func(a *App, sc *dbconn.ServerConn) { a.showUserMappingPropertiesFor(sc, dbName, "sv", "") },
 			want: in(dbName, NodeUserMappings), other: append(in(other, NodeUserMappings), in(dbName, NodeForeignServers)...)},
 		{pages: "publicationPropPages", open: func(a *App, sc *dbconn.ServerConn) { a.showPublicationPropertiesFor(sc, dbName, "pub") },
-			none: "read-only"},
+			want: in(dbName, NodePublications), other: append(in(other, NodePublications), in(dbName, NodeSubscriptions)...),
+			object: nodeData{Type: NodePublication, DBName: dbName, Name: "pub"}},
 		{pages: "subscriptionPropPages", open: func(a *App, sc *dbconn.ServerConn) { a.showSubscriptionPropertiesFor(sc, dbName, "sub") },
-			none: "read-only"},
+			want: in(dbName, NodeSubscriptions), other: append(in(other, NodeSubscriptions), in(dbName, NodePublications)...)},
 	}
 	var covered []string
 	for _, tc := range cases {
