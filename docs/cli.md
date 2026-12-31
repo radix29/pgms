@@ -1962,7 +1962,7 @@ command line. No Microsoft Entra sign-in. Gated as § Writing commands.
 
 | Command | Does |
 |---|---|
-| `maint backup <database> [--to <path>] [--format custom\|directory\|tar\|plain] [--contents all\|schema\|data\|pre-data\|post-data] [--compression none\|gzip\|lz4\|zstd] [--compression-level n] [--jobs n] [--schema\|--exclude-schema\|--table\|--exclude-table\|--exclude-table-data <pattern>]… [--inserts] [--no-privileges] [--no-comments] [--no-owner] [--no-tablespaces] [--create] [--clean] [--if-exists]` | Dumps the database |
+| `maint backup <database> [--to <path>] [--format custom\|directory\|tar\|plain] [--contents all\|schema\|data\|pre-data\|post-data] [--compression none\|gzip\|lz4\|zstd] [--compression-level n] [--jobs n] [--schema\|--exclude-schema\|--table\|--exclude-table\|--exclude-table-data <pattern>]… [--inserts] [--no-privileges] [--no-comments] [--no-owner] [--no-tablespaces] [--create] [--clean] [--if-exists] [--role <role>]` | Dumps the database |
 | `maint backup-globals [--to <path>] [--contents all\|roles\|tablespaces] [--no-role-passwords] [--no-privileges] [--no-comments]` | Dumps the cluster's roles and tablespaces |
 | `maint backup-history [<database>\|--all] [--last] [--since <time>] [--top n]` | Reads the local backup history |
 | `maint restore <database> --from <path> [--create] [--clean] [--if-exists] [--single-transaction] [--jobs n] [--contents …] [--disable-triggers] [--role <role>] [--no-owner] [--no-privileges] [--no-comments] [--no-tablespaces]` | Restores an archive |
@@ -1975,7 +1975,7 @@ command line. No Microsoft Entra sign-in. Gated as § Writing commands.
   `restore`'s. `--inserts` writes the rows as `INSERT` commands, in any format;
   with `--contents` that hold no rows it is exit 2. `--compression-level` needs a
   `--compression` method that has levels: gzip 1–9, lz4 1–12, zstd 1–22 (else
-  exit 2). An exclude pattern that matches nothing is a warning, not
+  exit 2). `--role` dumps with that role's privileges (`SET ROLE`). An exclude pattern that matches nothing is a warning, not
   checked on a dry run; an included one fails the dump. Record: `database`, `to`, `format`,
   `contents`, `client`, `dryRun`, then `command` (dry run) or `sizeBytes`,
   `start`, `finish`.

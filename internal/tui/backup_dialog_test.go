@@ -169,6 +169,18 @@ func TestBackupFormRules(t *testing.T) {
 		}
 	}
 
+	// The role, folded as typed SQL would be.
+	for typed, want := range map[string]string{"App_Owner": " --role=app_owner ", `"App_Owner"`: " --role=App_Owner "} {
+		d.fRole.SetValue(typed)
+		if d.validate(); !strings.Contains(d.status, want) {
+			t.Errorf("role %q: %q", typed, d.status)
+		}
+	}
+	d.fRole.SetValue(" ")
+	if d.validate(); strings.Contains(d.status, "--role") {
+		t.Errorf("blank role: %q", d.status)
+	}
+
 	// What only a plain script holds, reaching pg_dump; gone with the format.
 	d.cbNoOwner.SetChecked(true)
 	d.cbNoComm.SetChecked(true)

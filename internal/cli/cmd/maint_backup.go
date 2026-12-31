@@ -157,6 +157,10 @@ func backupRequest(inv *spec.Invocation) (dump.DumpOptions, error) {
 			return o, usageError("--"+f.opt+": empty pattern", "")
 		}
 	}
+	o.Role, _ = inv.Values[optRole].(string)
+	if inv.Given[optRole] && strings.TrimSpace(o.Role) == "" {
+		return o, usageError("--role: empty name", "")
+	}
 	if inv.Given[optTo] {
 		if o.Path = inv.Values[optTo].(string); strings.TrimSpace(o.Path) == "" {
 			return o, usageError("--to: empty path", "Name the backup file, or leave --to out.")

@@ -185,6 +185,10 @@ type DumpOptions struct {
 	// CompressionLevel is Compression's level (CheckCompressionLevel), 0 for
 	// the method's own default.
 	CompressionLevel int
+	// Role is the role dumped as (--role: SET ROLE once connected), its exact
+	// name; "" is the connected one. It needs to read what is dumped, and the
+	// connected one to be a member of it or a superuser.
+	Role string
 	// Progress, when set, receives each --verbose line without its
 	// "pg_dump: " prefix ("dumping contents of table \"public.t\""), on the
 	// run's own goroutine.
@@ -287,7 +291,18 @@ func (c *Client) dumpArgs(o DumpOptions, path string) ([]string, error) {
 			}
 		}
 	}
-	return append(append(args, o.encodingArgs()...), "--verbose"), nil
+	return append(append(args, o.sessionArgs()...), "--verbose"), nil
+}
+
+// sessionArgs are the arguments a pattern's matches depend on: the encoding it
+// is sent in, and the role, whose search path and schema privileges say which
+// tables an unqualified one reaches.
+func (o DumpOptions) sessionArgs() []string {
+	args := o.encodingArgs()
+	if o.Role != "" {
+		args = append(args, "--role="+o.Role)
+	}
+	return args
 }
 
 // encodingArgs is --encoding=UTF8 where a pattern needs it: pg_dump sends the

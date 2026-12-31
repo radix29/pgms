@@ -67,6 +67,8 @@ func TestDumpArgs(t *testing.T) {
 			want: []string{"--format=custom", "--file=F", "--exclude-table=t", "--verbose"}},
 		{name: "a pattern past ASCII, SQL_ASCII", c: c18, o: DumpOptions{Path: "a", ExcludeTables: []string{"é"}, Encoding: "SQL_ASCII"},
 			want: []string{"--format=custom", "--file=F", "--exclude-table=é", "--verbose"}},
+		{name: "role", c: c18, o: DumpOptions{Path: "a", Role: "App Owner", ExcludeTables: []string{"é"}, Encoding: "LATIN1"},
+			want: []string{"--format=custom", "--file=F", "--exclude-table=é", "--encoding=UTF8", "--role=App Owner", "--verbose"}},
 		{name: "one job is no flag", c: c18, o: DumpOptions{Format: FormatDirectory, Path: "d", Jobs: 1},
 			want: []string{"--format=directory", "--file=F", "--verbose"}},
 		{name: "plain data-only zstd", c: c18, o: DumpOptions{Format: FormatPlain, Path: "a.sql",

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/radix29/pgmo/pgsql"
 	"github.com/radix29/pgms/internal/config"
 	"github.com/radix29/pgms/internal/db"
 	"github.com/radix29/pgms/internal/dump"
@@ -80,6 +81,9 @@ func (d *BackupDialog) currentOptions() (dump.DumpOptions, error) {
 		Create:           d.cbCreate.Checked(),
 		Clean:            d.cbClean.Checked(),
 		IfExists:         d.cbIfExists.Checked(),
+	}
+	if role := strings.TrimSpace(d.fRole.Value()); role != "" {
+		o.Role = pgsql.FoldIdent(role)
 	}
 	if o.Format == dump.FormatDirectory {
 		jobs := strings.TrimSpace(d.fJobs.Value())

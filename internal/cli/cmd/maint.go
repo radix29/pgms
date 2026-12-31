@@ -185,6 +185,7 @@ func backupCommands(d Deps) []*spec.Command {
 				flag(optClean, "Drop each object before creating it (plain format)"),
 				flag(optIfExists, "Drop with IF EXISTS (needs --clean)"),
 				flag(optCreate, "Create the database and connect to it (plain format)"),
+				{Name: optRole, Type: spec.TypeString, Help: "Dump as this role (SET ROLE), its name exact"},
 				flag(optInit, "Overwrite the file --to names (needs --confirm)"),
 				{Name: optConfirm, Type: spec.TypeString, Help: "The database's name again, exactly as given: accepts --init"},
 			}),

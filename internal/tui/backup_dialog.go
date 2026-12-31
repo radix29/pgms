@@ -39,6 +39,7 @@ type BackupDialog struct {
 	mode int
 
 	ddDatabase *widgets.DropDown
+	fRole      *widgets.InputField
 	ddFormat   *widgets.DropDown
 	fJobs      *widgets.InputField
 	ddContents *widgets.DropDown
@@ -122,6 +123,8 @@ const (
 	backupDialogH    = 24
 	backupStatusRows = 3
 	backupDDWidth    = 26
+	backupDatabaseW  = 26 // As role shares its line, filling it
+	backupRoleW      = 14
 	backupFormatW    = 24 // Format shares its line with Jobs and INSERTs
 	// Contents, Compress and Level share a line, filling it: any wider and
 	// they stack.
@@ -241,8 +244,9 @@ func (d *BackupDialog) show(sc *db.ServerConn, dbName string) {
 	if dbName != "" {
 		items = []string{dbName}
 	}
-	d.ddDatabase = widgets.NewDropDown(backupLabel("Database:"), nil, 40)
+	d.ddDatabase = widgets.NewDropDown(backupLabel("Database:"), nil, backupDatabaseW)
 	d.databaseChoice = widgets.BindDropDown(d.ddDatabase, items, nil)
+	d.fRole = widgets.NewInputField("As role:", backupRoleW, false)
 	d.ddFormat = widgets.NewDropDown(backupLabel("Format:"), nil, backupFormatW)
 	d.formatChoice = widgets.BindDropDown(d.ddFormat, backupFormats, backupFormatLabel)
 	d.fJobs = widgets.NewInputField("Jobs: ", backupJobsWidth, false)
@@ -289,7 +293,7 @@ func (d *BackupDialog) show(sc *db.ServerConn, dbName string) {
 func (d *BackupDialog) setFormRows() {
 	rows := []propsheet.Row{
 		serverRow(d.sc),
-		propsheet.NewFieldRow(d.ddDatabase),
+		besideRow(d.ddDatabase, 2, d.fRole),
 		besideRow(d.ddFormat, 2, d.fJobs, d.cbInserts),
 		besideRow(d.ddContents, 1, d.ddCompress, d.fLevel),
 		propsheet.Note("Destination (on this machine):"),

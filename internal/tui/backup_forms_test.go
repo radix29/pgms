@@ -46,7 +46,7 @@ func wantOnScreen(t *testing.T, s *tuikittest.Screen, texts ...string) {
 // status below: nothing is scrolled off.
 func TestBackupFormsFit80x24(t *testing.T) {
 	_, b, _ := backupFixture(t, nil)
-	wantOnScreen(t, showOn(b, 80, 24), "Server:", "Database:", "Jobs:", "[ ] INSERTs", "Compress:", "Level:", "Destination (on",
+	wantOnScreen(t, showOn(b, 80, 24), "Server:", "Database:", "v]  As role: [              ]", "Jobs:", "[ ] INSERTs", "Compress:", "Level:", "Destination (on",
 		"[ Browse ]", "Exclude tables:", "Exclude data of:", "Comma-separated", "(--no-privileges)", "(--no-tablespaces)", "(--if-exists)", "Ready: pg_dump 99.1", "[ Start Backup ]")
 
 	// The fullest line, beside the longest contents: nothing cut or stacked.
@@ -94,13 +94,13 @@ func TestBackupFormsTabRing(t *testing.T) {
 
 	_, b, _ := backupFixture(t, nil)
 	showOn(b, 80, 24)
-	check("Back Up, Jobs greyed", walk(b, b.Form, tcell.KeyTab), b.ddFormat, b.cbInserts, b.ddContents, b.ddCompress,
+	check("Back Up, Jobs greyed", walk(b, b.Form, tcell.KeyTab), b.fRole, b.ddFormat, b.cbInserts, b.ddContents, b.ddCompress,
 		b.fDest, b.btnBrowse, b.fSchemas, b.fExSchemas, b.fTables, b.fExTables, b.fExData, b.cbNoPriv, b.cbNoComm)
 	b.formatChoice.Select(dump.FormatDirectory)
 	b.compressChoice.Select(dump.CompressZstd)
 	b.syncForm()
 	check("Back Up, reversed", walk(b, b.Form, tcell.KeyBacktab), b.cbNoComm, b.cbNoPriv, b.fExData, b.fExTables, b.fTables, b.fExSchemas,
-		b.fSchemas, b.btnBrowse, b.fDest, b.fLevel, b.ddCompress, b.ddContents, b.cbInserts, b.fJobs, b.ddFormat, b.ddDatabase)
+		b.fSchemas, b.btnBrowse, b.fDest, b.fLevel, b.ddCompress, b.ddContents, b.cbInserts, b.fJobs, b.ddFormat, b.fRole, b.ddDatabase)
 
 	r := newRestoreFixture(t, pgmo.PostgreSQL18, "app").d
 	showOn(r, 80, 24)

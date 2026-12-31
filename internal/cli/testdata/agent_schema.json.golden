@@ -9474,6 +9474,16 @@
           "help": "Create the database and connect to it (plain format)"
         },
         {
+          "name": "--role",
+          "short": null,
+          "type": "string",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "Dump as this role (SET ROLE), its name exact"
+        },
+        {
           "name": "--init",
           "short": null,
           "type": "bool",
