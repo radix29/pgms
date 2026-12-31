@@ -138,7 +138,7 @@ Not planned; each waits until wanted.
 
 ### Backup, restore and replication
 
-- Backup: compression level, `--role`, more than one `--section`.
+- Backup: `--role`, more than one `--section`.
 - Selective restore.
 - Globals: restore.
 - History: pruning.

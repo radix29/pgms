@@ -148,6 +148,27 @@ func TestBackupFormRules(t *testing.T) {
 		t.Errorf("plain zstd: dest %q", d.fDest.Value())
 	}
 
+	// A level, of a method that has them: checked, and unread once greyed.
+	for _, c := range []struct{ method, level, want string }{
+		{dump.CompressZstd, "", "--compress=zstd "},
+		{dump.CompressZstd, "19", "--compress=zstd:19 "},
+		{dump.CompressGzip, "19", "from 1 to 9"},
+		{dump.CompressGzip, "0", "from 1 to 9"},
+		{dump.CompressNone, "19", "--compress=none "},
+		{dump.CompressDefault, "19", "--file="},
+		{dump.CompressZstd, "", "--compress=zstd "},
+	} {
+		compress(c.method)
+		d.fLevel.SetValue(c.level)
+		d.validate()
+		if !strings.Contains(d.status, c.want) || d.statusErr != strings.HasPrefix(c.want, "from") {
+			t.Errorf("%q level %q: %q", c.method, c.level, d.status)
+		}
+		if want := c.method != dump.CompressNone && c.method != dump.CompressDefault; d.fLevel.Enabled() != want {
+			t.Errorf("%q: Level enabled is %v", c.method, !want)
+		}
+	}
+
 	// What only a plain script holds, reaching pg_dump; gone with the format.
 	d.cbNoOwner.SetChecked(true)
 	d.cbNoComm.SetChecked(true)

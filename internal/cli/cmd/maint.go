@@ -171,6 +171,8 @@ func backupCommands(d Deps) []*spec.Command {
 				{Name: optCompression, Type: spec.TypeEnum,
 					Enum: []string{dump.CompressNone, dump.CompressGzip, dump.CompressLZ4, dump.CompressZstd},
 					Help: "Compression; default pg_dump's (gzip for custom and directory). lz4 and zstd need pg_dump 16"},
+				{Name: optCompressionLevel, Type: spec.TypeInt,
+					Help: "Level of --compression, default the method's: gzip 1 to 9, lz4 1 to 12, zstd 1 to 22"},
 				jobs("Tables dumped at once, directory format only"),
 				pattern(optSchema, "Only these schemas"), pattern(optExcludeSchema, "Leave these schemas out"),
 				pattern(optTable, "Only these tables"), pattern(optExcludeTable, "Leave these tables out"),

@@ -146,9 +146,10 @@ func TestLiveDump(t *testing.T) {
 	dir := t.TempDir()
 	for _, o := range []DumpOptions{
 		{Format: FormatCustom, Path: filepath.Join(dir, "a.dump")},
-		{Format: FormatDirectory, Path: filepath.Join(dir, "d"), Jobs: 2, Compression: CompressLZ4},
+		{Format: FormatDirectory, Path: filepath.Join(dir, "d"), Jobs: 2, Compression: CompressLZ4, CompressionLevel: 3},
+		{Format: FormatCustom, Path: filepath.Join(dir, "z.dump"), Contents: ContentsSchema, Compression: CompressZstd, CompressionLevel: 22},
 		{Format: FormatTar, Path: filepath.Join(dir, "a.tar"), Contents: ContentsSchema},
-		{Format: FormatPlain, Path: filepath.Join(dir, "a.sql.gz"), Compression: CompressGzip,
+		{Format: FormatPlain, Path: filepath.Join(dir, "a.sql.gz"), Compression: CompressGzip, CompressionLevel: 1,
 			Schemas: []string{"public"}, ExcludeTables: []string{"*.nosuch*"}},
 	} {
 		var lines int

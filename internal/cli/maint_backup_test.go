@@ -103,6 +103,10 @@ func TestMaintBackupAndHistory(t *testing.T) {
 			"--exclude-table-data", "log*", "--contents", "pre-data", "--allow", "admin", "--dry-run"}, 0, nil},
 		{[]string{"backup", "app", "--inserts", "--contents", "data", "--allow", "admin", "--dry-run"}, 0, nil},
 		{[]string{"backup", "app", "--inserts", "--contents", "schema", "--allow", "admin"}, 2, nil},
+		{[]string{"backup", "app", "--compression", "zstd", "--compression-level", "19", "--allow", "admin", "--dry-run"}, 0, nil},
+		{[]string{"backup", "app", "--compression", "gzip", "--compression-level", "10", "--allow", "admin"}, 2, nil},
+		{[]string{"backup", "app", "--compression", "gzip", "--compression-level", "0", "--allow", "admin"}, 2, nil},
+		{[]string{"backup", "app", "--compression-level", "5", "--allow", "admin"}, 2, nil}, // of which method?
 		{[]string{"backup", "nope", "--allow", "admin"}, 8, nil},
 		{[]string{"backup", "app", "--to", file, "--allow", "admin", "--dry-run"}, 0, nil},
 		{[]string{"backup", "app", "--to", file, "--allow", "admin"}, 0, []string{"dump app"}},

@@ -92,6 +92,17 @@ func (d *BackupDialog) currentOptions() (dump.DumpOptions, error) {
 		}
 		o.Jobs = n
 	}
+	// Blank is the method's default; what a greyed field still holds is not read.
+	if level := strings.TrimSpace(d.fLevel.Value()); level != "" && d.fLevel.Enabled() {
+		n, err := strconv.Atoi(level)
+		if err != nil {
+			n = 0 // no method's level
+		}
+		if err := dump.CheckCompressionLevel(o.Compression, n); err != nil {
+			return o, err
+		}
+		o.CompressionLevel = n
+	}
 	return o, nil
 }
 

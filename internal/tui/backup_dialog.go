@@ -43,6 +43,7 @@ type BackupDialog struct {
 	fJobs      *widgets.InputField
 	ddContents *widgets.DropDown
 	ddCompress *widgets.DropDown
+	fLevel     *widgets.InputField
 	fDest      *widgets.InputField
 	btnBrowse  *widgets.Button
 	fSchemas   *widgets.InputField
@@ -114,17 +115,19 @@ const (
 	backupModeProgress
 )
 
-// The dialog's geometry: 24 rows fit an 80×24 terminal, the form's 15 and
-// backupStatusRows of status exactly.
+// The dialog's geometry: 78 columns and 24 rows fit an 80×24 terminal, the
+// form's 15 rows and backupStatusRows of status exactly.
 const (
-	backupDialogW    = 76
+	backupDialogW    = 78
 	backupDialogH    = 24
 	backupStatusRows = 3
 	backupDDWidth    = 26
 	backupFormatW    = 24 // Format shares its line with Jobs and INSERTs
-	// Contents and Compression share a line, stacked if too wide for it.
-	backupContentsW = 21
-	backupCompressW = 12
+	// Contents, Compress and Level share a line, filling it: any wider and
+	// they stack.
+	backupContentsW = 19
+	backupCompressW = 9
+	backupLevelW    = 2
 	backupLabelW    = 18 // "Exclude schemas: ", the longest label, and a space
 	backupJobsWidth = 3
 )
@@ -247,8 +250,10 @@ func (d *BackupDialog) show(sc *db.ServerConn, dbName string) {
 	d.fJobs.SetValue("1")
 	d.ddContents = widgets.NewDropDown(backupLabel("Contents:"), nil, backupContentsW)
 	d.contentsChoice = widgets.BindDropDown(d.ddContents, backupContents, backupContentsLabel)
-	d.ddCompress = widgets.NewDropDown("Compression: ", nil, backupCompressW)
+	d.ddCompress = widgets.NewDropDown("Compress:", nil, backupCompressW)
 	d.compressChoice = widgets.BindDropDown(d.ddCompress, backupCompressions, backupCompressionLabel)
+	d.fLevel = widgets.NewInputField("Level:", backupLevelW, false)
+	d.fLevel.SetInputKind(widgets.InputDigits)
 	d.btnBrowse = widgets.NewButton("Browse", d.browseDest)
 	// The form narrows a path or pattern field to the width it has.
 	d.fDest = widgets.NewInputField("", backupDialogW, false)
@@ -286,7 +291,7 @@ func (d *BackupDialog) setFormRows() {
 		serverRow(d.sc),
 		propsheet.NewFieldRow(d.ddDatabase),
 		besideRow(d.ddFormat, 2, d.fJobs, d.cbInserts),
-		besideRow(d.ddContents, 2, d.ddCompress),
+		besideRow(d.ddContents, 1, d.ddCompress, d.fLevel),
 		propsheet.Note("Destination (on this machine):"),
 		pathRow(d.fDest, d.btnBrowse),
 	}
@@ -375,8 +380,9 @@ func (d *BackupDialog) autoDest() string {
 }
 
 // applyFormatRules greys what the format cannot take: Jobs outside the
-// directory format (pg_dump runs in parallel there alone), Compression for
-// tar (never compressed; the selection falls back to Default), and what only a
+// directory format (pg_dump runs in parallel there alone), Compress for
+// tar (never compressed; the selection falls back to Default), Level without a
+// method chosen that has levels, and what only a
 // plain script holds: an archive's ownership, tablespaces, drops and CREATE
 // DATABASE are chosen when it is restored. --clean needs definitions,
 // --if-exists --clean, and --inserts rows.
@@ -388,6 +394,7 @@ func (d *BackupDialog) applyFormatRules() {
 		d.compressChoice.Select(dump.CompressDefault)
 	}
 	d.ddCompress.SetEnabled(!tar)
+	d.fLevel.SetEnabled(dump.MaxCompressionLevel(d.compression()) > 0)
 	plain := format == dump.FormatPlain
 	allowTick(d.cbInserts, d.contents().HasRows())
 	allowTick(d.cbNoOwner, plain)

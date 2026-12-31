@@ -9324,6 +9324,16 @@
           "help": "Compression; default pg_dump's (gzip for custom and directory). lz4 and zstd need pg_dump 16"
         },
         {
+          "name": "--compression-level",
+          "short": null,
+          "type": "int",
+          "enum": [],
+          "default": null,
+          "negation": null,
+          "env": null,
+          "help": "Level of --compression, default the method's: gzip 1 to 9, lz4 1 to 12, zstd 1 to 22"
+        },
+        {
           "name": "--jobs",
           "short": null,
           "type": "int",

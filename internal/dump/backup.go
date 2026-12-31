@@ -108,6 +108,33 @@ const (
 	CompressZstd    = "zstd"
 )
 
+// MaxCompressionLevel is the highest level of a compression method, whose
+// lowest is 1; 0 for one that takes no level, CompressDefault among them: its
+// method depends on the format.
+func MaxCompressionLevel(method string) int {
+	switch method {
+	case CompressGzip:
+		return 9
+	case CompressLZ4:
+		return 12
+	case CompressZstd:
+		return 22 // and negative ones, faster than 1, not offered
+	}
+	return 0
+}
+
+// CheckCompressionLevel is why level is not one of method's; nil when it is.
+func CheckCompressionLevel(method string, level int) error {
+	top := MaxCompressionLevel(method)
+	switch {
+	case top == 0:
+		return errors.New("a compression level needs gzip, lz4 or zstd compression")
+	case level < 1 || level > top:
+		return fmt.Errorf("%s's compression level is a number from 1 to %d", method, top)
+	}
+	return nil
+}
+
 // DumpOptions are what Dump passes pg_dump.
 type DumpOptions struct {
 	Format Format
@@ -155,6 +182,9 @@ type DumpOptions struct {
 	NoOwner, NoTablespaces, Clean, IfExists, Create bool
 	// Compression is one of the Compress constants.
 	Compression string
+	// CompressionLevel is Compression's level (CheckCompressionLevel), 0 for
+	// the method's own default.
+	CompressionLevel int
 	// Progress, when set, receives each --verbose line without its
 	// "pg_dump: " prefix ("dumping contents of table \"public.t\""), on the
 	// run's own goroutine.
@@ -279,8 +309,8 @@ func (o DumpOptions) encodingArgs() []string {
 	return nil
 }
 
-// CheckSwitches is why o's switches do not go together, or with its format and
-// contents; nil when they do.
+// CheckSwitches is why o's switches do not go together, or with its format,
+// contents and compression; nil when they do.
 func (o DumpOptions) CheckSwitches() error {
 	switch {
 	case o.Format != FormatPlain && (o.NoOwner || o.NoTablespaces || o.Clean || o.IfExists || o.Create):
@@ -292,6 +322,8 @@ func (o DumpOptions) CheckSwitches() error {
 		return errCleanDataOnly
 	case o.Inserts && !o.Contents.HasRows(): // pg_dump ignores it
 		return errors.New("--inserts is how rows are written, and these contents hold none")
+	case o.CompressionLevel != 0:
+		return CheckCompressionLevel(o.Compression, o.CompressionLevel)
 	}
 	return nil
 }
@@ -344,13 +376,21 @@ func (c *Client) compressArg(o DumpOptions) (string, error) {
 		return "", errors.New("the tar format cannot be compressed")
 	}
 	if c.Major >= 16 {
-		return "--compress=" + o.Compression, nil
+		arg := "--compress=" + o.Compression
+		if o.CompressionLevel != 0 {
+			arg += ":" + strconv.Itoa(o.CompressionLevel)
+		}
+		return arg, nil
 	}
 	switch o.Compression {
 	case CompressNone:
 		return "--compress=0", nil
 	case CompressGzip:
-		return "--compress=6", nil // pg_dump's own gzip default
+		level := o.CompressionLevel
+		if level == 0 {
+			level = 6 // pg_dump's own gzip default
+		}
+		return "--compress=" + strconv.Itoa(level), nil
 	}
 	return "", fmt.Errorf("%s compression needs pg_dump 16 or later (this is %s)", o.Compression, c)
 }

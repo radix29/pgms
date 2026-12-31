@@ -112,7 +112,8 @@ sudo apt-get update && sudo apt-get install pgms
 - **Backup and restore** through `pg_dump`, `pg_restore` and `pg_dumpall`: Back Up
   Database... dumps a database to this machine in any of pg_dump's formats
   (custom, directory with parallel jobs, tar, plain SQL), schema or data
-  only, limited to schemas and tables, compressed with gzip, lz4 or zstd,
+  only, limited to schemas and tables, compressed with gzip, lz4 or zstd
+  at a chosen level,
   its rows as COPY or INSERT commands,
   with or without privileges and comments, a plain script with or without
   owners, tablespaces, drops and CREATE DATABASE,

@@ -27,20 +27,21 @@ import (
 // restore is in maint_restore.go.
 
 const (
-	optFormat          = "format"
-	optContents        = "contents"
-	optCompression     = "compression"
-	optJobs            = "jobs"
-	optExcludeSchema   = "exclude-schema"
-	optTable           = "table"
-	optExcludeTable    = "exclude-table"
-	optExcludeTabData  = "exclude-table-data"
-	optInserts         = "inserts"
-	optInit            = "init"
-	optLast            = "last"
-	defaultHistoryTop  = 50
-	maxDumpJobs        = 128
-	backupFileTimeForm = "20060102_150405"
+	optFormat           = "format"
+	optContents         = "contents"
+	optCompression      = "compression"
+	optCompressionLevel = "compression-level"
+	optJobs             = "jobs"
+	optExcludeSchema    = "exclude-schema"
+	optTable            = "table"
+	optExcludeTable     = "exclude-table"
+	optExcludeTabData   = "exclude-table-data"
+	optInserts          = "inserts"
+	optInit             = "init"
+	optLast             = "last"
+	defaultHistoryTop   = 50
+	maxDumpJobs         = 128
+	backupFileTimeForm  = "20060102_150405"
 )
 
 // DumpTools is pg_dump, pg_restore and pg_dumpall as the maint commands run them;
@@ -131,6 +132,12 @@ func backupRequest(inv *spec.Invocation) (dump.DumpOptions, error) {
 		return o, usageError(err.Error(), "")
 	}
 	o.Compression, _ = inv.Values[optCompression].(string)
+	if inv.Given[optCompressionLevel] {
+		o.CompressionLevel = inv.Values[optCompressionLevel].(int)
+		if err := dump.CheckCompressionLevel(o.Compression, o.CompressionLevel); err != nil {
+			return o, usageError("--"+optCompressionLevel+": "+err.Error(), "")
+		}
+	}
 	var err error
 	if o.Jobs, err = jobsValue(inv); err != nil {
 		return o, err
