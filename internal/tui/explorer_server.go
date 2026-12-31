@@ -34,7 +34,11 @@ func databasesLoader(templates bool) childLoader {
 				if d.IsTemplate != templates {
 					return nil
 				}
-				n := l.node(d.Name, NodeDatabase, "", d.Name, d.Name)
+				label := d.Name
+				if serviceDatabase(l.sc.Capabilities(), d) {
+					label += " (service)"
+				}
+				n := l.node(label, NodeDatabase, "", d.Name, d.Name)
 				n.data.Disabled = !d.AllowConnections || d.IsInvalid()
 				n.data.Owner, n.data.Template = d.Owner, d.IsTemplate
 				n.detail = databaseDetail(d)
@@ -47,6 +51,18 @@ func databasesLoader(templates bool) childLoader {
 	}
 }
 
+// serviceDatabase reports a managed service's own database (rdsadmin,
+// azure_sys, cloudsqladmin), which refuses everyone else, mostly in pg_hba.conf
+// where no catalog shows it: one a superuser owns on a server that hands out no
+// superuser. Not postgres, there to be connected to whoever owns it.
+func serviceDatabase(c *pgmo.Capabilities, d *pgmo.Database) bool {
+	if c.Managed() == pgmo.ManagedNone || c.IsSuperuser() || d.IsTemplate || d.Name == "postgres" {
+		return false
+	}
+	super, _ := c.IsSuperuserRole(d.Owner)
+	return super
+}
+
 // loadRolesChildren is the Roles folder's two folders.
 func loadRolesChildren(l loaderCtx, _ *explorerNode) ([]*explorerNode, error) {
 	return l.folders("", NodeLoginRoles, NodeGroupRoles), nil
@@ -56,14 +72,23 @@ func loadRolesChildren(l loaderCtx, _ *explorerNode) ([]*explorerNode, error) {
 // those that cannot (the predefined roles in System Roles first), or the
 // predefined roles alone. pgmo's System filter is what tells a predefined
 // role; the login split is rolcanlogin, which ObjectFilter has no criterion
-// for.
+// for. A managed service's own roles are system roles too: its users cannot
+// change them.
 func rolesLoader(folder NodeType) childLoader {
 	return func(l loaderCtx, node *explorerNode) ([]*explorerNode, error) {
 		system := folder == NodeSystemRoles
-		f := node.data.Filter.objectFilter(pgmo.ObjectFilter{System: &system})
+		service := l.sc.Capabilities().Managed()
+		criteria := pgmo.ObjectFilter{System: &system}
+		if service != pgmo.ManagedNone {
+			criteria.System = nil // told apart below, by name too
+		}
+		f := node.data.Filter.objectFilter(criteria)
 		roles, err := listChildren(
 			func() ([]*pgmo.Role, error) { return l.sc.Server.Roles(l.ctx, f) },
 			func(r *pgmo.Role) *explorerNode {
+				if service != pgmo.ManagedNone && system != (r.IsPredefined() || service.OwnsRole(r.Name)) {
+					return nil
+				}
 				if folder == NodeLoginRoles && !r.CanLogin || folder == NodeGroupRoles && r.CanLogin {
 					return nil
 				}

@@ -24,19 +24,15 @@ func (d *ConnectDialog) startConnect(opts config.Connection) {
 		return
 	}
 	var validated *db.EntraConfig
-	if opts.AuthMethod != config.AuthPassword {
+	if !opts.AuthMethod.Ordinary() {
 		if d.target != nil {
 			d.app.setStatus(entraUnsupportedMessage)
 			return
 		}
 		var err error
-		draft := db.EntraDraft{
-			Connection: opts, TenantID: d.fTenant.Value(), ClientID: d.fClient.Value(),
-		}
-		if d.fabricDraft() {
-			draft.TokenScope = d.fScope.Value()
-		}
-		validated, err = db.ValidateEntra(draft)
+		validated, err = db.ValidateEntra(db.EntraDraft{
+			Connection: opts, TenantID: opts.TenantID, ClientID: opts.ClientID, TokenScope: opts.TokenScope,
+		})
 		if err != nil {
 			d.app.reportConnectError(connectTarget(opts), err, true)
 			return

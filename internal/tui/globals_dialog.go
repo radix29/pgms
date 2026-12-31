@@ -130,7 +130,7 @@ func runGlobals(ctx context.Context, c *dump.Client, sc *db.ServerConn, o dump.G
 	if sc.IsEntra() {
 		return nil, errors.New(entraUnsupportedMessage)
 	}
-	co, err := sc.Options(db.RoleExplorer)
+	co, err := sc.ToolOptions(ctx, db.RoleExplorer)
 	if err != nil {
 		return nil, err
 	}

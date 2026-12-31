@@ -343,7 +343,7 @@ an empty list.
 | Command | Answer |
 |---|---|
 | `profile list [--all]` | One row per profile: `name`, `kind` (`profile`, or `recent` with `--all`), `host`, `port`, `database`, `user`, `service`, `max_allow`, `password` (`saved`, `none`, `unreadable` — never the password) |
-| `profile show <name>` | The record: `name`, `kind`, `generatedName`, `host`, `port`, `database`, `user`, `service`, `sslmode`, `sslrootcert`, `extraProperties` (the Custom Properties' keys only: a value may be a secret), `maxAllow`, `password` |
+| `profile show <name>` | The record: `name`, `kind`, `generatedName`, `host`, `port`, `database`, `user`, `service`, `authMethod` (the Connect dialog's label), `sslmode`, `sslrootcert`, `extraProperties` (the Custom Properties' keys only: a value may be a secret), `maxAllow`, `password` |
 | `profile test <name>` | Connects as every command will and reports `profile`, `address` (the host and port the connection resolved to), `inRecovery`, `managedService`, `serverVersion`, `role`, `connectedDatabase`, `passwordSource`, `maxAllow`, `latencyMs` |
 
 ## Connecting
@@ -388,9 +388,12 @@ They are options of the commands that connect, not globals: `pgms version
   environment variable — or one that weakens TLS (`--sslmode` lower than
   saved, another `--sslrootcert`) leaves the saved password out, with a
   warning. The database and a stronger `--sslmode` keep it.
-- **Entra sign-in is refused**: Browser and Device Code prompt a person,
-  and the TUI never saves them; a saved connection always dials with
-  ordinary authentication.
+- **An Entra profile is refused** (`UNSUPPORTED`): Browser and Device Code
+  prompt a person.
+- **An AWS IAM or Google IAM profile** makes its own token (`passwordSource`
+  `aws-iam` or `google-iam`). Its host, port, user, service and TLS cannot be
+  overridden, except by a stronger `--sslmode`, nor a password given
+  (`USAGE_ERROR`). There is no option for either sign-in without a profile.
 - The session's `application_name` is `pgMS - CLI`.
 - **A run held at `read` sends `default_transaction_read_only=on`** (§
   Safety) as a startup parameter. A pooler that refuses startup parameters

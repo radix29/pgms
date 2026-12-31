@@ -114,7 +114,7 @@ func TestSettingsFormWrites(t *testing.T) {
 	f.On("pg_reload_conf", pgmotest.Rows([]any{true}))
 	answerConfigLoads(f, 2)
 	edits := testSettings(f)
-	form, apply := settingsForm(f.Server(), edits, &settingsPlace{}, true)
+	form, apply := settingsForm(f.Server(), edits, &settingsPlace{}, true, false)
 	if err := apply(t.Context()); err != nil || form.Dirty() || len(systemWrites(f)) != 0 {
 		t.Fatalf("untouched page: err %v, dirty %v, sent %q", err, form.Dirty(), systemWrites(f))
 	}
@@ -187,7 +187,7 @@ func TestSettingsApplyFailureReloadsWhatLanded(t *testing.T) {
 // parameter postgresql.auto.conf sets, when the files are readable.
 func TestSettingsFormEditability(t *testing.T) {
 	f := pgmotest.New(t)
-	form, _ := settingsForm(f.Server(), testSettings(f), &settingsPlace{}, true)
+	form, _ := settingsForm(f.Server(), testSettings(f), &settingsPlace{}, true, false)
 	value, reset := settingValueRow(t, form), settingResetRow(t, form)
 	for _, tc := range []struct {
 		row              int
@@ -213,7 +213,7 @@ func TestSettingsFormEditability(t *testing.T) {
 	for _, e := range unknown {
 		e.autoKnown, e.inAuto = false, false
 	}
-	form, _ = settingsForm(f.Server(), unknown, &settingsPlace{name: "fsync"}, true)
+	form, _ = settingsForm(f.Server(), unknown, &settingsPlace{name: "fsync"}, true, false)
 	if settingResetRow(t, form).ReadOnly() {
 		t.Error("Reset refused while the files could not be read")
 	}
@@ -226,7 +226,7 @@ func TestSettingsFormWithoutAlterSystem(t *testing.T) {
 	f := pgmotest.New(t)
 	edits := testSettings(f)
 	edits[3].st.CanAlterSystem = false // work_mem
-	form, _ := settingsForm(f.Server(), edits, &settingsPlace{}, true)
+	form, _ := settingsForm(f.Server(), edits, &settingsPlace{}, true, false)
 	value, reset := settingValueRow(t, form), settingResetRow(t, form)
 	selectSetting(form, 3)
 	if !value.ReadOnly() || !reset.ReadOnly() {
@@ -243,7 +243,7 @@ func TestSettingsFormWithoutAlterSystem(t *testing.T) {
 	for _, e := range edits {
 		e.st.CanAlterSystem = false
 	}
-	form, _ = settingsForm(f.Server(), edits, &settingsPlace{}, true)
+	form, _ = settingsForm(f.Server(), edits, &settingsPlace{}, true, false)
 	if !formHasNote(form, "ALTER SYSTEM none") {
 		t.Error("no note with no parameter granted")
 	}
@@ -256,7 +256,7 @@ func TestSettingsFormFocusAndFilter(t *testing.T) {
 	f := pgmotest.New(t)
 	edits := testSettings(f)
 	place := &settingsPlace{name: "Search_Path"}
-	form, _ := settingsForm(f.Server(), edits, place, true)
+	form, _ := settingsForm(f.Server(), edits, place, true, false)
 	if got := form.Grids()[0].SelectedRow(); got != 2 {
 		t.Errorf("focus selected row %d, want search_path's 2", got)
 	}
@@ -291,7 +291,7 @@ func TestSettingsFormFocusAndFilter(t *testing.T) {
 	}
 
 	// A reload (Apply, F5) builds the page again where it was.
-	form, _ = settingsForm(f.Server(), testSettings(f), place, true)
+	form, _ = settingsForm(f.Server(), testSettings(f), place, true, false)
 	if got := settingFilterRow(t, form).Value(); got != "work" {
 		t.Errorf("reloaded filter %q, want work", got)
 	}
@@ -303,7 +303,7 @@ func TestSettingsFormFocusAndFilter(t *testing.T) {
 	}
 	settingFilterRow(t, form).Edit("")
 	selectSetting(form, 1)
-	form, _ = settingsForm(f.Server(), testSettings(f), place, true)
+	form, _ = settingsForm(f.Server(), testSettings(f), place, true, false)
 	if got := form.Grids()[0].SelectedRow(); got != 1 {
 		t.Errorf("reloaded selection row %d, want fsync's 1", got)
 	}
@@ -332,7 +332,7 @@ func TestValidateSettingValue(t *testing.T) {
 			t.Errorf("%s = %q: err %v, want ok %v", tc.st.Name, tc.v, err, tc.ok)
 		}
 	}
-	form, _ := settingsForm(f.Server(), edits, &settingsPlace{name: "fsync"}, true)
+	form, _ := settingsForm(f.Server(), edits, &settingsPlace{name: "fsync"}, true, false)
 	settingValueRow(t, form).Edit("maybe")
 	if err := form.Validate(); err == nil {
 		t.Error("an invalid bool passed the page's validation")
@@ -429,11 +429,11 @@ func TestSettingsPagesWithoutFileSettings(t *testing.T) {
 func TestSettingsWithoutReload(t *testing.T) {
 	f := pgmotest.New(t)
 	edits := testSettings(f)
-	form, apply := settingsForm(f.Server(), edits, &settingsPlace{}, false)
+	form, apply := settingsForm(f.Server(), edits, &settingsPlace{}, false, false)
 	if !formHasNote(form, "may not reload") || formHasNote(form, "and reloads the configuration") {
 		t.Error("the page does not say that Apply will not reload")
 	}
-	if can, _ := settingsForm(f.Server(), testSettings(f), &settingsPlace{}, true); formHasNote(can, "may not reload") {
+	if can, _ := settingsForm(f.Server(), testSettings(f), &settingsPlace{}, true, false); formHasNote(can, "may not reload") {
 		t.Error("the note shown to a role that may reload")
 	}
 	edits[3].cur = "8MB"
@@ -460,7 +460,7 @@ func TestSettingsWithoutReload(t *testing.T) {
 	for _, e := range edits {
 		e.st.CanAlterSystem = false
 	}
-	if form, _ = settingsForm(f.Server(), edits, &settingsPlace{}, false); formHasNote(form, "may not reload") {
+	if form, _ = settingsForm(f.Server(), edits, &settingsPlace{}, false, false); formHasNote(form, "may not reload") {
 		t.Error("the reload note shown on a read-only page")
 	}
 }

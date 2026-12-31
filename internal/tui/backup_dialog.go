@@ -520,7 +520,7 @@ func runDump(ctx context.Context, c *dump.Client, sc *db.ServerConn, dbName stri
 	if sc.IsEntra() {
 		return nil, errors.New(entraUnsupportedMessage)
 	}
-	co, err := sc.Options(db.RoleExplorer)
+	co, err := sc.ToolOptions(ctx, db.RoleExplorer)
 	if err != nil {
 		return nil, err
 	}
@@ -530,7 +530,7 @@ func runDump(ctx context.Context, c *dump.Client, sc *db.ServerConn, dbName stri
 // unmatchedExcludes is the exclude patterns' check, on the options runDump
 // connects with.
 func unmatchedExcludes(ctx context.Context, c *dump.Client, sc *db.ServerConn, dbName string, o dump.DumpOptions) ([]string, error) {
-	co, err := sc.Options(db.RoleExplorer)
+	co, err := sc.ToolOptions(ctx, db.RoleExplorer)
 	if err != nil {
 		return nil, err
 	}

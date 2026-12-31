@@ -193,9 +193,29 @@ legacy formats.
 
 ## Entra sign-in: runtime-only, a server-root connection
 
-Nothing is saved and the token stays in the process, so no client tools. One
-workspace, no token renewal. TLS verify-full; no retry with another audience.
-Persistence is P16.2.
+The token stays in the process, so no client tools. One workspace, no token
+renewal. TLS verify-full; no retry with another audience. The settings (method,
+tenant, client, scope) are saved in history and profiles; no token, account or SDK
+cache is, so each Connect signs in again.
+
+## IAM sign-in: a token per connection, ordinary otherwise, never wide
+
+- AWS through its SDK (SSO, profiles and roles are its work), Google through
+  `x/oauth2`; no cloud command-line tool is run.
+- The token goes to one host over TLS. A blank SSL Mode becomes `require`, not
+  `verify-full`: neither cloud's CA is in the system store, so it would fail for
+  everyone until a CA is given.
+- `x/oauth2` ignores the scope for a person's Google credentials, and that token
+  opens the whole account; pgMS does its own scoped refresh and refuses a token,
+  or a credential type, it cannot limit.
+- The command line takes them through a profile only.
+
+## Managed services: told from the roles, their administrator offered more
+
+`gate.ManagedAdmin` fails open: which superuser actions a service lets its
+administrator do differs and no catalog says, so what some service allows is
+offered. Never SUPERUSER, LEAKPROOF or another role's objects. The service's own
+roles are system roles (by name); its database is one a superuser owns.
 
 ## The Connection String tab is editable
 

@@ -53,7 +53,7 @@ func TestEntraFormPreservesSavedProfileAndHidesOrdinaryControls(t *testing.T) {
 	if err != nil || opts.Password != "" || opts.RememberPassword || opts.Service != "" || opts.ExtraProperties != "" {
 		t.Fatal("Entra form retained ordinary credentials or resolution inputs")
 	}
-	for _, field := range []focusable{d.history, d.fPassword, d.cbRemember, d.ddSSLMode, d.ddService, d.fExtraProps, d.fConnStr} {
+	for _, field := range []focusable{d.fPassword, d.cbRemember, d.ddSSLMode, d.ddService, d.fExtraProps, d.fConnStr} {
 		if connectReachable(d, field) {
 			t.Fatalf("ordinary control %T remains reachable", field)
 		}
@@ -62,9 +62,6 @@ func TestEntraFormPreservesSavedProfileAndHidesOrdinaryControls(t *testing.T) {
 	if d.tab() != connectTabProperties || d.fConnStr.Text() != "" || d.applyConnString("host=other") == nil {
 		t.Fatal("Entra connection-string path was available")
 	}
-	d.deleteSelectedHistory()
-	d.profileSelectedHistory()
-	d.applyHistory(0)
 	if len(a.cfg.Connections) != 1 || a.cfg.Connections[0].Password != saved.Password {
 		t.Fatal("Entra selection mutated the saved password")
 	}
@@ -74,68 +71,100 @@ func TestEntraFormPreservesSavedProfileAndHidesOrdinaryControls(t *testing.T) {
 	}
 }
 
-func TestEntraDraftSurvivesOnlyInMemoryAcrossUnrelatedSaveAndRestart(t *testing.T) {
+// An Entra connection is saved with its settings beside a password entry for the
+// same server, and comes back into the form; no password is saved with it.
+func TestEntraSettingsAreSavedWithoutSecrets(t *testing.T) {
 	saved := config.Connection{
-		Host: "fixture.postgres.database.azure.com", User: "fixture-user", Service: "pg18",
+		Host: "fixture.region.daily.horizondb.fabric.microsoft.com", Database: "postgres", User: "fixture-user",
 		Password: "ordinary-nonfunctional-fixture", RememberPassword: true, Profile: "ordinary fixture",
 	}
 	a, d := newConnectApp(t, saved)
 	d.Show()
 	d.setAuthentication(config.AuthEntraMFA)
-	d.fTenant.SetValue("11111111-1111-4111-8111-111111111111")
-	d.fClient.SetValue("22222222-2222-4222-8222-222222222222")
+	d.fTenant.SetValue("tenant-fixture")
+	d.fClient.SetValue("client-fixture")
 	d.fScope.SetValue("https://scope.fixture.invalid/.default")
-	d.deleteSelectedHistory()
-	d.profileSelectedHistory()
-	d.applyHistory(0)
 	opts, err := d.currentOptions()
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts.Password, opts.RememberPassword = "must-not-replace-ordinary-fixture", true
+	opts.Password, opts.RememberPassword = "must-not-be-saved", true
 	a.rememberConnection(opts)
-	a.cfg.IndentWidth = 3
-	a.saveConfig(func(err error) {
-		if err != nil {
-			t.Errorf("unrelated save: %v", err)
-		}
-	})
 	waitForSaves(t, a)
 	disk := config.Load()
-	if len(disk.Connections) != 1 || disk.IndentWidth != 3 {
-		t.Fatal("Entra changed saved history during an unrelated save")
+	if len(disk.Connections) != 2 {
+		t.Fatalf("%d saved connections, want the password one and the Entra one", len(disk.Connections))
 	}
-	got := disk.Connections[0]
-	if got.Password != saved.Password || got.Service != saved.Service || got.Profile != saved.Profile || !got.RememberPassword || got.AuthMethod != config.AuthPassword {
-		t.Fatal("ordinary saved profile did not survive the round trip")
+	if got := disk.Connections[0]; got.Password != saved.Password || got.Profile != saved.Profile || got.AuthMethod != config.AuthPassword {
+		t.Errorf("the password entry changed: %+v", got)
 	}
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = filepath.WalkDir(filepath.Join(dir, "pgms"), func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		for _, forbidden := range []string{d.fTenant.Value(), d.fClient.Value(), d.fScope.Value(), opts.Password} {
-			if strings.Contains(string(data), forbidden) {
-				t.Error("transient Entra input appeared in a configuration file")
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
+	got := disk.Connections[1]
+	if got.AuthMethod != config.AuthEntraMFA || got.TenantID != "tenant-fixture" || got.ClientID != "client-fixture" ||
+		got.TokenScope != "https://scope.fixture.invalid/.default" || got.Password != "" || got.RememberPassword {
+		t.Errorf("saved Entra entry = %+v", got)
 	}
 	d.setAuthentication(config.AuthPassword)
-	if d.fPassword.Value() != "" || d.cbRemember.Checked() {
-		t.Fatal("switching methods restored an ordinary password into the draft")
+	d.reloadHistory()
+	d.applyHistory(0) // the most recent
+	if d.auth != config.AuthEntraMFA || d.fTenant.Value() != "tenant-fixture" || d.fClient.Value() != "client-fixture" ||
+		d.fScope.Value() != "https://scope.fixture.invalid/.default" || !connectReachable(d, d.fScope) {
+		t.Error("History did not bring the Entra settings back")
+	}
+	d.applyHistory(1)
+	if d.auth != config.AuthPassword || d.fPassword.Value() != saved.Password || d.fTenant.Value() != "" {
+		t.Error("the password row kept Entra settings")
 	}
 	d.Hide()
+}
+
+// An IAM method takes no password, keeps the pages and Custom Properties, and
+// only AWS has a profile and region. The settings are saved and come back.
+func TestIAMForm(t *testing.T) {
+	a, d := newConnectApp(t)
+	d.Show()
+	defer d.Hide()
+	d.fPassword.SetValue("typed")
+	d.setAuthentication(config.AuthAWSIAM)
+	d.fHost.SetValue("db.abc.eu-west-1.rds.amazonaws.com")
+	d.fUser.SetValue("app")
+	d.fAWSProfile.SetValue(" prod ")
+	d.fAWSRegion.SetValue("eu-west-1")
+	d.layoutFields()
+	for _, f := range []focusable{d.fPassword, d.cbRemember, d.fTenant} {
+		if connectReachable(d, f) {
+			t.Errorf("%T is reachable for AWS IAM", f)
+		}
+	}
+	for _, f := range []focusable{d.fAWSProfile, d.fAWSRegion, d.ddSSLMode, d.ddService, d.fExtraProps} {
+		if !connectReachable(d, f) {
+			t.Errorf("%T is not reachable for AWS IAM", f)
+		}
+	}
+	d.refreshConnStr()
+	if s := d.fConnStr.Text(); strings.Contains(s, "password") || !strings.Contains(s, "sslmode=require") {
+		t.Errorf("connection string %q: want TLS and no password", s)
+	}
+	if err := d.applyConnString("host=h password=p"); err == nil {
+		t.Error("a password in the string was dropped silently")
+	}
+	opts, err := d.currentOptions()
+	if err != nil || opts.Password != "" || opts.AWSProfile != "prod" || opts.AWSRegion != "eu-west-1" {
+		t.Fatalf("options = %+v, %v", opts, err)
+	}
+	a.rememberConnection(opts)
+	d.setAuthentication(config.AuthGoogleIAM)
+	if connectReachable(d, d.fAWSProfile) {
+		t.Error("Google IAM shows the AWS profile")
+	}
+	if opts, _ := d.currentOptions(); opts.AWSProfile != "" {
+		t.Error("a hidden AWS profile was kept")
+	}
+	d.reloadHistory()
+	d.applyHistory(0)
+	if d.auth != config.AuthAWSIAM || d.fAWSProfile.Value() != "prod" {
+		t.Error("History did not bring the IAM settings back")
+	}
+	waitForSaves(t, a)
 }
 
 func TestEntraFabricScopeLayoutAndQueryOnlyRestriction(t *testing.T) {
@@ -154,8 +183,23 @@ func TestEntraFabricScopeLayoutAndQueryOnlyRestriction(t *testing.T) {
 	qp := a.openQueryWithText(nil, "", "")
 	d.ShowForQueryPanel(qp, nil)
 	d.setAuthentication(config.AuthEntraMFA)
-	if d.usingEntra() || connectReachable(d, d.ddAuth) {
-		t.Fatal("standalone query window offers Entra")
+	if d.usingEntra() || !connectReachable(d, d.ddAuth) {
+		t.Fatal("standalone query window took Entra, or lost Authentication")
+	}
+	// Its list has the other methods, each laying the form out.
+	for _, m := range config.AllAuthMethods() {
+		if got := d.authChoice.Select(m); got != m.Ordinary() {
+			t.Errorf("query window offers %s: %v", m.Label(), got)
+		}
+	}
+	d.authChoice.Select(config.AuthAWSIAM)
+	d.syncAuthentication()
+	if d.auth != config.AuthAWSIAM || !connectReachable(d, d.fAWSProfile) {
+		t.Error("picking AWS IAM did not lay its form out")
+	}
+	d.Hide()
+	if m, _ := d.authChoice.Selected(); m != config.AuthAWSIAM || !d.authChoice.Select(config.AuthEntraMFA) {
+		t.Errorf("after the query window: %s selected, or Entra not offered to a server connection", m.Label())
 	}
 }
 
@@ -900,5 +944,68 @@ func TestConnectForQueryPanelKeepsRememberAsTheConnectionHadIt(t *testing.T) {
 				d.cbRemember.Checked(), opts.RememberPassword, opts.SSH.RememberSecret)
 		}
 		d.Hide()
+	}
+}
+
+// A query window's own connection keeps the IAM sign-in the form was left with,
+// and is not offered the Entra connections, which it cannot make.
+func TestConnectForQueryPanelWithCloudConnections(t *testing.T) {
+	password := config.Connection{Host: "plain", User: "u"}
+	aws := config.Connection{Host: "db.abc.eu-west-1.rds.amazonaws.com", User: "app", AuthMethod: config.AuthAWSIAM, AWSProfile: "prod"}
+	entra := config.Connection{Host: "fixture.postgres.database.azure.com", Database: "postgres", User: "u", AuthMethod: config.AuthEntraMFA}
+	a, d := newConnectApp(t, password, aws, entra)
+	qp := a.openQueryWithText(nil, "", "")
+	d.ShowForQueryPanel(qp, nil)
+	if opts, _ := d.currentOptions(); d.savedCount() != 2 || opts.Host != aws.Host || opts.AuthMethod != config.AuthAWSIAM {
+		t.Errorf("first showing: %d rows, form %+v; want the newest that is not Entra", d.savedCount(), opts)
+	}
+	d.Hide()
+	d.ShowForQueryPanel(qp, nil)
+	if opts, _ := d.currentOptions(); opts.AuthMethod != config.AuthAWSIAM || opts.AWSProfile != "prod" {
+		t.Errorf("shown again, the IAM form became %+v", opts)
+	}
+	d.Hide()
+	d.Show()
+	if d.savedCount() != 3 {
+		t.Errorf("a server connection lists %d saved, want 3", d.savedCount())
+	}
+	d.Hide()
+}
+
+// Entries for one server and role that differ in the sign-in read apart, in
+// History and in the message that deletes one.
+func TestConnectionLabelsNameTheSignIn(t *testing.T) {
+	for _, width := range []int{0, historyLabelWidth} {
+		seen := map[string]bool{}
+		for _, m := range config.AllAuthMethods() {
+			l := connectionLabel(config.Connection{Host: "fixture.postgres.database.azure.com", Database: "postgres", User: "app", AuthMethod: m}, width)
+			if seen[l] || width > 0 && core.DisplayWidth(l) > width {
+				t.Errorf("width %d, %s: label %q repeats or does not fit", width, m.Label(), l)
+			}
+			seen[l] = true
+		}
+	}
+}
+
+// An Entra host typed in another case is the saved connection: New must not
+// rename its profile.
+func TestEntraHostCaseIsOneConnection(t *testing.T) {
+	saved := config.Connection{Host: "fixture.postgres.database.azure.com", Database: "postgres", User: "u",
+		AuthMethod: config.AuthEntraMFA, Profile: "kept"}
+	_, d := newConnectApp(t, saved)
+	d.Show()
+	defer d.Hide()
+	d.startNew()
+	d.setAuthentication(config.AuthEntraMFA)
+	d.fHost.SetValue("Fixture.Postgres.Database.Azure.com")
+	d.fDatabase.SetValue("postgres")
+	d.fUser.SetValue("u")
+	d.newProfile = "other"
+	opts, err := d.connectOptions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.checkNewProfile(opts); err == nil {
+		t.Error("a New for a saved connection would rename its profile")
 	}
 }

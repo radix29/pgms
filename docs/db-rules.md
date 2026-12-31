@@ -88,6 +88,11 @@ PostgreSQL's rules:
     CREATE on its schema too (`gate.InSchemaRenameRights`), which
     `pg_write_all_data` does not stand in for; a type's, a domain's and a part's
     does not. Offered without it until 2026-12-24.
+  - **A managed service's administrator** (`gate.ManagedAdmin`: `rds_superuser`,
+    `azure_pg_admin`, `cloudsqlsuperuser`) is offered what some service allows it
+    in a superuser's place: CREATE TABLESPACE, any extension, CREATE EVENT
+    TRIGGER, CREATE SUBSCRIPTION, dropping a slot, REPLICATION and BYPASSRLS. A
+    new right that is a superuser's alone needs the question asked.
   - **CREATE** (P8.7b, `gate.*CreateRights`): CREATE SCHEMA and a trusted
     extension need CREATE on the database; any other extension, and CREATE
     TABLESPACE, a superuser; CREATE DATABASE CREATEDB; CREATE ROLE

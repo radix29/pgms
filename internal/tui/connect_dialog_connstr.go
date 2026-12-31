@@ -12,6 +12,7 @@ import (
 
 	"github.com/radix29/gokit/slicex"
 	"github.com/radix29/pgmo"
+	"github.com/radix29/pgms/internal/config"
 	"github.com/radix29/pgms/internal/db"
 	"github.com/radix29/tuikit/controls"
 )
@@ -33,6 +34,12 @@ func (d *ConnectDialog) refreshConnStr() {
 	note := ""
 	if src := db.PasswordSource(opts); src != "" && portErr == nil {
 		note = "No password typed: " + src + " supplies one"
+	}
+	switch d.auth {
+	case config.AuthAWSIAM:
+		note = connectAWSNote
+	case config.AuthGoogleIAM:
+		note = connectGoogleNote
 	}
 	d.passwordNote.SetText(note)
 	if d.connStrEdited() {
@@ -119,6 +126,9 @@ func (d *ConnectDialog) applyConnString(s string) error {
 	}
 	if o.SSLCert != "" {
 		unsupported = append(unsupported, "sslcert", "sslkey")
+	}
+	if o.Password != "" && d.auth.IsIAM() {
+		unsupported = append(unsupported, "password (IAM sign-in makes its own)")
 	}
 	// What no field holds stays in ConnString as keyword/value text; hosts on
 	// different ports leave host and port both there.

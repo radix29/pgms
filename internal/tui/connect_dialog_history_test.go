@@ -290,8 +290,8 @@ func TestConnectAuthenticationFollowsTheClosedList(t *testing.T) {
 		connectReachable(d, d.fPassword) || d.focusedWidget() != focusable(d.ddAuth) {
 		t.Fatalf("after the pick: open %v, auth %v, focus %T", d.ddAuth.OverlayActive(), d.auth, d.focusedWidget())
 	}
-	if len(d.tabs.Segments()) != 1 || connectReachable(d, d.history) {
-		t.Error("Entra kept the string tab or History")
+	if len(d.tabs.Segments()) != 1 || !connectReachable(d, d.history) {
+		t.Error("Entra kept the string tab or lost History")
 	}
 }
 

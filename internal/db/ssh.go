@@ -637,7 +637,9 @@ func dialSSH(ctx context.Context, opts config.Connection, co pgmo.ConnectionOpti
 		tn.release()
 		return nil, err
 	}
+	iam := newIAMTokens(opts)
 	srv, err := pgmo.Connect(ctx, co, pgmo.WithPoolConfig(func(cfg *pgxpool.Config) {
+		iam.configure(cfg)
 		cfg.ConnConfig.DialFunc = tn.dial
 		cfg.ConnConfig.LookupFunc = func(_ context.Context, host string) ([]string, error) { return []string{host}, nil }
 		cfg.PrepareConn = lendable
@@ -647,6 +649,6 @@ func dialSSH(ctx context.Context, opts config.Connection, co pgmo.ConnectionOpti
 		return nil, err
 	}
 	sc := newServerConn(ctx, opts, srv, role)
-	sc.tunnel = tn
+	sc.tunnel, sc.iam = tn, iam
 	return sc, nil
 }

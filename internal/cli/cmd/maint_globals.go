@@ -101,7 +101,7 @@ func (d Deps) maintBackupGlobals(ctx context.Context, inv *spec.Invocation) (*ou
 	if exists {
 		return res, usageError(o.Path+" already exists", "Write to another file.")
 	}
-	co, err := toolConnection(sc)
+	co, err := toolConnection(ctx, sc)
 	if err != nil {
 		return res, err
 	}

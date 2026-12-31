@@ -120,6 +120,8 @@ func (f Facts) permits(r Right, t Target) bool {
 				return true
 			}
 		}
+	case kindManagedAdmin:
+		return c.ManagedAdmin()
 	case kindSelf:
 		// A probed role always has a name, so no target role never matches.
 		return t.Role == c.Role

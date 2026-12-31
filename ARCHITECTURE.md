@@ -106,6 +106,15 @@ checked against the OpenSSH `known_hosts` files and pgMS's own; an unknown
 key is an `*UnknownHostKeyError` the Connect dialog turns into a prompt.
 The route lives in `config.json`, bound into the passwords' AAD.
 
+## IAM sign-in
+
+`internal/db/iam.go`: `config.AuthAWSIAM` and `AuthGoogleIAM` are ordinary connections
+(`AuthMethod.Ordinary`) whose pool has a `BeforeConnect` putting a fresh token in as the
+password, for each physical connection, session and per-database pool. The token never
+enters the options or a preview; `ServerConn.ToolOptions` makes one for a client tool.
+`iamTransport` refuses clear text and a second host, before the dial and again on every
+connection.
+
 ## Minimal Entra workspace
 
 `internal/db/entra.go` owns explicit public-cloud Browser/Device Code acquisition.
@@ -134,7 +143,8 @@ backend request and UI watchdog: two minutes for HorizonDB preview, 30 seconds f
 and rejects stale results. The Device Code callback returns immediately for SDK polling;
 its dialog and cancellation are scoped to the originating attempt.
 
-`config.Connection.AuthMethod` is a nonserialized runtime marker, not a profile format.
+`config.Connection` saves the method, Tenant/Client ID and scope, never a password or
+token; `connectEntra` saves the validated connection once it is up.
 Entra completion/filter keys use workspace identity instead of ordinary coordinates.
 Root Disconnect invalidates ownership before detaching query/monitoring children and
 purging that workspace's cache/filter state; blocking closes run off the UI goroutine.
@@ -158,7 +168,7 @@ pgms/
 ├── scripts/                 # wintest.sh: run go on win11cli over ssh (P15)
 ├── internal/
 │   ├── config/              # saved connections (JSON in the user config dir /pgms/), profiles, AES-256-GCM password store (pgms.key), libpq service/pgpass lookups (D7), the local backup history (backup_history.json, P13.6)
-│   ├── db/                  # pgmo connection wrapper: config.Connection → pgmo.ConnectionOptions, per-role application_name, Custom Properties, the Connect preview, PasswordSource (D7); registers pgmo/gssapi, so a server that asks for GSSAPI gets the user's Kerberos ticket; capability probe cached per connection over a keyed single-flight (flight.go)
+│   ├── db/                  # pgmo connection wrapper: config.Connection → pgmo.ConnectionOptions, per-role application_name, Custom Properties, the Connect preview, PasswordSource (D7); registers pgmo/gssapi, so a server that asks for GSSAPI gets the user's Kerberos ticket; AWS and Google IAM tokens (iam.go); capability probe cached per connection over a keyed single-flight (flight.go)
 │   ├── activity/            # Activity Monitor collection over pgmo's pg_stat_* readings: differencing, wait-event categories, 30-minute store, collectors
 │   ├── dataload/            # rows into a table through COPY: the .csv/.tsv/.jsonl readers, a .csv's delimiter, encoding and header (options.go), an export's SELECT (select.go), the column plan and the file line behind a failure (cli data import, TUI Import Data), column types guessed from a file (sample.go), a table copied to another database or server (copytable.go). No TUI/CLI deps
 │   ├── query/               # script executor: a Session per query tab (pgmo OpenSession), statements sent one by one (extended protocol), result sets, notices, command tags, psql-worded errors, transaction state, cancel; Max fetch rows (stop reading, cancel the statement; inside a transaction block a row-limited portal, portal.go), a RowSink for Results To File, column kinds per type OID (cells stay the server's text); plans on the session itself (plan.go: ExplainEstimated, WithActualPlan — EXPLAIN ANALYZE in a rolled-back block or savepoint — merged into one EXPLAIN JSON document with each statement's Query Text); parse.go: Parse, the syntax check through the protocol's Parse message
@@ -474,6 +484,8 @@ Direct requires:
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The driver pgmo connects through; `internal/query` uses `pgconn` for notices, command tags and cancel |
 | [github.com/clipperhouse/displaywidth](https://github.com/clipperhouse/displaywidth) | Terminal column width outside tcell (the CLI, and the error caret in `internal/query`) |
 | [github.com/Azure/azure-sdk-for-go/sdk/azidentity](https://github.com/Azure/azure-sdk-for-go) (with `azcore`) | Microsoft Entra Browser and Device Code sign-in |
+| [github.com/aws/aws-sdk-go-v2](https://github.com/aws/aws-sdk-go-v2) (`config`, `feature/rds/auth`) | AWS credentials and the RDS IAM token |
+| [golang.org/x/oauth2](https://pkg.go.dev/golang.org/x/oauth2) (`google`) | Google Application Default Credentials |
 | [github.com/jackc/pgservicefile](https://github.com/jackc/pgservicefile) | libpq service file lookups |
 | [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) | Picture formats beyond the standard library's |
 | [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | Encodings of an imported `.csv` or `.tsv` |

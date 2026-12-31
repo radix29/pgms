@@ -24,8 +24,7 @@ import (
 // table and the encryption settings. Its Connection String tab is editable:
 // text typed there is parsed back into the fields (pgmo.ParseConnectionString)
 // when it is left, where gossms's is a read-only preview. The Microsoft Entra
-// methods show their own fields and drop History, the string tab and Custom
-// Properties.
+// methods show their own fields and drop the string tab and Custom Properties.
 
 // Dialog geometry. Every label is padded to connectLabelWidth at construction
 // (InputField and DropDown fix their label at New time); the widest,
@@ -87,18 +86,13 @@ const sslModeDefaultLabel = "(default)"
 const serviceNoneLabel = "(none)"
 
 // connectAuthMethods are Authentication's rows, top to bottom.
-var connectAuthMethods = []config.AuthMethod{config.AuthPassword, config.AuthEntraMFA, config.AuthEntraDeviceCode}
+var connectAuthMethods = config.AllAuthMethods()
 
-// authMethodLabel is an Authentication row's text.
-func authMethodLabel(m config.AuthMethod) string {
-	switch m {
-	case config.AuthEntraMFA:
-		return "Microsoft Entra MFA"
-	case config.AuthEntraDeviceCode:
-		return "Microsoft Entra Device Code"
-	}
-	return "PostgreSQL"
-}
+// The IAM methods' note, in the password note's place.
+const (
+	connectAWSNote    = "Token from the AWS credentials; TLS required"
+	connectGoogleNote = "Token from the Google credentials; TLS required"
+)
 
 // connectEntraNote and the TLS notes are the Entra form's guidance under its
 // fields.
@@ -121,6 +115,9 @@ type ConnectDialog struct {
 	fTenant    *widgets.InputField
 	fClient    *widgets.InputField
 	fScope     *widgets.InputField
+	// fAWSProfile and fAWSRegion are AWS IAM's.
+	fAWSProfile *widgets.InputField
+	fAWSRegion  *widgets.InputField
 	// auth is the method the form is laid out for. It follows ddAuth once
 	// its list is closed (syncAuthentication): browsing the open list must
 	// not rebuild the rows under it.
@@ -256,10 +253,12 @@ func NewConnectDialog(app *App) *ConnectDialog {
 
 	label := func(s string) string { return core.PadRight(s, connectLabelWidth) }
 	d.ddAuth = widgets.NewDropDown(label("Authentication"), nil, connectValueWidth)
-	d.authChoice = widgets.BindDropDown(d.ddAuth, connectAuthMethods, authMethodLabel)
+	d.authChoice = widgets.BindDropDown(d.ddAuth, connectAuthMethods, config.AuthMethod.Label)
 	d.fTenant = widgets.NewInputField(label("* Tenant ID (opt.)"), connectValueWidth, false)
 	d.fClient = widgets.NewInputField(label("* Client ID (opt.)"), connectValueWidth, false)
 	d.fScope = widgets.NewInputField(label("* Token Scope (opt.)"), connectValueWidth, false)
+	d.fAWSProfile = widgets.NewInputField(label("* AWS Profile (opt.)"), connectValueWidth, false)
+	d.fAWSRegion = widgets.NewInputField(label("* AWS Region (opt.)"), connectValueWidth, false)
 	d.fHost = widgets.NewInputField(label("Host"), connectValueWidth, false)
 	d.fPort = widgets.NewInputField(label("Port"), connectValueWidth, false)
 	d.fDatabase = widgets.NewInputField(label("Database"), connectValueWidth, false)
@@ -379,15 +378,12 @@ func (d *ConnectDialog) fieldRow(field propsheet.Field) *propsheet.FieldRow {
 	return row
 }
 
-// rebuildRows lays the properties page out for the method: Authentication
-// (not for a query window's own connection), the method's fields, its notes.
+// rebuildRows lays the properties page out for the method: Authentication, the
+// method's fields, its notes.
 // Unchanged rows are left alone, so a rebuild is no reason to blur an open
 // list or end a held press.
 func (d *ConnectDialog) rebuildRows() {
-	var fields []propsheet.Field
-	if d.target == nil {
-		fields = append(fields, d.ddAuth)
-	}
+	fields := []propsheet.Field{d.ddAuth}
 	var notes []propsheet.Row
 	if d.usingEntra() {
 		fields = append(fields, d.fHost, d.fPort, d.fDatabase, d.fUser, d.fTenant, d.fClient)
@@ -397,9 +393,14 @@ func (d *ConnectDialog) rebuildRows() {
 		fields = append(fields, d.fRootCert)
 		notes = []propsheet.Row{d.entraNote, d.tlsNote}
 	} else {
-		fields = append(fields,
-			d.fHost, d.fPort, d.fDatabase, d.fUser, d.fPassword, d.cbRemember,
-			d.ddSSLMode, d.fRootCert, d.ddService)
+		fields = append(fields, d.fHost, d.fPort, d.fDatabase, d.fUser)
+		switch d.auth {
+		case config.AuthPassword:
+			fields = append(fields, d.fPassword, d.cbRemember)
+		case config.AuthAWSIAM:
+			fields = append(fields, d.fAWSProfile, d.fAWSRegion)
+		}
+		fields = append(fields, d.ddSSLMode, d.fRootCert, d.ddService)
 		notes = []propsheet.Row{d.passwordNote}
 	}
 	rows := make([]propsheet.Row, 0, len(fields)+len(notes))
@@ -434,10 +435,9 @@ func (d *ConnectDialog) syncPages() {
 }
 
 // historyStop reports whether History takes focus: only while it shows rows.
-// A list with none would still move and activate an unseen selection. Entra
-// has no History pane.
+// A list with none would still move and activate an unseen selection.
 func (d *ConnectDialog) historyStop() bool {
-	return d.twoPane && !d.usingEntra() && d.history.Bounds().H > 0
+	return d.twoPane && d.history.Bounds().H > 0
 }
 
 // rebuildFocusable maintains only the outer stops; TabGroup and the Forms own
@@ -638,12 +638,18 @@ func (d *ConnectDialog) PreFill(c *config.Connection) {
 	d.fUser.SetValue(c.User)
 	d.fPassword.SetValue(c.Password)
 	d.cbRemember.SetChecked(c.RememberPassword || c.Password != "" || c.PasswordUnreadable())
+	d.fTenant.SetValue(c.TenantID)
+	d.fClient.SetValue(c.ClientID)
+	d.fScope.SetValue(c.TokenScope)
+	d.fAWSProfile.SetValue(c.AWSProfile)
+	d.fAWSRegion.SetValue(c.AWSRegion)
 	d.setSSLMode(c.SSLMode)
 	d.fRootCert.SetValue(c.SSLRootCert)
 	d.setService(c.Service)
 	d.fExtraProps.SetText(c.ExtraProperties)
 	d.prefillSSH(c)
-	if d.usingEntra() {
+	d.syncRows() // the Token Scope row follows the host
+	if d.auth != config.AuthPassword {
 		d.fPassword.SetValue("")
 		d.cbRemember.SetChecked(false)
 	}
@@ -667,13 +673,32 @@ func (d *ConnectDialog) inputFields() []*widgets.InputField {
 		}
 		return append(fields, d.fRootCert)
 	}
-	return []*widgets.InputField{d.fHost, d.fPort, d.fDatabase, d.fUser, d.fPassword, d.fRootCert}
+	fields := []*widgets.InputField{d.fHost, d.fPort, d.fDatabase, d.fUser}
+	switch d.auth {
+	case config.AuthPassword:
+		fields = append(fields, d.fPassword)
+	case config.AuthAWSIAM:
+		fields = append(fields, d.fAWSProfile, d.fAWSRegion)
+	}
+	return append(fields, d.fRootCert)
 }
 
-func (d *ConnectDialog) usingEntra() bool { return d.auth != config.AuthPassword }
+func (d *ConnectDialog) usingEntra() bool { return !d.auth.Ordinary() }
 
 func (d *ConnectDialog) fabricDraft() bool {
 	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(d.fHost.Value())), ".horizondb.fabric.microsoft.com")
+}
+
+// offerAuthMethods lists Authentication's methods: every one, or for a query
+// window's own connection, which cannot sign in to Entra, the others. The form's
+// method stays selected.
+func (d *ConnectDialog) offerAuthMethods() {
+	methods := slices.Clone(connectAuthMethods)
+	if d.target != nil {
+		methods = slices.DeleteFunc(methods, func(m config.AuthMethod) bool { return !m.Ordinary() })
+	}
+	d.authChoice.SetValues(methods)
+	d.authChoice.Select(d.auth)
 }
 
 // syncAuthentication lays the form out for ddAuth's method once its list is
@@ -688,14 +713,14 @@ func (d *ConnectDialog) syncAuthentication() {
 }
 
 // setAuthentication switches the form to method. A query window's own
-// connection is ordinary authentication only. Leaving or entering Entra
-// clears the password, which an Entra sign-in never takes.
+// connection never signs in to Entra. A switch clears the password, which no
+// method but PostgreSQL's takes.
 func (d *ConnectDialog) setAuthentication(method config.AuthMethod) {
-	if d.target != nil && method != config.AuthPassword {
+	if d.target != nil && !method.Ordinary() {
 		method = config.AuthPassword
 		d.app.setStatus(entraUnsupportedMessage)
 	}
-	if d.auth != method && (d.usingEntra() || method != config.AuthPassword) {
+	if d.auth != method {
 		d.fPassword.SetValue("")
 		d.cbRemember.SetChecked(false)
 	}
@@ -741,6 +766,8 @@ func (d *ConnectDialog) clearForm() {
 	d.fTenant.SetValue("")
 	d.fClient.SetValue("")
 	d.fScope.SetValue("")
+	d.fAWSProfile.SetValue("")
+	d.fAWSRegion.SetValue("")
 	d.fExtraProps.SetText("")
 	d.resetSSH()
 	d.cbRemember.SetChecked(false)
@@ -826,8 +853,13 @@ func (d *ConnectDialog) ShowForQueryPanel(qp *QueryPanel, then func()) {
 		d.app.setStatus(entraUnsupportedMessage)
 		return
 	}
-	d.setAuthentication(config.AuthPassword)
+	// An IAM form left from an earlier showing stays one: as a password's, it
+	// would dial the same server without its token.
+	if d.usingEntra() {
+		d.setAuthentication(config.AuthPassword)
+	}
 	d.target, d.targetThen = qp, then
+	d.offerAuthMethods()
 	if qp.conn != nil {
 		opts := qp.conn.Opts
 		if qp.database != "" {
@@ -873,17 +905,25 @@ func (d *ConnectDialog) port() (int, error) {
 func (d *ConnectDialog) currentOptions() (config.Connection, error) {
 	port, err := d.port()
 	if d.usingEntra() {
-		return config.Connection{
-			AuthMethod: d.auth, Host: strings.TrimSpace(d.fHost.Value()), Port: port,
+		c := config.Connection{
+			// In lower case as ValidateEntra saves it: the host is part of the
+			// saved connection's key.
+			AuthMethod: d.auth, Host: strings.ToLower(strings.TrimSpace(d.fHost.Value())), Port: port,
 			Database: d.fDatabase.Value(), User: d.fUser.Value(),
 			SSLMode: pgmo.SSLModeVerifyFull, SSLRootCert: strings.TrimSpace(d.fRootCert.Value()),
-		}, err
+			TenantID: d.fTenant.Value(), ClientID: d.fClient.Value(),
+		}
+		if d.fabricDraft() {
+			c.TokenScope = d.fScope.Value()
+		}
+		return c, err
 	}
 	tunnel, sshErr := d.sshOptions()
 	if err == nil {
 		err = sshErr
 	}
-	return config.Connection{
+	c := config.Connection{
+		AuthMethod:       d.auth,
 		Host:             strings.TrimSpace(d.fHost.Value()),
 		Port:             port,
 		Database:         d.fDatabase.Value(),
@@ -895,7 +935,11 @@ func (d *ConnectDialog) currentOptions() (config.Connection, error) {
 		SSLRootCert:      strings.TrimSpace(d.fRootCert.Value()),
 		ExtraProperties:  strings.TrimSpace(d.fExtraProps.Text()),
 		SSH:              tunnel,
-	}, err
+	}
+	if d.auth == config.AuthAWSIAM {
+		c.AWSProfile, c.AWSRegion = strings.TrimSpace(d.fAWSProfile.Value()), strings.TrimSpace(d.fAWSRegion.Value())
+	}
+	return c, err
 }
 
 // Hide leaves the connecting state so a dismissed dialog does not reopen
@@ -907,7 +951,7 @@ func (d *ConnectDialog) Hide() {
 	d.ddTheme.Focus(false)
 	d.stopConnecting()
 	d.target, d.targetThen = nil, nil
-	d.rebuildRows()
+	d.offerAuthMethods()
 	d.ModalDialog.Hide()
 }
 

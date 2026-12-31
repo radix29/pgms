@@ -14,7 +14,7 @@ import (
 	"github.com/radix29/pgms/internal/db"
 )
 
-const entraUnsupportedMessage = "manual server Connect only for Entra; use server-root Disconnect/Connect; saved profiles, connection strings and external tools are unavailable"
+const entraUnsupportedMessage = "manual server Connect only for Entra; use server-root Disconnect/Connect; connection strings and external tools are unavailable"
 const entraRecoveryMessage = "Sign-in required; disconnect and connect again from the server root, then open a new query tab. Copy SQL manually from old tabs if needed."
 
 type entraConnectAttempt struct {
@@ -99,6 +99,10 @@ func (a *App) connectEntra(parent context.Context, opts config.Connection, cfg *
 			}
 			return
 		}
+		// As validated, so the live connection finds the entry's profile name.
+		saved := cfg.Connection()
+		saved.Profile, saved.MaxAllow = opts.Profile, opts.MaxAllow
+		a.rememberConnection(saved)
 		a.connections = append(a.connections, sc)
 		a.explorer.ExpandNode(a.addServerRoot(sc))
 		a.setStatus("Opened Object Explorer connection to " + sc.Label())
@@ -281,9 +285,6 @@ func unnamed(opts config.Connection) config.Connection {
 // History pane (auto-named, most recent first, capped at
 // config.MaxSavedConnections).
 func (a *App) rememberConnection(opts config.Connection) {
-	if opts.AuthMethod != config.AuthPassword {
-		return
-	}
 	a.cfg.AddOrUpdate(opts)
 	a.saveConfig(func(err error) {
 		if err != nil {

@@ -17,47 +17,36 @@ import (
 	"github.com/radix29/pgmo"
 )
 
-func TestRuntimeAuthCannotReplaceSavedConnection(t *testing.T) {
-	for _, method := range []AuthMethod{AuthEntraMFA, AuthEntraDeviceCode, 99, -1} {
-		scratchConfigDir(t)
-		saved := Connection{Host: "ordinary", User: "user", Profile: "ordinary",
-			Password: "nonfunctional-synthetic-password", RememberPassword: true}
-		c := &Config{}
-		c.AddOrUpdate(saved)
-		before, err := json.Marshal(c.Connections)
-		if err != nil {
-			t.Fatal(err)
+// Each method is an entry of its own, saved without a password unless it is
+// PostgreSQL's; one this build does not know is not saved.
+func TestAuthMethodsAreSavedApart(t *testing.T) {
+	scratchConfigDir(t)
+	c := &Config{}
+	base := Connection{Host: "db", User: "u", Password: "nonfunctional-synthetic-password", RememberPassword: true}
+	for _, m := range append(AllAuthMethods(), 99, -1) {
+		conn := base
+		conn.AuthMethod = m
+		c.AddOrUpdate(conn)
+	}
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	got := Load().Connections
+	if len(got) != len(AllAuthMethods()) {
+		t.Fatalf("%d saved, want one per known method", len(got))
+	}
+	names := map[string]bool{}
+	for i, m := range AllAuthMethods() {
+		if got[i].AuthMethod != m {
+			t.Errorf("entry %d: method %d, want %d", i, got[i].AuthMethod, m)
 		}
-		draft := saved
-		draft.AuthMethod = method
-		draft.Database = "other"
-		c.AddOrUpdate(draft)
-		after, err := json.Marshal(c.Connections)
-		if err != nil {
-			t.Fatal(err)
+		if saved := got[i].Password != ""; saved != (m == AuthPassword) {
+			t.Errorf("%s: password saved %v", m.Label(), saved)
 		}
-		if string(before) != string(after) || len(c.ops) != 1 {
-			t.Errorf("method %d mutated saved history", method)
-		}
-		encoded, err := json.Marshal(draft)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var decoded Connection
-		if err := json.Unmarshal(encoded, &decoded); err != nil {
-			t.Fatal(err)
-		}
-		if decoded.AuthMethod != AuthPassword {
-			t.Fatal("runtime authentication marker was persisted")
-		}
-		if err := c.Save(); err != nil {
-			t.Fatal(err)
-		}
-		reloaded := Load()
-		if len(reloaded.Connections) != 1 || reloaded.Connections[0].Password != saved.Password ||
-			reloaded.Connections[0].Profile != saved.Profile || reloaded.Connections[0].AuthMethod != AuthPassword {
-			t.Fatal("unrelated save after rejected draft changed the original encrypted profile")
-		}
+		names[got[i].GeneratedName()] = true
+	}
+	if len(names) != len(got) || !names["db,5432,,u"] || !names["db,5432,,u (AWS IAM)"] {
+		t.Errorf("generated names %v", names)
 	}
 }
 

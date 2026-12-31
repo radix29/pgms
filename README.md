@@ -177,6 +177,30 @@ go build -o pgms ./cmd/pgms      # pgms.exe on Windows
 To build against local checkouts of `pgmo`, `tuikit` and `gokit`, see
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
+## AWS and Google IAM sign-in
+
+**AWS IAM (RDS, Aurora)** and **Google IAM (Cloud SQL)** in the Connect dialog's
+Authentication make a short-lived token for every connection from the credentials
+already on the machine. Nothing is asked, and no token is saved. History, profiles, query
+windows, SSH tunnels, `pg_dump` and the command line (through a profile) work as with a
+password.
+
+- **AWS** uses the SDK's own chain: environment, `~/.aws` profiles, `aws sso login`,
+  instance and container roles. AWS Profile and AWS Region are optional; the region is
+  read from an RDS endpoint. Host must be the endpoint itself, not a DNS alias, and the
+  role a member of `rds_iam`.
+- **Google** uses Application Default Credentials (`gcloud auth application-default
+  login`, a service account, the metadata server). The token is limited to the database
+  login; pgMS refuses to send one it cannot limit.
+- Both need TLS. A blank SSL Mode becomes `require`; prefer `verify-full` with the
+  Amazon CA bundle, or `verify-ca` with the Cloud SQL server CA, as Root Certificate.
+
+Neither has been checked against a live cloud server yet.
+
+On a managed server pgMS lists the service's own roles under System Roles, marks its
+own database `(service)`, and offers its administrator role what some service allows
+without SUPERUSER (extensions, event triggers, replication); the server has the last word.
+
 ## Microsoft Entra sign-in
 
 Server-root Connect offers **Microsoft Entra MFA** (browser) and **Microsoft Entra
@@ -201,8 +225,9 @@ TLS; supply a CA through the existing field when necessary. Conflicting driver o
 trust-store environment settings are rejected before sign-in.
 
 Only one Entra attempt/workspace is supported; ordinary workspaces can coexist.
-Entra credentials and fields are unsaved: no profiles/history, connection strings or
-external tools, including `pg_dump`. The in-process scripting engine remains available.
+A successful sign-in is saved to History with its Tenant ID, Client ID and Token Scope,
+and can be named as a profile; tokens and accounts never are, so each Connect signs in
+again. No connection strings, command line or external tools, including `pg_dump`. The in-process scripting engine remains available.
 There is no token renewal: a physical connection needs at least 60 seconds of token
 lifetime, while expiry alone does not close an established session.
 

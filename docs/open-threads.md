@@ -11,8 +11,6 @@ v0.1.0 is released (2026-12-29). Next, in order:
 - [ ] W112 Entra Device Code on Azure and Fabric, T028; not a blocker without an
   approved configuration.
 - [ ] W113 Drive the rest of `unverified.md` § Not driven live.
-- [ ] W120 P16.2 [both]: managed PostgreSQL (AWS IAM, Cloud SQL, service
-  detection, non-superuser layouts, Entra persistence).
 
 ## Known bugs
 

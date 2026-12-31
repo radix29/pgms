@@ -233,12 +233,12 @@ func (d Deps) findTool(ctx context.Context, tool dump.Tool) (*dump.Client, error
 }
 
 // toolConnection is the connection options a client tool connects with.
-func toolConnection(sc *db.ServerConn) (pgmo.ConnectionOptions, error) {
+func toolConnection(ctx context.Context, sc *db.ServerConn) (pgmo.ConnectionOptions, error) {
 	if sc.IsEntra() {
 		return pgmo.ConnectionOptions{}, output.NewError(output.CodeUnsupported,
 			"pg_dump, pg_restore and pg_dumpall are not run over a Microsoft Entra sign-in", "Connect with a password.")
 	}
-	co, err := sc.Options(db.RoleExplorer)
+	co, err := sc.ToolOptions(ctx, db.RoleExplorer)
 	if errors.Is(err, db.ErrToolsDirectOnly) {
 		return co, output.NewError(output.CodeUnsupported, err.Error(), "Connect directly, without the SSH tunnel.")
 	}
@@ -301,7 +301,7 @@ func (d Deps) maintBackup(ctx context.Context, inv *spec.Invocation) (*output.Re
 		return res, usageError(o.Path+" already exists",
 			"Write to another file, or add --init --confirm "+dbase.Name+" to overwrite it.")
 	}
-	co, err := toolConnection(sc)
+	co, err := toolConnection(ctx, sc)
 	if err != nil {
 		return res, err
 	}

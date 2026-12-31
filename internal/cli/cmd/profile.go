@@ -205,6 +205,7 @@ func (d Deps) profileShow(_ context.Context, inv *spec.Invocation) (*output.Resu
 		{Key: "database", Value: c.Database},
 		{Key: "user", Value: c.User},
 		{Key: "service", Value: c.Service},
+		{Key: "authMethod", Value: c.AuthMethod.Label()},
 		{Key: "sslmode", Value: string(c.SSLMode)},
 		{Key: "sslrootcert", Value: c.SSLRootCert},
 		{Key: "extraProperties", Value: extraKeys(c.ExtraProperties)},

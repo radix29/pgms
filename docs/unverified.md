@@ -46,6 +46,19 @@ replication, and says there is no TLS). All clusters:
   a host that is a DNS alias.
 - Through an SSH tunnel; on macOS.
 
+## Managed services
+
+No cloud account in the lab: tokens and roles were checked offline and on a
+private cluster with the roles RDS documents.
+
+- AWS IAM on RDS and Aurora, with SSO and an assumed role; Google IAM on Cloud
+  SQL, with a person's and a service account's credentials.
+- The layout and the administrator's offered actions on RDS, Azure, Cloud SQL and
+  AlloyDB; the roles and databases each really has.
+- `pg_dump` with an IAM token.
+- Whether Compute Engine's metadata server limits a token to the scope asked for:
+  its answer names no scope, so `googleToken` sends it unchecked.
+
 ## Entra sign-in
 
 Offline tests pass; Browser is live-tested on Azure and MSIT Fabric. Keyboard,

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"net"
+	"slices"
 	"strconv"
 
 	"github.com/radix29/gokit/slicex"
@@ -16,9 +17,6 @@ import (
 // OnSelect, and dropping a row under the pointer paired a double-click's
 // second press with the next connection (gossms d6ec21d).
 func (d *ConnectDialog) applyHistory(i int) {
-	if d.usingEntra() {
-		return
-	}
 	if i < 0 || i >= len(d.historyConns) {
 		return
 	}
@@ -40,9 +38,6 @@ func (d *ConnectDialog) newRow(i int) bool { return d.newRowShown && i == 0 }
 // showing, matched on the saved-connection key; in New, the [NEW] row. A
 // form matching nothing saved leaves it.
 func (d *ConnectDialog) syncHistorySelection() {
-	if d.usingEntra() {
-		return
-	}
 	if d.isNew {
 		d.history.SetSelected(0)
 		return
@@ -62,10 +57,6 @@ func (d *ConnectDialog) syncHistorySelection() {
 // does not recover. The confirmation is a nested dialog, leaving this one
 // inert, so the selection cannot move under the callback.
 func (d *ConnectDialog) deleteSelectedHistory() {
-	if d.usingEntra() {
-		d.app.setStatus(entraUnsupportedMessage)
-		return
-	}
 	i := d.history.Selected()
 	if i < 0 || i >= len(d.historyConns) || d.newRow(i) || d.app == nil || d.app.cfg == nil {
 		return
@@ -108,10 +99,6 @@ func (d *ConnectDialog) deleteSelectedHistory() {
 // entry, which reloadHistory may renumber. On the [NEW] row it names the
 // connection being typed instead (profileNew).
 func (d *ConnectDialog) profileSelectedHistory() {
-	if d.usingEntra() {
-		d.app.setStatus(entraUnsupportedMessage)
-		return
-	}
 	i := d.history.Selected()
 	if i < 0 || i >= len(d.historyConns) || d.app == nil || d.app.cfg == nil {
 		return
@@ -192,11 +179,17 @@ func (d *ConnectDialog) refreshConnectionTitles() {
 }
 
 // reloadHistory refills the History pane from the saved connections, most
-// recent first, after the [NEW] row while it is shown.
+// recent first, after the [NEW] row while it is shown. For a query window's own
+// connection the Entra ones are left out: it cannot sign in to one.
 func (d *ConnectDialog) reloadHistory() {
 	d.historyConns = nil
 	if d.app != nil && d.app.cfg != nil {
 		d.historyConns = d.app.cfg.MatchByHost("")
+		if d.target != nil {
+			d.historyConns = slices.DeleteFunc(d.historyConns, func(c config.Connection) bool {
+				return !c.AuthMethod.Ordinary()
+			})
+		}
 	}
 	d.historyItems = slicex.Map(d.historyConns, matchLabel)
 	if d.newRowShown {
@@ -279,6 +272,24 @@ func matchViaText(a config.SSHAuth) string {
 	return " via "
 }
 
+// matchAuthText is a History row's word for a sign-in other than PostgreSQL's
+// own: two entries for one server and role can differ in that alone.
+func matchAuthText(m config.AuthMethod) string {
+	switch m {
+	case config.AuthPassword:
+		return ""
+	case config.AuthEntraMFA:
+		return " (Entra)"
+	case config.AuthEntraDeviceCode:
+		return " (Entra code)"
+	case config.AuthAWSIAM:
+		return " (AWS)"
+	case config.AuthGoogleIAM:
+		return " (Google)"
+	}
+	return " (" + m.Tag() + ")"
+}
+
 // clipBastion fits an SSH host to width columns: a name keeps its head, an
 // IP address its tail, which is what differs between two of them.
 func clipBastion(host string, width int) string {
@@ -293,7 +304,7 @@ func clipBastion(host string, width int) string {
 // fitted to historyLabelWidth. The port and user are never clipped; a long
 // database gives up room first, down to matchDatabaseFloor, then the host,
 // down to matchHostFloor. A named connection leads with its profile name in
-// brackets. An SSH connection ends in " via bastion" (matchViaText), which
+// brackets. A cloud sign-in follows the user (matchAuthText). An SSH connection ends in " via bastion" (matchViaText), which
 // gives up room before the floors do. Display only: the stored Name stays whole.
 func matchLabel(c config.Connection) string {
 	return connectionLabel(c, historyLabelWidth)
@@ -322,6 +333,11 @@ func labelAfter(lead string, c config.Connection, width int) string {
 	user := ""
 	if c.User != "" {
 		user = " " + c.User
+	}
+	if tag := c.AuthMethod.Tag(); width <= 0 && tag != "" {
+		user += " (" + tag + ")"
+	} else if width > 0 {
+		user += matchAuthText(c.AuthMethod)
 	}
 	if width <= 0 && c.UsesSSH() {
 		// What tells it from a direct entry to the same address.

@@ -246,6 +246,33 @@ func TestRolesLoaderSplitsByLogin(t *testing.T) {
 	}
 }
 
+// On a managed service its own roles are system roles, and its own database is
+// marked: neither is the user's to change or connect to.
+func TestManagedServiceLayout(t *testing.T) {
+	f, l := fakeLoader(t)
+	f.On("pg_has_role", pgmotest.Rows([]any{"app", false, true, true, false, false, []string{}, []string{},
+		[]string{"app", "rds_superuser", "rdsadmin"}, []bool{true, true, false}, []bool{false, false, false}, []bool{false, false, true}}))
+	f.On("pg_control_system", pgmotest.Rows([]any{int64(77)}))
+	l.sc.ProbeCapabilities(l.ctx)
+	if c := l.sc.Capabilities(); c.Managed() != pgmo.ManagedRDS || !c.ManagedAdmin() {
+		t.Fatalf("capabilities %+v", c)
+	}
+	f.On("FROM pg_catalog.pg_roles r", rowsOf(roleTypes, roleRow("app", true), roleRow("rds_superuser", false), roleRow("rdsadmin", true)))
+	for folder, want := range map[NodeType][]string{
+		NodeLoginRoles: {"app"}, NodeGroupRoles: {"System Roles"}, NodeSystemRoles: {"rds_superuser", "rdsadmin"},
+	} {
+		got, err := rolesLoader(folder)(l, l.folder(folder, ""))
+		if err != nil || !slices.Equal(labels(got), want) {
+			t.Errorf("folder %v = %v, %v; want %v", folder, labels(got), err, want)
+		}
+	}
+	for name, want := range map[string]bool{"rdsadmin": true, "postgres": false} {
+		if got := serviceDatabase(l.sc.Capabilities(), &pgmo.Database{Name: name, Owner: "rdsadmin"}); got != want {
+			t.Errorf("serviceDatabase(%s) = %v", name, got)
+		}
+	}
+}
+
 // A routine's label carries its arguments and its key their types, so two
 // overloads are two rows the selection can tell apart.
 func TestRoutineNodeLabelsAndKeysOverloads(t *testing.T) {
