@@ -82,6 +82,15 @@ builds them with `filepath` (`filepath.FromSlash("/b/d")`), and one that
 expects a missing file checks `errors.Is(err, fs.ErrNotExist)`, not the
 message: Windows' separators and error texts differ.
 
+To drive the TUI there, cross-build (`GOOS=windows CGO_ENABLED=0 go build`),
+`scp` it to a new directory under `C:\src`, set `APPDATA` to a directory in it,
+and open the RDP session (`remmina -c <profile>`): the session must be connected
+and its Remmina tab in front, or the screen stops updating. From an xrdp desktop
+Remmina misreads the arrow keys, AltGr and Super (Down arrives as keypad Enter),
+so send keys with `SendInput` from a script inside the session (an interactive
+scheduled task, `schtasks /it`); `xdotool` is right for mouse drags. `ubusql1`
+takes 1-3 s to resolve there: wait for the query window to say `idle` before F5.
+
 ## Race detector
 
 Anything crossing goroutines (`safego`, `postAndWake`, `latest`, a channel,

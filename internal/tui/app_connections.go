@@ -56,6 +56,14 @@ func (a *App) connectEntra(parent context.Context, opts config.Connection, cfg *
 		}
 		cancel()
 	}
+	settled := false // finish has the outcome and reports it itself
+	abandon := func() {
+		cancelled := a.entraAttempt == attempt && !settled
+		release()
+		if cancelled {
+			a.setStatus("Microsoft Entra sign-in cancelled")
+		}
+	}
 	finish := func(sc *db.ServerConn, err error) {
 		if a.entraAttempt != attempt {
 			if sc != nil {
@@ -63,6 +71,7 @@ func (a *App) connectEntra(parent context.Context, opts config.Connection, cfg *
 			}
 			return
 		}
+		settled = true
 		if err == nil {
 			err = ctx.Err()
 		}
@@ -133,11 +142,10 @@ func (a *App) connectEntra(parent context.Context, opts config.Connection, cfg *
 				if a.entraAttempt != attempt {
 					return
 				}
-				release()
+				abandon()
 				if done != nil {
 					done(context.Canceled)
 				}
-				a.setStatus("Microsoft Entra sign-in cancelled")
 			}, attempt)
 		})
 	}
@@ -174,7 +182,7 @@ func (a *App) connectEntra(parent context.Context, opts config.Connection, cfg *
 			sc, err := dial(ctx, cfg, prompt, reportPhase)
 			a.postAndWake(func() { finish(sc, err) })
 		})
-	return release
+	return abandon
 }
 
 // Connection management: gossms's app_connections.go at 765e0891e2a3, the

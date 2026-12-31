@@ -8,8 +8,6 @@ accepted limitation to `decisions.md` § Accepted limitations.
 
 v0.1.0 is released (2026-12-29). Next, in order:
 
-- [ ] W107 Drive the TUI on Windows.
-- [ ] W108 Entra terminal checks T026/T027 (`unverified.md` § Entra sign-in).
 - [ ] W111 On real installs, check APT and Homebrew, Check for Updates and the
   Linux `.sql` association (`unverified.md` § Release).
 - [ ] W112 Entra Device Code on Azure and Fabric, T028; not a blocker without an
@@ -21,8 +19,6 @@ v0.1.0 is released (2026-12-29). Next, in order:
   detection, non-superuser layouts, Entra persistence).
 
 ## Known bugs
-
-None recorded.
 
 ## Could be built
 

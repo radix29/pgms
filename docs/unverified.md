@@ -29,17 +29,17 @@ replication, and says there is no TLS). All clusters:
 - New Tablespace past the server's refusal; New dialogs on relations other than
   Index and Policy on pg15.
 - Query window plans in the TUI on pg15–17; a grown Hash in a live plan.
-- Drag onto the editor (tmux sends no mouse events).
 - Latency charts after an outlier leaves.
-- The TUI on Windows (unit tests pass).
-- The macOS and Windows desktop file pickers.
+- The macOS desktop file picker.
+- On Windows: a real backup or restore (no client tools there), Entra, the SSH
+  tunnel, the Picture Viewer.
 - DML templates on foreign tables: checked as text only.
 
 ## Entra sign-in
 
-Offline tests pass; Browser is live-tested on Azure and MSIT Fabric.
+Offline tests pass; Browser is live-tested on Azure and MSIT Fabric. Keyboard,
+reverse focus, Escape and resize are driven in tmux for both methods.
 
-- T026/T027: keyboard, reverse focus, Escape and resize in tmux.
 - T028: Device Code with read-only SQL on Azure and Fabric. Fabric refused it by
   device policy (`530033`): do not bypass Conditional Access or count Browser
   success.
