@@ -1528,7 +1528,8 @@ a sequence, function or other kind is exit 2 naming its kind, anything else
   second result set, a wrong field count or a malformed field is exit 2
   naming the line, and so is a `.jsonl` with rows or text missing: its
   `_summary` says a limit cut the rows or the command failed, or a cell ends
-  as `--max-col-width` cuts one. No `_summary` at all is a warning. Only a
+  as `--max-col-width` cuts one. A `.jsonl` line that is not UTF-8 is exit 2
+  naming the line, on `--dry-run` too. No `_summary` at all is a warning. Only a
   table (partitioned included) is loaded.
   - **Columns.** Matched by name, exactly; a name the table lacks, or given
     twice, is exit 2. Generated columns in the file are skipped with a
