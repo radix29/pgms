@@ -76,26 +76,42 @@ const (
 	ContentsData                     // --data-only
 	ContentsPreData                  // --section=pre-data: definitions but indexes, constraints, triggers and rules
 	ContentsPostData                 // --section=post-data: those
+	// Two sections at once. The third pair, pre-data and post-data, is
+	// ContentsSchema.
+	ContentsPreDataData  // the tables filled, without what ContentsPostData adds
+	ContentsDataPostData // the rest once ContentsPreData is there
 )
 
 // contentsFlags are the contents' arguments, pg_dump's and pg_restore's alike,
 // by Contents.
-var contentsFlags = [...]string{"", "--schema-only", "--data-only", "--section=pre-data", "--section=post-data"}
+var contentsFlags = [...][]string{
+	ContentsAll:          nil,
+	ContentsSchema:       {"--schema-only"},
+	ContentsData:         {"--data-only"},
+	ContentsPreData:      {"--section=pre-data"},
+	ContentsPostData:     {"--section=post-data"},
+	ContentsPreDataData:  {"--section=pre-data", "--section=data"},
+	ContentsDataPostData: {"--section=data", "--section=post-data"},
+}
 
-// arg is c's argument, "" for everything.
-func (c Contents) arg() (string, error) {
+// args are c's arguments, none for everything.
+func (c Contents) args() ([]string, error) {
 	if c < 0 || int(c) >= len(contentsFlags) {
-		return "", fmt.Errorf("unknown contents %d", c)
+		return nil, fmt.Errorf("unknown contents %d", c)
 	}
 	return contentsFlags[c], nil
 }
 
 // NeedsTables reports whether c restores into tables that must be there
 // already: it holds none itself.
-func (c Contents) NeedsTables() bool { return c == ContentsData || c == ContentsPostData }
+func (c Contents) NeedsTables() bool {
+	return c == ContentsData || c == ContentsPostData || c == ContentsDataPostData
+}
 
 // HasRows reports whether a dump of c holds table rows.
-func (c Contents) HasRows() bool { return c == ContentsAll || c == ContentsData }
+func (c Contents) HasRows() bool {
+	return c != ContentsSchema && c != ContentsPreData && c != ContentsPostData
+}
 
 // The compression methods (DumpOptions.Compression). The zero value is
 // pg_dump's default: gzip for the custom and directory formats, none for
@@ -247,13 +263,11 @@ func (c *Client) dumpArgs(o DumpOptions, path string) ([]string, error) {
 	case o.Jobs > 1:
 		args = append(args, "--jobs="+strconv.Itoa(o.Jobs))
 	}
-	contents, err := o.Contents.arg()
+	contents, err := o.Contents.args()
 	if err != nil {
 		return nil, err
 	}
-	if contents != "" {
-		args = append(args, contents)
-	}
+	args = append(args, contents...)
 	if err := o.CheckSwitches(); err != nil {
 		return nil, err
 	}

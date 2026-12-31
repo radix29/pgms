@@ -142,7 +142,7 @@ const backupPatternNote = `Comma-separated pg_dump patterns: * and ? match, "Quo
 var (
 	backupFormats  = []dump.Format{dump.FormatCustom, dump.FormatDirectory, dump.FormatTar, dump.FormatPlain}
 	backupContents = []dump.Contents{dump.ContentsAll, dump.ContentsSchema, dump.ContentsData,
-		dump.ContentsPreData, dump.ContentsPostData}
+		dump.ContentsPreData, dump.ContentsPostData, dump.ContentsPreDataData, dump.ContentsDataPostData}
 	backupCompressions = []string{dump.CompressDefault, dump.CompressNone, dump.CompressGzip,
 		dump.CompressLZ4, dump.CompressZstd}
 )
@@ -170,6 +170,10 @@ func backupContentsLabel(c dump.Contents) string {
 		return "Pre-data section"
 	case dump.ContentsPostData:
 		return "Post-data section"
+	case dump.ContentsPreDataData:
+		return "Pre-data + data"
+	case dump.ContentsDataPostData:
+		return "Data + post-data"
 	default:
 		return "Schema and data"
 	}

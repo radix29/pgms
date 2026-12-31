@@ -138,7 +138,6 @@ Not planned; each waits until wanted.
 
 ### Backup, restore and replication
 
-- Backup: more than one `--section`.
 - Selective restore.
 - Globals: restore.
 - History: pruning.

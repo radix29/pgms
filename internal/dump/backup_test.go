@@ -99,6 +99,8 @@ func TestDumpArgs(t *testing.T) {
 				"--no-comments", "--no-tablespaces", "--exclude-table-data=log*", "--verbose"}},
 		{name: "sections", c: c18, o: DumpOptions{Path: "a", Contents: ContentsPostData, NoPrivileges: true, NoComments: true},
 			want: []string{"--format=custom", "--file=F", "--section=post-data", "--no-privileges", "--no-comments", "--verbose"}},
+		{name: "two sections with rows", c: c18, o: DumpOptions{Format: FormatPlain, Path: "a", Contents: ContentsPreDataData, Inserts: true, Clean: true},
+			want: []string{"--format=plain", "--file=F", "--section=pre-data", "--section=data", "--inserts", "--clean", "--verbose"}},
 		{name: "inserts", c: c18, o: DumpOptions{Path: "a", Contents: ContentsData, Inserts: true},
 			want: []string{"--format=custom", "--file=F", "--data-only", "--inserts", "--verbose"}},
 		{name: "inserts without rows", c: c18, o: DumpOptions{Path: "a", Contents: ContentsSchema, Inserts: true}, err: "hold none"},

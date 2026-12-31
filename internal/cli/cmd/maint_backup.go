@@ -76,6 +76,8 @@ var dumpContents = []struct {
 	{"data", "data only", dump.ContentsData},
 	{"pre-data", "pre-data section", dump.ContentsPreData},
 	{"post-data", "post-data section", dump.ContentsPostData},
+	{"pre-data+data", "pre-data + data", dump.ContentsPreDataData},
+	{"data+post-data", "data + post-data", dump.ContentsDataPostData},
 }
 
 // contentsOption is --contents, contentsValue its value.

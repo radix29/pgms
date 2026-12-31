@@ -209,6 +209,11 @@ func TestBackupFormRules(t *testing.T) {
 	if d.cbInserts.Enabled() || d.cbInserts.Checked() {
 		t.Error("--inserts offered for contents without rows")
 	}
+	d.contentsChoice.Select(dump.ContentsPreDataData)
+	d.syncForm()
+	if d.validate(); !d.cbInserts.Enabled() || !d.cbClean.Enabled() || !strings.Contains(d.status, " --section=pre-data --section=data ") {
+		t.Errorf("two sections: %q", d.status)
+	}
 	d.contentsChoice.Select(dump.ContentsAll)
 	format(dump.FormatCustom)
 	if !d.cbInserts.Enabled() {

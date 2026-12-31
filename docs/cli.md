@@ -1962,7 +1962,7 @@ command line. No Microsoft Entra sign-in. Gated as § Writing commands.
 
 | Command | Does |
 |---|---|
-| `maint backup <database> [--to <path>] [--format custom\|directory\|tar\|plain] [--contents all\|schema\|data\|pre-data\|post-data] [--compression none\|gzip\|lz4\|zstd] [--compression-level n] [--jobs n] [--schema\|--exclude-schema\|--table\|--exclude-table\|--exclude-table-data <pattern>]… [--inserts] [--no-privileges] [--no-comments] [--no-owner] [--no-tablespaces] [--create] [--clean] [--if-exists] [--role <role>]` | Dumps the database |
+| `maint backup <database> [--to <path>] [--format custom\|directory\|tar\|plain] [--contents all\|schema\|data\|pre-data\|post-data\|pre-data+data\|data+post-data] [--compression none\|gzip\|lz4\|zstd] [--compression-level n] [--jobs n] [--schema\|--exclude-schema\|--table\|--exclude-table\|--exclude-table-data <pattern>]… [--inserts] [--no-privileges] [--no-comments] [--no-owner] [--no-tablespaces] [--create] [--clean] [--if-exists] [--role <role>]` | Dumps the database |
 | `maint backup-globals [--to <path>] [--contents all\|roles\|tablespaces] [--no-role-passwords] [--no-privileges] [--no-comments]` | Dumps the cluster's roles and tablespaces |
 | `maint backup-history [<database>\|--all] [--last] [--since <time>] [--top n]` | Reads the local backup history |
 | `maint restore <database> --from <path> [--create] [--clean] [--if-exists] [--single-transaction] [--jobs n] [--contents …] [--disable-triggers] [--role <role>] [--no-owner] [--no-privileges] [--no-comments] [--no-tablespaces]` | Restores an archive |
@@ -2002,7 +2002,7 @@ command line. No Microsoft Entra sign-in. Gated as § Writing commands.
   `format`, `sourceDatabase`, `entries`, `createsDatabase`, `client`,
   `dryRun`, and on a dry run `sql` (the `CREATE DATABASE`) and `command`.
   A failed run keeps what was restored, unless `--single-transaction`.
-  `--contents data` and `post-data` need the tables there: not with
+  `--contents data`, `post-data` and `data+post-data` need the tables there: not with
   `--create` (exit 2), and a missing database is `NOT_FOUND`.
   `--disable-triggers` is for `--contents data` (exit 2) and needs a superuser.
 

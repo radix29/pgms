@@ -160,6 +160,7 @@ func TestRestoreArgs(t *testing.T) {
 	}{
 		{RestoreOptions{Path: "a", Clean: true, Contents: ContentsData}, "data-only"},
 		{RestoreOptions{Path: "a", Create: true, Contents: ContentsPostData}, "empty database"},
+		{RestoreOptions{Path: "a", Create: true, Contents: ContentsDataPostData}, "empty database"},
 		{RestoreOptions{Path: "a", DisableTriggers: true}, "data-only"},
 		{RestoreOptions{}, "required"},
 		{RestoreOptions{Path: "a", IfExists: true}, "needs --clean"},

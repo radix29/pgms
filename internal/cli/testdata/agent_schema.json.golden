@@ -9301,12 +9301,14 @@
             "schema",
             "data",
             "pre-data",
-            "post-data"
+            "post-data",
+            "pre-data+data",
+            "data+post-data"
           ],
           "default": "all",
           "negation": null,
           "env": null,
-          "help": "Definitions and data, or one of them; post-data is indexes, constraints, triggers and rules, pre-data the other definitions"
+          "help": "Definitions and data, or part of them; post-data is indexes, constraints, triggers and rules, pre-data the other definitions"
         },
         {
           "name": "--compression",
@@ -9401,7 +9403,7 @@
           "default": false,
           "negation": "--no-inserts",
           "env": null,
-          "help": "Write rows as INSERT commands, not COPY: slower to restore (--contents all or data)"
+          "help": "Write rows as INSERT commands, not COPY: slower to restore (needs --contents that hold rows)"
         },
         {
           "name": "--no-privileges",
@@ -10163,12 +10165,14 @@
             "schema",
             "data",
             "pre-data",
-            "post-data"
+            "post-data",
+            "pre-data+data",
+            "data+post-data"
           ],
           "default": "all",
           "negation": null,
           "env": null,
-          "help": "What of the archive to restore; data and post-data need its tables there already"
+          "help": "What of the archive to restore; data, post-data and data+post-data need its tables there already"
         },
         {
           "name": "--disable-triggers",
