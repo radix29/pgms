@@ -204,3 +204,4 @@ func (a *App) globalsDialog() *GlobalsDialog { return dialogOf(a, NewGlobalsDial
 func (a *App) backupHistoryDialog() *BackupHistoryDialog {
 	return dialogOf(a, NewBackupHistoryDialog)
 }
+func (a *App) valueTreeDialog() *valueTreeDialog { return dialogOf(a, newValueTreeDialog) }

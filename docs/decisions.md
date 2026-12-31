@@ -323,6 +323,8 @@ completion.
   width without ellipsis. NULL shows as `NULL`; in CSV it is empty and `""` is
   the empty string.
 - Show Value sniffs text only for shapes PostgreSQL's output cannot take.
+  JSON and XML open as a tree; over 100 KB, invalid or with nothing to expand,
+  as text (`value_tree_dialog.go`).
 
 ## Format Document, files, export: goSSMS's, PostgreSQL's words
 

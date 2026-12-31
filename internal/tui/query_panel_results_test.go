@@ -93,13 +93,16 @@ func TestClassifyCellValue(t *testing.T) {
 	}
 }
 
-// Show Value on a jsonb cell opens it pretty-printed in a JSON panel, not
-// dirty, which refuses to run.
+// Open in New Window on a jsonb cell's tree opens it pretty-printed in a JSON
+// panel, not dirty, which refuses to run.
 func TestOpenCellValuePanelPrettyJSON(t *testing.T) {
 	a := newFrameApp(120, 40)
 	if !a.openCellValuePanel(query.KindJSON, "doc", `{"a": [1, 2], "b": {"c": null}}`) {
 		t.Fatal("not claimed")
 	}
+	d := a.valueTreeDialog()
+	d.HandleKey(tcell.NewEventKey(tcell.KeyTab, "", tcell.ModNone))
+	d.HandleKey(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModNone))
 	qp := a.activeQueryPanel()
 	if qp == nil || qp.Title() != "doc.json" || qp.lang != format.LangJSON || qp.Dirty() {
 		t.Fatalf("panel %v", qp)

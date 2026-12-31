@@ -213,7 +213,7 @@ pgms/
 │       ├── backup_dialog.go # Back Up Database... (a database, the Databases folder): gossms's form over the local pg_dump — database, format, jobs, contents, compression, destination, schema/table patterns; the client found async
 │       ├── backup_dialog_actions.go # the Backup dialog's Browse, Validate (the pg_dump command line), Start (destination and exclude pattern checks, their prompts), the run as a Background Task and its progress view
 │       ├── backup_dialog_input.go # the Backup dialog's keys and mouse: FormDialog's, then the format's rules
-│       ├── cell_value.go    # Show Value by column type OID: json/jsonb pretty-printed and xml in a highlighted value panel, a bytea picture in a PicturePanel, text sniffed by shape; setLanguage (format.Language → highlighter)
+│       ├── cell_value.go    # Show Value by column type OID: json/jsonb and xml to the value tree (value_tree_dialog.go), a bytea picture in a PicturePanel, text sniffed by shape; setLanguage (format.Language → highlighter)
 │       ├── clipboard.go     # Copy/Cut/Paste/Select All over the active target (dialog field or panel host), the text-field right-click menu
 │       ├── completion_arguments.go # a call's parameters as `name => ` where an argument starts (the overloads that fit what is given), procedures after CALL
 │       ├── completion_candidates.go # IntelliSense's popup rows: relations, schemas, routines, types, columns, references (pgsql.QuoteIdent on every insert; a typed `"` is kept by completion_provider.go's finishItems), nameMatch, sortItems, softenExactMatches
@@ -417,6 +417,7 @@ pgms/
 │       ├── tree_node_kinds.go # nodeKinds: one row per NodeType (folder/object/expandable, display name, glyphs)
 │       ├── update_check.go  # Help > Check for Updates: the GitHub releases API, semver compare; a Store install makes no request
 │       ├── update_dialog.go # UpdateDialog: installed vs. latest release, then the releases link or, for Homebrew/APT, the upgrade command
+│       ├── value_tree_dialog.go # Show Value's tree for a JSON or XML cell (tuikit TreeDialog + ShowValueTree; decoders picked in cell_value.go), Open in New Window for the text panel (JSON laid out); over 100 KB, invalid or nothing to expand opens as text
 │       ├── view_props.go    # View Properties (General: owner, check option, security_barrier/invoker; Definition; Columns; Privileges; Comment) and Materialized View Properties (General, Definition, Columns, Storage, Privileges, Comment)
 │       ├── viewer_panel.go  # newViewerPanel (gossms's): the containers.GridDetailView the Server Log viewer is built on, its grid wired to the app's copy and cell width
 │       ├── what_if_compare.go # what a What-If Index or Suggest Indexes run adds to a PlanComparePanel: the cost change and a row per index above the properties, an index's CREATE INDEX [CONCURRENTLY] script
