@@ -9384,6 +9384,16 @@
           "help": "Leave these tables' rows out (a pg_dump pattern; repeat for more)"
         },
         {
+          "name": "--inserts",
+          "short": null,
+          "type": "bool",
+          "enum": [],
+          "default": false,
+          "negation": "--no-inserts",
+          "env": null,
+          "help": "Write rows as INSERT commands, not COPY: slower to restore (--contents all or data)"
+        },
+        {
           "name": "--no-privileges",
           "short": null,
           "type": "bool",

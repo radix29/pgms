@@ -78,8 +78,8 @@ func TestLiveSwitches(t *testing.T) {
 	plain, archive := filepath.Join(dir, "a.sql"), filepath.Join(dir, "a.dump")
 	for _, o := range []DumpOptions{
 		{Format: FormatPlain, Path: plain, Create: true, Clean: true, IfExists: true, NoOwner: true, NoPrivileges: true,
-			NoComments: true, NoTablespaces: true, ExcludeTableData: []string{"log*"}},
-		{Path: archive, ExcludeTableData: []string{"logs"}},
+			NoComments: true, NoTablespaces: true, Inserts: true, ExcludeTableData: []string{"log*"}},
+		{Path: archive, Inserts: true, ExcludeTableData: []string{"logs"}},
 	} {
 		if _, err := dumpC.Dump(ctx, co, srv.Version(), src, o); err != nil {
 			t.Fatal(err)
@@ -91,7 +91,8 @@ func TestLiveSwitches(t *testing.T) {
 	}
 	script := string(b)
 	for text, want := range map[string]bool{"DROP DATABASE IF EXISTS " + src: true, "CREATE DATABASE " + src: true,
-		"CREATE TABLE public.logs": true, "OWNER TO": false, "COMMENT ON": false, "default_tablespace": false, "4242424": false} {
+		"CREATE TABLE public.logs": true, "OWNER TO": false, "COMMENT ON": false, "default_tablespace": false, "4242424": false,
+		"INSERT INTO public.b_parent VALUES (50);": true, "COPY public.": false} {
 		if strings.Contains(script, text) != want {
 			t.Errorf("plain script: %q present is %v", text, !want)
 		}

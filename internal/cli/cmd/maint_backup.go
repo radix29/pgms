@@ -35,6 +35,7 @@ const (
 	optTable           = "table"
 	optExcludeTable    = "exclude-table"
 	optExcludeTabData  = "exclude-table-data"
+	optInserts         = "inserts"
 	optInit            = "init"
 	optLast            = "last"
 	defaultHistoryTop  = 50
@@ -122,6 +123,7 @@ func backupRequest(inv *spec.Invocation) (dump.DumpOptions, error) {
 	}
 	o.Contents = contentsValue(inv)
 	flag := func(name string) bool { v, _ := inv.Values[name].(bool); return v }
+	o.Inserts = flag(optInserts)
 	o.NoOwner, o.NoPrivileges = flag(optNoOwner), flag(optNoPrivileges)
 	o.NoComments, o.NoTablespaces = flag(optNoComments), flag(optNoTablespaces)
 	o.Create, o.Clean, o.IfExists = flag(optCreate), flag(optClean), flag(optIfExists)

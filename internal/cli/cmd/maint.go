@@ -175,6 +175,7 @@ func backupCommands(d Deps) []*spec.Command {
 				pattern(optSchema, "Only these schemas"), pattern(optExcludeSchema, "Leave these schemas out"),
 				pattern(optTable, "Only these tables"), pattern(optExcludeTable, "Leave these tables out"),
 				pattern(optExcludeTabData, "Leave these tables' rows out"),
+				flag(optInserts, "Write rows as INSERT commands, not COPY: slower to restore (--contents all or data)"),
 				flag(optNoPrivileges, "Leave GRANT and REVOKE out"),
 				flag(optNoComments, "Leave COMMENT ON out"),
 				flag(optNoOwner, "Leave ownership out (plain format; an archive's is maint restore's choice, as the next four)"),

@@ -50,6 +50,7 @@ type BackupDialog struct {
 	fTables    *widgets.InputField
 	fExTables  *widgets.InputField
 	fExData    *widgets.InputField
+	cbInserts  *widgets.CheckBox
 	cbNoOwner  *widgets.CheckBox
 	cbNoPriv   *widgets.CheckBox
 	cbNoComm   *widgets.CheckBox
@@ -120,6 +121,7 @@ const (
 	backupDialogH    = 24
 	backupStatusRows = 3
 	backupDDWidth    = 26
+	backupFormatW    = 24 // Format shares its line with Jobs and INSERTs
 	// Contents and Compression share a line, stacked if too wide for it.
 	backupContentsW = 21
 	backupCompressW = 12
@@ -238,7 +240,7 @@ func (d *BackupDialog) show(sc *db.ServerConn, dbName string) {
 	}
 	d.ddDatabase = widgets.NewDropDown(backupLabel("Database:"), nil, 40)
 	d.databaseChoice = widgets.BindDropDown(d.ddDatabase, items, nil)
-	d.ddFormat = widgets.NewDropDown(backupLabel("Format:"), nil, backupDDWidth)
+	d.ddFormat = widgets.NewDropDown(backupLabel("Format:"), nil, backupFormatW)
 	d.formatChoice = widgets.BindDropDown(d.ddFormat, backupFormats, backupFormatLabel)
 	d.fJobs = widgets.NewInputField("Jobs: ", backupJobsWidth, false)
 	d.fJobs.SetInputKind(widgets.InputDigits)
@@ -258,6 +260,7 @@ func (d *BackupDialog) show(sc *db.ServerConn, dbName string) {
 	d.fTables = pattern("Include tables:")
 	d.fExTables = pattern("Exclude tables:")
 	d.fExData = pattern("Exclude data of:")
+	d.cbInserts = widgets.NewCheckBox("INSERTs") // --inserts: no room for the switch beside Jobs
 	d.cbNoOwner = widgets.NewCheckBox("No owner (--no-owner)")
 	d.cbNoPriv = widgets.NewCheckBox("No privileges (--no-privileges)")
 	d.cbNoComm = widgets.NewCheckBox("No comments (--no-comments)")
@@ -282,7 +285,7 @@ func (d *BackupDialog) setFormRows() {
 	rows := []propsheet.Row{
 		serverRow(d.sc),
 		propsheet.NewFieldRow(d.ddDatabase),
-		besideRow(d.ddFormat, 2, d.fJobs),
+		besideRow(d.ddFormat, 2, d.fJobs, d.cbInserts),
 		besideRow(d.ddContents, 2, d.ddCompress),
 		propsheet.Note("Destination (on this machine):"),
 		pathRow(d.fDest, d.btnBrowse),
@@ -375,7 +378,8 @@ func (d *BackupDialog) autoDest() string {
 // directory format (pg_dump runs in parallel there alone), Compression for
 // tar (never compressed; the selection falls back to Default), and what only a
 // plain script holds: an archive's ownership, tablespaces, drops and CREATE
-// DATABASE are chosen when it is restored. --clean needs definitions, --if-exists --clean.
+// DATABASE are chosen when it is restored. --clean needs definitions,
+// --if-exists --clean, and --inserts rows.
 func (d *BackupDialog) applyFormatRules() {
 	format := d.format()
 	d.fJobs.SetEnabled(format == dump.FormatDirectory)
@@ -385,6 +389,7 @@ func (d *BackupDialog) applyFormatRules() {
 	}
 	d.ddCompress.SetEnabled(!tar)
 	plain := format == dump.FormatPlain
+	allowTick(d.cbInserts, d.contents().HasRows())
 	allowTick(d.cbNoOwner, plain)
 	allowTick(d.cbNoTblspc, plain)
 	allowTick(d.cbCreate, plain)

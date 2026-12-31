@@ -113,6 +113,7 @@ sudo apt-get update && sudo apt-get install pgms
   Database... dumps a database to this machine in any of pg_dump's formats
   (custom, directory with parallel jobs, tar, plain SQL), schema or data
   only, limited to schemas and tables, compressed with gzip, lz4 or zstd,
+  its rows as COPY or INSERT commands,
   with or without privileges and comments, a plain script with or without
   owners, tablespaces, drops and CREATE DATABASE,
   as a Background Task whose progress is pg_dump's own;

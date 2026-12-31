@@ -101,6 +101,8 @@ func TestMaintBackupAndHistory(t *testing.T) {
 		{[]string{"backup", "app", "--format", "plain", "--clean", "--if-exists", "--create", "--no-owner", "--no-privileges",
 			"--no-comments", "--no-tablespaces",
 			"--exclude-table-data", "log*", "--contents", "pre-data", "--allow", "admin", "--dry-run"}, 0, nil},
+		{[]string{"backup", "app", "--inserts", "--contents", "data", "--allow", "admin", "--dry-run"}, 0, nil},
+		{[]string{"backup", "app", "--inserts", "--contents", "schema", "--allow", "admin"}, 2, nil},
 		{[]string{"backup", "nope", "--allow", "admin"}, 8, nil},
 		{[]string{"backup", "app", "--to", file, "--allow", "admin", "--dry-run"}, 0, nil},
 		{[]string{"backup", "app", "--to", file, "--allow", "admin"}, 0, []string{"dump app"}},

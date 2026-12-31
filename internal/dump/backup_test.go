@@ -88,6 +88,10 @@ func TestDumpArgs(t *testing.T) {
 				"--no-comments", "--no-tablespaces", "--exclude-table-data=log*", "--verbose"}},
 		{name: "sections", c: c18, o: DumpOptions{Path: "a", Contents: ContentsPostData, NoPrivileges: true, NoComments: true},
 			want: []string{"--format=custom", "--file=F", "--section=post-data", "--no-privileges", "--no-comments", "--verbose"}},
+		{name: "inserts", c: c18, o: DumpOptions{Path: "a", Contents: ContentsData, Inserts: true},
+			want: []string{"--format=custom", "--file=F", "--data-only", "--inserts", "--verbose"}},
+		{name: "inserts without rows", c: c18, o: DumpOptions{Path: "a", Contents: ContentsSchema, Inserts: true}, err: "hold none"},
+		{name: "inserts in a section", c: c18, o: DumpOptions{Path: "a", Contents: ContentsPostData, Inserts: true}, err: "hold none"},
 		// pg_dump would leave them out without a word.
 		{name: "owner in an archive", c: c18, o: DumpOptions{Path: "a", NoOwner: true}, err: "plain format"},
 		{name: "tablespaces in an archive", c: c18, o: DumpOptions{Path: "a", NoTablespaces: true}, err: "plain format"},

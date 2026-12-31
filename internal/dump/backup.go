@@ -94,6 +94,9 @@ func (c Contents) arg() (string, error) {
 // already: it holds none itself.
 func (c Contents) NeedsTables() bool { return c == ContentsData || c == ContentsPostData }
 
+// HasRows reports whether a dump of c holds table rows.
+func (c Contents) HasRows() bool { return c == ContentsAll || c == ContentsData }
+
 // The compression methods (DumpOptions.Compression). The zero value is
 // pg_dump's default: gzip for the custom and directory formats, none for
 // plain; tar is never compressed.
@@ -131,6 +134,11 @@ type DumpOptions struct {
 	// The dump is in it, as pg_dump's default, unless a pattern holds a
 	// character past ASCII (encodingArgs).
 	Encoding string
+	// Inserts writes the rows as INSERT commands instead of COPY (--inserts),
+	// in every format: a restore is much slower, but another database system
+	// can read a plain script of them, and one bad row fails alone. It needs
+	// Contents that hold rows.
+	Inserts bool
 	// NoPrivileges leaves out GRANT and REVOKE (--no-privileges).
 	NoPrivileges bool
 	// NoComments leaves out COMMENT ON (--no-comments): of an archive too,
@@ -216,6 +224,7 @@ func (c *Client) dumpArgs(o DumpOptions, path string) ([]string, error) {
 		return nil, err
 	}
 	args = appendFlags(args, []flagArg{
+		{o.Inserts, "--inserts"},
 		{o.Create, "--create"}, {o.Clean, "--clean"}, {o.IfExists, "--if-exists"},
 		{o.NoOwner, "--no-owner"}, {o.NoPrivileges, "--no-privileges"},
 		{o.NoComments, "--no-comments"}, {o.NoTablespaces, "--no-tablespaces"},
@@ -270,8 +279,8 @@ func (o DumpOptions) encodingArgs() []string {
 	return nil
 }
 
-// CheckSwitches is why o's plain script switches do not go together, or with
-// its format and contents; nil when they do.
+// CheckSwitches is why o's switches do not go together, or with its format and
+// contents; nil when they do.
 func (o DumpOptions) CheckSwitches() error {
 	switch {
 	case o.Format != FormatPlain && (o.NoOwner || o.NoTablespaces || o.Clean || o.IfExists || o.Create):
@@ -281,6 +290,8 @@ func (o DumpOptions) CheckSwitches() error {
 		return errors.New("--if-exists needs --clean")
 	case o.Clean && o.Contents == ContentsData:
 		return errCleanDataOnly
+	case o.Inserts && !o.Contents.HasRows(): // pg_dump ignores it
+		return errors.New("--inserts is how rows are written, and these contents hold none")
 	}
 	return nil
 }

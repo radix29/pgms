@@ -166,8 +166,21 @@ func TestBackupFormRules(t *testing.T) {
 	if d.cbClean.Enabled() || d.cbIfExists.Checked() || !d.cbNoOwner.Checked() {
 		t.Error("--clean offered for data only")
 	}
+	// Rows as INSERTs: any format, but only where there are rows.
+	d.cbInserts.SetChecked(true)
+	if d.validate(); !strings.Contains(d.status, " --data-only --inserts ") {
+		t.Errorf("--inserts: %q", d.status)
+	}
+	d.contentsChoice.Select(dump.ContentsPreData)
+	d.syncForm()
+	if d.cbInserts.Enabled() || d.cbInserts.Checked() {
+		t.Error("--inserts offered for contents without rows")
+	}
 	d.contentsChoice.Select(dump.ContentsAll)
 	format(dump.FormatCustom)
+	if !d.cbInserts.Enabled() {
+		t.Error("--inserts greyed for an archive")
+	}
 	if d.cbNoOwner.Enabled() || d.cbNoOwner.Checked() || d.cbCreate.Checked() || d.cbClean.Enabled() || !d.cbNoPriv.Enabled() {
 		t.Error("a plain script's switches kept for an archive")
 	}
